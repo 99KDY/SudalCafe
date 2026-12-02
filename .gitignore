@@ -10,6 +10,9 @@
 /[Bb]uilds/
 /[Ll]ogs/
 /[Uu]ser[Ss]ettings/
+/[Aa]ssets/ImportedResources/
+/[Aa]ssets/Resources/ImportedResources/
+/[Aa]ssets/save*.json*
 *.log
 
 # MemoryCaptures can get excessive in size.
