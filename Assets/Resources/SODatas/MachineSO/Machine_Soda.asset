@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ae79911e96e6f304e9b275e712ce450f, type: 3}
+  m_Name: Machine_Soda
+  m_EditorClassIdentifier: 
+  _id: 6
+  _basicName: "\uD0C4\uC0B0\uC218 \uBA38\uC2E0"
+  _basicModeling: {fileID: 5462096784955384235, guid: cd96deae7bfc7e942a866ae2a09127c0, type: 3}
+  _basicDescription: 
+  _basicOutput: {fileID: 0}
+  _upgradeAvailable: 0
+  _enhancedName: 
+  _enhancedModeling: {fileID: 0}
+  _enhancedDescription: 
+  _modeName: 
+  _enhancedOutput: {fileID: 0}
