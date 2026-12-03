@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -39,6 +39,8 @@ public class CShootingManager : MonoBehaviour
     [SerializeField] private CDrinkMaker _drinkMaker;
     [SerializeField] private CMachineSlot[] _machineSlots = System.Array.Empty<CMachineSlot>();
     [SerializeField] private bool _showCupContents;
+    [SerializeField] private CMachinePlacementUI _machinePlacementUI;
+    [SerializeField] private CMachineManageUI _machineManageUI;
 
     private readonly GUIContent _cupContentsLabel = new GUIContent();
     private readonly GUIContent _predictedDrinkLabel = new GUIContent();
@@ -123,10 +125,15 @@ public class CShootingManager : MonoBehaviour
         return true;
     }
 
+    public bool CanPlaceMachine => _nextPathPoint == 0 && _dragMode == DragMode.None
+        && (_machineManageUI == null || !_machineManageUI.IsHolding);
+
     private void Update()
     {
         if (Input.GetKeyDown(KeyCode.R))
         {
+            if (_machinePlacementUI != null) _machinePlacementUI.Close();
+            if (_machineManageUI != null) _machineManageUI.CancelHold();
             if (_drinkMaker != null) _drinkMaker.ClearIngredients();
             ResetCup(_startPosition);
             return;
@@ -139,9 +146,38 @@ public class CShootingManager : MonoBehaviour
             return;
         }
 
+        if (_machinePlacementUI != null)
+        {
+            if (Input.GetKeyDown(KeyCode.Escape)) _machinePlacementUI.Close();
+            if (_machinePlacementUI.IsDragging) return;
+        }
+
         if (Mouse.current == null)
         {
             CancelDrag();
+            if (_machineManageUI != null) _machineManageUI.CancelHold();
+            return;
+        }
+
+        if (_machineManageUI != null && _machineManageUI.IsHolding)
+        {
+            if (Input.GetKeyDown(KeyCode.Escape))
+            {
+                _machineManageUI.CancelHold();
+            }
+            else
+            {
+                bool released = Mouse.current.leftButton.wasReleasedThisFrame;
+                if (released || Mouse.current.leftButton.isPressed)
+                {
+                    _machineManageUI.UpdateHold(Mouse.current.position.ReadValue(), released);
+                }
+                else
+                {
+                    _machineManageUI.CancelHold();
+                }
+            }
+
             return;
         }
 
@@ -158,10 +194,14 @@ public class CShootingManager : MonoBehaviour
             return;
         }
 
-        Ray ray = _viewCamera.ScreenPointToRay(Mouse.current.position.ReadValue());
+        Vector2 pointer = Mouse.current.position.ReadValue();
+        Ray ray = _viewCamera.ScreenPointToRay(pointer);
         if (Mouse.current.leftButton.wasPressedThisFrame)
         {
-            BeginDrag(ray);
+            if (_machinePlacementUI == null || !_machinePlacementUI.IsOverMenu(pointer))
+            {
+                BeginDrag(ray, pointer);
+            }
             return;
         }
 
@@ -203,7 +243,7 @@ public class CShootingManager : MonoBehaviour
         _nextPathPoint = 1;
     }
 
-    private void BeginDrag(Ray ray)
+    private void BeginDrag(Ray ray, Vector2 pointer)
     {
         CancelDrag();
         Physics.SyncTransforms();
@@ -226,6 +266,45 @@ public class CShootingManager : MonoBehaviour
                 SetDragMode(DragMode.PlaceOnRail);
             }
         }
+        else if (_machineManageUI != null
+            && _machineManageUI.TryBeginHold(ray, rayDistance, _machineSlots, pointer))
+        {
+            return;
+        }
+    }
+
+    public CMachineSlot FindPlacementSlot(Vector2 screenPosition)
+    {
+        if (!CanPlaceMachine || _viewCamera == null)
+        {
+            return null;
+        }
+
+        Ray ray = _viewCamera.ScreenPointToRay(screenPosition);
+        return FindEmptyMachineSlot(ray, _viewCamera.farClipPlane);
+    }
+
+    private CMachineSlot FindEmptyMachineSlot(Ray ray, float maxDistance)
+    {
+        CMachineSlot selectedSlot = null;
+        float closestDistance = maxDistance;
+        foreach (CMachineSlot slot in _machineSlots)
+        {
+            if (slot == null || slot.HasMachine || !slot.isActiveAndEnabled)
+            {
+                continue;
+            }
+
+            // 발판 모델의 실제 위치를 기준으로 클릭했는지 검사합니다.
+            Renderer pad = slot.GetComponent<Renderer>();
+            if (pad != null && pad.bounds.IntersectRay(ray, out float distance) && distance < closestDistance)
+            {
+                selectedSlot = slot;
+                closestDistance = distance;
+            }
+        }
+
+        return selectedSlot;
     }
 
     private void MoveCupAlongRail(float z)
@@ -239,12 +318,15 @@ public class CShootingManager : MonoBehaviour
         if (!hasFocus)
         {
             CancelDrag();
+            if (_machineManageUI != null) _machineManageUI.CancelHold();
+            if (_machinePlacementUI != null) _machinePlacementUI.CancelPlacement();
         }
     }
 
     private void OnDisable()
     {
         CancelDrag();
+        if (_machineManageUI != null) _machineManageUI.CancelHold();
     }
 
     private void OnDestroy()

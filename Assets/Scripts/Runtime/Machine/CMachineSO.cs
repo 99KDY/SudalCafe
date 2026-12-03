@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -36,6 +36,7 @@ public class CMachineSO : ScriptableObject
     public CMachine BasicModeling => _basicModeling;
     public string BasicDescription => _basicDescription;
     public CIngredientSO BasicOutput => _basicOutput;
+    public bool UpgradeAvailable => _upgradeAvailable;
     public string EnhancedName => _enhancedName;
     public CMachine EnhancedModeling => _enhancedModeling;
     public string EnhancedDescription => _enhancedDescription;
