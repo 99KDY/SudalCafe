@@ -125,6 +125,9 @@ public class CShootingManager : MonoBehaviour
         return true;
     }
 
+    public bool CanPlaceMachine => _nextPathPoint == 0 && _dragMode == DragMode.None
+        && (_machineManageUI == null || !_machineManageUI.IsHolding);
+
     private void Update()
     {
         if (Input.GetKeyDown(KeyCode.R))
@@ -143,10 +146,10 @@ public class CShootingManager : MonoBehaviour
             return;
         }
 
-        if (_machinePlacementUI != null && _machinePlacementUI.IsOpen)
+        if (_machinePlacementUI != null)
         {
             if (Input.GetKeyDown(KeyCode.Escape)) _machinePlacementUI.Close();
-            return;
+            if (_machinePlacementUI.IsDragging) return;
         }
 
         if (Mouse.current == null)
@@ -195,7 +198,10 @@ public class CShootingManager : MonoBehaviour
         Ray ray = _viewCamera.ScreenPointToRay(pointer);
         if (Mouse.current.leftButton.wasPressedThisFrame)
         {
-            BeginDrag(ray, pointer);
+            if (_machinePlacementUI == null || !_machinePlacementUI.IsOverMenu(pointer))
+            {
+                BeginDrag(ray, pointer);
+            }
             return;
         }
 
@@ -265,11 +271,17 @@ public class CShootingManager : MonoBehaviour
         {
             return;
         }
-        else if (_machinePlacementUI != null)
+    }
+
+    public CMachineSlot FindPlacementSlot(Vector2 screenPosition)
+    {
+        if (!CanPlaceMachine || _viewCamera == null)
         {
-            CMachineSlot slot = FindEmptyMachineSlot(ray, rayDistance);
-            _machinePlacementUI.OpenFor(slot);
+            return null;
         }
+
+        Ray ray = _viewCamera.ScreenPointToRay(screenPosition);
+        return FindEmptyMachineSlot(ray, _viewCamera.farClipPlane);
     }
 
     private CMachineSlot FindEmptyMachineSlot(Ray ray, float maxDistance)
@@ -307,6 +319,7 @@ public class CShootingManager : MonoBehaviour
         {
             CancelDrag();
             if (_machineManageUI != null) _machineManageUI.CancelHold();
+            if (_machinePlacementUI != null) _machinePlacementUI.CancelPlacement();
         }
     }
 

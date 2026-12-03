@@ -1,96 +1,191 @@
 using UnityEngine;
+using UnityEngine.UI;
 
 public class CMachinePlacementUI : MonoBehaviour
 {
     [SerializeField] private Camera _viewCamera;
+    [SerializeField] private CShootingManager _shootingManager;
     [SerializeField] private CMachineSO _coffeeMachine;
     [SerializeField] private CMachineSO _milkMachine;
     [SerializeField] private CMachineSO _waterMachine;
 
+    [SerializeField] private RectTransform _toggle;
+    [SerializeField] private RectTransform _panel;
+    [SerializeField] private RectTransform _preview;
+    [SerializeField] private Text _previewName;
+    [SerializeField] private RawImage _previewIcon;
+    [SerializeField] private RectTransform _slotHighlight;
+
+    private CMachineSO _draggedMachine;
     private CMachineSlot _selectedSlot;
+    private int _pointerId;
+    private const float SlideDuration = 0.18f;
+    private Text _toggleLabel;
+    private bool _panelOpen;
+    private float _openProgress;
 
-    public bool IsOpen => _selectedSlot != null;
+    public bool IsDragging => _draggedMachine != null;
 
-    public void OpenFor(CMachineSlot slot)
+    private void Awake()
     {
-        if (slot == null || slot.HasMachine)
+        _toggleLabel = _toggle.GetComponentInChildren<Text>();
+        _toggleLabel.text = "◀";
+        _panel.gameObject.SetActive(false);
+        UpdateDrawerPosition();
+    }
+
+    private void Update()
+    {
+        float target = _panelOpen ? 1f : 0f;
+        if (_openProgress == target)
         {
             return;
         }
 
-        _selectedSlot = slot;
+        _openProgress = Mathf.MoveTowards(_openProgress, target, Time.unscaledDeltaTime / SlideDuration);
+        UpdateDrawerPosition();
+
+        if (!_panelOpen && _openProgress == 0f)
+        {
+            _panel.gameObject.SetActive(false);
+        }
+    }
+
+    public void TogglePanel()
+    {
+        if (_panelOpen)
+        {
+            Close();
+        }
+        else
+        {
+            _panelOpen = true;
+            _toggleLabel.text = "▶";
+            _panel.gameObject.SetActive(true);
+        }
+    }
+
+    private void UpdateDrawerPosition()
+    {
+        float width = _panel.rect.width;
+        float progress = Mathf.SmoothStep(0f, 1f, _openProgress);
+        float panelRight = Mathf.Lerp(width, 0f, progress);
+        _panel.anchoredPosition = new Vector2(panelRight, _panel.anchoredPosition.y);
+        _toggle.anchoredPosition = new Vector2(panelRight - width, _toggle.anchoredPosition.y);
+    }
+
+    public bool IsOverMenu(Vector2 screenPosition)
+    {
+        return RectTransformUtility.RectangleContainsScreenPoint(_toggle, screenPosition)
+            || (_panel.gameObject.activeSelf
+                && RectTransformUtility.RectangleContainsScreenPoint(_panel, screenPosition));
+    }
+
+    public void BeginPlacement(EMachineType type, Vector2 screenPosition, int pointerId, Texture icon = null)
+    {
+        if (!_panelOpen || IsDragging || !_shootingManager.CanPlaceMachine)
+        {
+            return;
+        }
+
+        CMachineSO machine = GetMachine(type);
+        if (machine == null || machine.BasicModeling == null)
+        {
+            return;
+        }
+
+        _draggedMachine = machine;
+        _pointerId = pointerId;
+        _previewName.text = machine.BasicName;
+        if (_previewIcon != null)
+        {
+            _previewIcon.texture = icon;
+            _previewIcon.gameObject.SetActive(icon != null);
+        }
+        _preview.gameObject.SetActive(true);
+        UpdatePlacement(screenPosition, pointerId);
+    }
+
+    public void UpdatePlacement(Vector2 screenPosition, int pointerId)
+    {
+        if (!IsDragging || pointerId != _pointerId)
+        {
+            return;
+        }
+
+        MovePreview(_preview, screenPosition);
+        _selectedSlot = IsOverMenu(screenPosition) ? null : _shootingManager.FindPlacementSlot(screenPosition);
+        _slotHighlight.gameObject.SetActive(_selectedSlot != null);
+
+        if (_selectedSlot != null)
+        {
+            Renderer pad = _selectedSlot.GetComponent<Renderer>();
+            Vector3 screenPoint = _viewCamera.WorldToScreenPoint(pad.bounds.center);
+            MovePreview(_slotHighlight, screenPoint);
+        }
+    }
+
+    public void EndPlacement(Vector2 screenPosition, int pointerId)
+    {
+        if (!IsDragging || pointerId != _pointerId)
+        {
+            return;
+        }
+
+        UpdatePlacement(screenPosition, pointerId);
+        PlaceMachine(_draggedMachine);
+        CancelPlacement();
     }
 
     public void PlaceMachine(EMachineType type)
     {
-        switch (type)
-        {
-            case EMachineType.CoffeeMachine:
-                PlaceMachine(_coffeeMachine);
-                break;
-            case EMachineType.MilkMachine:
-                PlaceMachine(_milkMachine);
-                break;
-            case EMachineType.WaterMachine:
-                PlaceMachine(_waterMachine);
-                break;
-        }
+        PlaceMachine(GetMachine(type));
     }
 
     public void PlaceMachine(CMachineSO machine)
     {
-        if (_selectedSlot == null || machine == null)
+        if (_selectedSlot != null && machine != null && _shootingManager.CanPlaceMachine)
         {
-            return;
-        }
-
-        if (_selectedSlot.TryInstall(machine.BasicModeling, machine))
-        {
-            Close();
+            _selectedSlot.TryInstall(machine.BasicModeling, machine);
         }
     }
 
     public void Close()
     {
-        _selectedSlot = null;
+        CancelPlacement();
+        _panelOpen = false;
+        _toggleLabel.text = "◀";
+        if (_openProgress == 0f)
+        {
+            _panel.gameObject.SetActive(false);
+        }
     }
 
-    private void OnGUI()
+    public void CancelPlacement()
     {
-        if (!IsOpen)
-        {
-            return;
-        }
+        _selectedSlot = null;
+        _draggedMachine = null;
+        _preview.gameObject.SetActive(false);
+        _slotHighlight.gameObject.SetActive(false);
+    }
 
-        Renderer pad = _selectedSlot.GetComponent<Renderer>();
-        if (_viewCamera != null && pad != null)
+    private CMachineSO GetMachine(EMachineType type)
+    {
+        switch (type)
         {
-            Vector3 point = _viewCamera.WorldToScreenPoint(pad.bounds.center + Vector3.up * 0.12f);
-            if (point.z > 0f)
-            {
-                GUI.Box(new Rect(point.x - 30f, Screen.height - point.y - 22f, 60f, 22f), "선택");
-            }
+            case EMachineType.CoffeeMachine: return _coffeeMachine;
+            case EMachineType.MilkMachine: return _milkMachine;
+            case EMachineType.WaterMachine: return _waterMachine;
+            default: return null;
         }
+    }
 
-        const float height = 106f;
-        float width = Mathf.Min(320f, Screen.width - 24f);
-        Rect panel = new Rect((Screen.width - width) * 0.5f, Screen.height - height - 12f, width, height);
-        GUILayout.BeginArea(panel, GUI.skin.box);
-        GUILayout.Label("설치할 기계");
-        GUILayout.BeginHorizontal();
-        if (GUILayout.Button("정수기 · 물", GUILayout.Height(42f)))
+    private static void MovePreview(RectTransform rect, Vector2 screenPosition)
+    {
+        RectTransform parent = (RectTransform)rect.parent;
+        if (RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, screenPosition, null, out Vector2 localPoint))
         {
-            PlaceMachine(EMachineType.WaterMachine);
+            rect.anchoredPosition = localPoint;
         }
-        if (GUILayout.Button("우유기계 · 우유", GUILayout.Height(42f)))
-        {
-            PlaceMachine(EMachineType.MilkMachine);
-        }
-        GUILayout.EndHorizontal();
-        if (GUILayout.Button("닫기"))
-        {
-            Close();
-        }
-        GUILayout.EndArea();
     }
 }
