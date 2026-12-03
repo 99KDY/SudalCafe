@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 public class CMachineSlot : MonoBehaviour
 {
@@ -11,11 +11,29 @@ public class CMachineSlot : MonoBehaviour
     [SerializeField] private CShootingManager _poolBoundsSource;
 
     private const float _contactHalfWidth = 0.40f;
+    private bool _isUpgraded;
+    private bool _useEnhancedOutput;
 
     public CMachine InstalledMachine => _installedMachine;
     public bool HasMachine => _installedMachine != null;
+    public bool IsUpgraded => _isUpgraded;
 
-    public CIngredientSO OutputIngredient => HasMachine && _machineData != null ? _machineData.BasicOutput : null;
+    public CMachineSO MachineData => _machineData;
+    public bool CanUpgrade => HasMachine && !_isUpgraded && _machineAnchor != null
+        && _machineData != null && _machineData.UpgradeAvailable && _machineData.EnhancedOutput != null;
+
+    public CIngredientSO OutputIngredient
+    {
+        get
+        {
+            if (!HasMachine || _machineData == null)
+            {
+                return null;
+            }
+
+            return _useEnhancedOutput ? _machineData.EnhancedOutput : _machineData.BasicOutput;
+        }
+    }
 
     public bool TryGetContactDistance(CPoolReflection.Wall wall, Vector3 point, out float distance)
     {
@@ -96,10 +114,55 @@ public class CMachineSlot : MonoBehaviour
             return false;
         }
 
-        _installedMachine = Instantiate(machinePrefab, _machineAnchor, false);
-        _installedMachine.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+        _installedMachine = SpawnMachine(machinePrefab);
         _machineData = machineData;
+        _isUpgraded = false;
+        SetOutputMode(false);
         return true;
+    }
+
+    public bool TryUpgrade()
+    {
+        if (!CanUpgrade)
+        {
+            return false;
+        }
+
+        if (_machineData.EnhancedModeling != null)
+        {
+            CMachine previousMachine = _installedMachine;
+            _installedMachine = SpawnMachine(_machineData.EnhancedModeling);
+            previousMachine.gameObject.SetActive(false);
+            Destroy(previousMachine.gameObject);
+        }
+
+        _isUpgraded = true;
+        SetOutputMode(true);
+        return true;
+    }
+
+    public bool TryToggleOutputMode()
+    {
+        if (!HasMachine || !_isUpgraded)
+        {
+            return false;
+        }
+
+        SetOutputMode(!_useEnhancedOutput);
+        return true;
+    }
+
+    private void SetOutputMode(bool enhanced)
+    {
+        _useEnhancedOutput = enhanced;
+        _installedMachine.SetEnhancedMode(enhanced);
+    }
+
+    private CMachine SpawnMachine(CMachine prefab)
+    {
+        CMachine machine = Instantiate(prefab, _machineAnchor, false);
+        machine.transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+        return machine;
     }
 
     public bool TryRemove()
@@ -113,6 +176,8 @@ public class CMachineSlot : MonoBehaviour
         Destroy(_installedMachine.gameObject);
         _installedMachine = null;
         _machineData = null;
+        _isUpgraded = false;
+        _useEnhancedOutput = false;
         return true;
     }
 }

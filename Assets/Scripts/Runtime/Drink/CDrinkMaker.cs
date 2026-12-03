@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 public class CDrinkMaker : MonoBehaviour
@@ -6,6 +7,8 @@ public class CDrinkMaker : MonoBehaviour
     private const string EmptyCupText = "Cup: empty";
     private readonly List<CIngredientSO> _ingredients = new List<CIngredientSO>();
     private string _ingredientDebugText = EmptyCupText;
+
+    public event Action IngredientsChanged;
 
     public IReadOnlyList<CIngredientSO> Ingredients => _ingredients;
     public CDrinkSO CurrentDrink { get; private set; }
@@ -31,6 +34,8 @@ public class CDrinkMaker : MonoBehaviour
             string drinkName = string.IsNullOrWhiteSpace(CurrentDrink.Name) ? CurrentDrink.name : CurrentDrink.Name;
             DebugText += "\nDrink: " + drinkName;
         }
+
+        IngredientsChanged?.Invoke();
     }
 
     public void ClearIngredients()
@@ -39,5 +44,6 @@ public class CDrinkMaker : MonoBehaviour
         CurrentDrink = null;
         _ingredientDebugText = EmptyCupText;
         DebugText = EmptyCupText;
+        IngredientsChanged?.Invoke();
     }
 }
