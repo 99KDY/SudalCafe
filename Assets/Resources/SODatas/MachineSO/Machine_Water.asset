@@ -16,7 +16,7 @@ MonoBehaviour:
   _basicName: "\uBB3C \uB514\uC2A4\uD39C\uC11C"
   _basicModeling: {fileID: 8626648976780594035, guid: 511285a46b7bc874cb2f4ed6389224fd, type: 3}
   _basicDescription: 
-  _basicOutput: {fileID: 0}
+  _basicOutput: {fileID: 11400000, guid: b456214b0b90075428cede52d9b02c35, type: 2}
   _upgradeAvailable: 0
   _enhancedName: 
   _enhancedModeling: {fileID: 0}

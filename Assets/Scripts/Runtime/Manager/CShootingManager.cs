@@ -1,4 +1,6 @@
-﻿using UnityEngine;
+﻿using System.Collections.Generic;
+using System.Text;
+using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 
@@ -33,6 +35,17 @@ public class CShootingManager : MonoBehaviour
     [Min(0.01f)] [SerializeField] private float _cupRadius = 0.12f;
     [Min(0.001f)] [SerializeField] private float _minimumDragDistance = 0.12f;
 
+    [Header("재료 수집")]
+    [SerializeField] private CDrinkMaker _drinkMaker;
+    [SerializeField] private CMachineSlot[] _machineSlots = System.Array.Empty<CMachineSlot>();
+    [SerializeField] private bool _showCupContents;
+
+    private readonly GUIContent _cupContentsLabel = new GUIContent();
+    private readonly GUIContent _predictedDrinkLabel = new GUIContent();
+    private readonly List<CIngredientSO> _predictedIngredients = new List<CIngredientSO>(MaxBounces);
+    private readonly StringBuilder _predictionText = new StringBuilder();
+    private GUIStyle _cupContentsStyle;
+    private Vector2 _previewDirection;
     private Transform _cup;
     private Rect _centerBounds;
     private Plane _waterPlane;
@@ -44,6 +57,7 @@ public class CShootingManager : MonoBehaviour
     private LineRenderer _dragFeedback;
     private Material _previewMaterial;
     private readonly Vector3[] _pathPoints = new Vector3[MaxBounces + 1];
+    private readonly CPoolReflection.Wall[] _pathWalls = new CPoolReflection.Wall[MaxBounces + 1];
     private int _pathPointCount;
     private ContactResult _pathResult;
     private int _nextPathPoint;
@@ -58,21 +72,14 @@ public class CShootingManager : MonoBehaviour
             return;
         }
 
-        // 물 형태로 해둔 콜라이더 사용해서 범위 정하기
-        Vector3 waterCenter = _waterArea.transform.TransformPoint(_waterArea.center);
-        Vector3 waterSize = Vector3.Scale(_waterArea.size, _waterArea.transform.lossyScale);
-        float halfWidth = Mathf.Abs(waterSize.x) * 0.5f - _cupRadius;
-        float halfLength = Mathf.Abs(waterSize.z) * 0.5f - _cupRadius;
-
-        if (_cupRadius <= 0f || halfWidth <= 0f || halfLength <= 0f)
+        // 물 경계에서 컵 반지름만큼 안쪽으로 줄인 범위
+        if (!TryGetCupCenterBounds(out _centerBounds, out Vector3 waterCenter))
         {
             Debug.LogError("컵 반지름이 이상함 -> 물이 더 커야됨!", this);
             enabled = false;
             return;
         }
 
-        _centerBounds = Rect.MinMaxRect(waterCenter.x - halfWidth, waterCenter.z - halfLength,
-            waterCenter.x + halfWidth, waterCenter.z + halfLength);
         _waterPlane = new Plane(Vector3.up, waterCenter);
 
         // 컵 형태 저장
@@ -93,10 +100,34 @@ public class CShootingManager : MonoBehaviour
         ResetCup(_startPosition);
     }
 
+    public bool TryGetCupCenterBounds(out Rect bounds, out Vector3 waterCenter)
+    {
+        bounds = default;
+        waterCenter = default;
+        if (_waterArea == null || _cupRadius <= 0f)
+        {
+            return false;
+        }
+
+        waterCenter = _waterArea.transform.TransformPoint(_waterArea.center);
+        Vector3 waterSize = Vector3.Scale(_waterArea.size, _waterArea.transform.lossyScale);
+        float halfWidth = Mathf.Abs(waterSize.x) * 0.5f - _cupRadius;
+        float halfLength = Mathf.Abs(waterSize.z) * 0.5f - _cupRadius;
+        if (halfWidth <= 0f || halfLength <= 0f)
+        {
+            return false;
+        }
+
+        bounds = Rect.MinMaxRect(waterCenter.x - halfWidth, waterCenter.z - halfLength,
+            waterCenter.x + halfWidth, waterCenter.z + halfLength);
+        return true;
+    }
+
     private void Update()
     {
         if (Input.GetKeyDown(KeyCode.R))
         {
+            if (_drinkMaker != null) _drinkMaker.ClearIngredients();
             ResetCup(_startPosition);
             return;
         }
@@ -122,11 +153,7 @@ public class CShootingManager : MonoBehaviour
 
         if (_dragMode != DragMode.None && Mouse.current.leftButton.wasReleasedThisFrame)
         {
-            if (_dragMode == DragMode.Aim && _pathPointCount > 1)
-            {
-                // 예고로 나오는 화살표의 첫 접점으로!
-                _nextPathPoint = 1;
-            }
+            LaunchCup();
             CancelDrag();
             return;
         }
@@ -163,6 +190,17 @@ public class CShootingManager : MonoBehaviour
             _pathPointCount = 0;
             HidePreview();
         }
+    }
+
+    private void LaunchCup()
+    {
+        if (_dragMode != DragMode.Aim || _pathPointCount <= 1)
+        {
+            return;
+        }
+
+        if (_drinkMaker != null) _drinkMaker.ClearIngredients();
+        _nextPathPoint = 1;
     }
 
     private void BeginDrag(Ray ray)
@@ -269,6 +307,10 @@ public class CShootingManager : MonoBehaviour
             }
 
             _cup.position = end;
+            if (_drinkMaker != null)
+            {
+                _drinkMaker.AddIngredient(FindContactIngredient(_pathWalls[_nextPathPoint], end));
+            }
             remainingDistance -= distanceToEnd;
             _distanceAlongSegment = 0d;
             _nextPathPoint++;
@@ -281,6 +323,104 @@ public class CShootingManager : MonoBehaviour
         else
         {
             ClearPath();
+        }
+    }
+
+    private CIngredientSO FindContactIngredient(CPoolReflection.Wall wall, Vector3 point)
+    {
+        if ((wall & CPoolReflection.Wall.MinX) != 0)
+        {
+            return null;
+        }
+
+        CMachineSlot nearestSlot = null;
+        float nearestDistance = float.PositiveInfinity;
+        foreach (CMachineSlot slot in _machineSlots)
+        {
+            if (slot != null && slot.TryGetContactDistance(wall, point, out float distance)
+                && distance < nearestDistance)
+            {
+                nearestSlot = slot;
+                nearestDistance = distance;
+            }
+        }
+
+        return nearestSlot != null ? nearestSlot.OutputIngredient : null;
+    }
+
+    private void UpdatePredictedDrink()
+    {
+        _predictedIngredients.Clear();
+        for (int i = 1; i < _pathPointCount; i++)
+        {
+            CIngredientSO ingredient = FindContactIngredient(_pathWalls[i], _pathPoints[i]);
+            if (ingredient != null)
+            {
+                _predictedIngredients.Add(ingredient);
+            }
+        }
+
+        CDrinkSO drink = CDrinkSO.FindMatch(_predictedIngredients);
+        if (drink != null)
+        {
+            string drinkName = string.IsNullOrWhiteSpace(drink.Name) ? drink.name : drink.Name;
+            _predictedDrinkLabel.text = "예상: " + drinkName;
+            return;
+        }
+
+        if (_predictedIngredients.Count == 0)
+        {
+            _predictedDrinkLabel.text = "예상: 빈 컵";
+            return;
+        }
+
+        _predictionText.Clear();
+        _predictionText.Append("예상: ");
+        for (int i = 0; i < _predictedIngredients.Count; i++)
+        {
+            if (i > 0) _predictionText.Append(" → ");
+            CIngredientSO ingredient = _predictedIngredients[i];
+            _predictionText.Append(string.IsNullOrWhiteSpace(ingredient.Name) ? ingredient.name : ingredient.Name);
+        }
+        _predictedDrinkLabel.text = _predictionText.ToString();
+    }
+
+    private void OnGUI()
+    {
+        if (!_showCupContents || _viewCamera == null || _cup == null || _drinkMaker == null)
+        {
+            return;
+        }
+
+        Vector3 screenPoint = _viewCamera.WorldToScreenPoint(_cup.position + Vector3.up * 0.35f);
+        if (screenPoint.z <= 0f)
+        {
+            return;
+        }
+
+        if (_cupContentsStyle == null)
+        {
+            _cupContentsStyle = new GUIStyle(GUI.skin.box)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                wordWrap = true
+            };
+        }
+
+        _cupContentsLabel.text = _drinkMaker.DebugText;
+        float width = Mathf.Min(260f, Screen.width);
+        float height = _cupContentsStyle.CalcHeight(_cupContentsLabel, width);
+        bool showPrediction = _dragMode == DragMode.Aim && _pathPointCount > 1;
+        const float labelGap = 2f;
+        float predictionHeight = showPrediction ? _cupContentsStyle.CalcHeight(_predictedDrinkLabel, width) : 0f;
+        float totalHeight = height + (showPrediction ? labelGap + predictionHeight : 0f);
+        float x = Mathf.Clamp(screenPoint.x - width * 0.5f, 0f, Screen.width - width);
+        float y = Mathf.Clamp(Screen.height - screenPoint.y - totalHeight, 0f, Mathf.Max(0f, Screen.height - totalHeight));
+        GUI.Box(new Rect(x, y, width, height), _cupContentsLabel, _cupContentsStyle);
+
+        if (showPrediction)
+        {
+            GUI.Box(new Rect(x, y + height + labelGap, width, predictionHeight), _predictedDrinkLabel, _cupContentsStyle);
         }
     }
 
@@ -381,6 +521,12 @@ public class CShootingManager : MonoBehaviour
     private void BuildPreviewPath(Vector2 direction)
     {
         Vector3 cupPosition = _cup.position;
+        if (_pathPointCount > 1 && _previewDirection.Equals(direction) && _pathPoints[0].Equals(cupPosition))
+        {
+            return;
+        }
+
+        _previewDirection = direction;
         Vector2 position = new Vector2(cupPosition.x, cupPosition.z);
         int bounces = 0;
         _pathPointCount = 1;
@@ -392,12 +538,14 @@ public class CShootingManager : MonoBehaviour
             CPoolReflection.Wall contact = CPoolReflection.AdvanceToContact(_centerBounds, ref position, direction, ref distance);
             if (contact == CPoolReflection.Wall.None) break;
 
+            _pathWalls[_pathPointCount] = contact;
             _pathPoints[_pathPointCount++] = new Vector3(position.x, cupPosition.y, position.y);
             _pathResult = ResolveContact(contact, ref direction, ref bounces);
             if (_pathResult != ContactResult.Continue) break;
         }
 
         if (_pathResult == ContactResult.Continue) _pathPointCount = 0;
+        if (_showCupContents && _pathPointCount > 1) UpdatePredictedDrink();
         if (_preview == null) return;
 
         _preview.positionCount = _pathPointCount;
