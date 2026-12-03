@@ -36,6 +36,78 @@ public class CDrinkSO : ScriptableObject
         if (force || !_isBuilded) BuildInternal();
     }
 
+    public static CDrinkSO FindMatch(List<CIngredientSO> cupIngredients)
+    {
+        if (cupIngredients == null || cupIngredients.Count == 0)
+        {
+            return null;
+        }
+
+        Build();
+        CDrinkSO match = null;
+        int mostFinishingIngredients = -1;
+        foreach (CDrinkSO candidate in _drinkDictionary.Values)
+        {
+            if (!candidate.AvailableMatch(cupIngredients))
+            {
+                continue;
+            }
+
+            int finishingCount = candidate._finishingIngredients?.Length ?? 0;
+            if (match == null || finishingCount > mostFinishingIngredients
+                || (finishingCount == mostFinishingIngredients && candidate.Id < match.Id))
+            {
+                match = candidate;
+                mostFinishingIngredients = finishingCount;
+            }
+        }
+
+        return match;
+    }
+
+    private bool AvailableMatch(List<CIngredientSO> cupIngredients)
+    {
+        int basicCount = _ingredients?.Length ?? 0;
+        int finishingCount = _finishingIngredients?.Length ?? 0;
+        if (cupIngredients.Count != basicCount + finishingCount)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < finishingCount; i++)
+        {
+            CIngredientSO ingredient = _finishingIngredients[i];
+            if (ingredient == null || ingredient != cupIngredients[basicCount + i])
+            {
+                return false;
+            }
+        }
+
+        for (int i = 0; i < basicCount; i++)
+        {
+            CIngredientSO ingredient = _ingredients[i];
+            if (ingredient == null)
+            {
+                return false;
+            }
+
+            int recipeAmount = 0;
+            int cupAmount = 0;
+            for (int j = 0; j < basicCount; j++)
+            {
+                if (_ingredients[j] == ingredient) recipeAmount++;
+                if (cupIngredients[j] == ingredient) cupAmount++;
+            }
+
+            if (recipeAmount != cupAmount)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private static void BuildInternal()
     {
         _drinkDictionary.Clear();
