@@ -23,6 +23,9 @@ public class CShootingManager : MonoBehaviour
     // 최대 충돌 횟수
     private const int MaxBounces = 10;
     private const int CupRingSegments = 40;
+    private const float CupRingPadding = 0.075f;
+    private const float CupRingHeight = 0.08f;
+    private const float MaxLaunchSpeedMultiplier = 1.5f;
 
     [SerializeField] private Camera _viewCamera;
     [SerializeField] private MeshCollider _cupCollider;
@@ -34,6 +37,8 @@ public class CShootingManager : MonoBehaviour
     [Min(0.01f)] [SerializeField] private float _launchSpeed = 3f;
     [Min(0.01f)] [SerializeField] private float _cupRadius = 0.12f;
     [Min(0.001f)] [SerializeField] private float _minimumDragDistance = 0.12f;
+    // 이 거리까지 당기면 최대 속도로 발사
+    [Min(0.001f)] [SerializeField] private float _fullPowerDragDistance = 1f;
 
     [Header("재료 수집")]
     [SerializeField] private CDrinkMaker _drinkMaker;
@@ -54,9 +59,12 @@ public class CShootingManager : MonoBehaviour
     private Plane _railPlacementPlane;
     private Vector3 _startPosition;
     private Vector2 _dragStart;
+    private float _shotCharge;
+    private float _activeLaunchSpeed;
     private DragMode _dragMode;
     private LineRenderer _preview;
     private LineRenderer _dragFeedback;
+    private LineRenderer _pullDistanceRing;
     private Material _previewMaterial;
     private readonly Vector3[] _pathPoints = new Vector3[MaxBounces + 1];
     private readonly CPoolReflection.Wall[] _pathWalls = new CPoolReflection.Wall[MaxBounces + 1];
@@ -142,7 +150,7 @@ public class CShootingManager : MonoBehaviour
         // 컵 이동중
         if (_nextPathPoint > 0)
         {
-            MoveCup(_launchSpeed * Time.deltaTime);
+            MoveCup(_activeLaunchSpeed * Time.deltaTime);
             return;
         }
 
@@ -187,15 +195,21 @@ public class CShootingManager : MonoBehaviour
             return;
         }
 
+        Vector2 pointer = Mouse.current.position.ReadValue();
+        Ray ray = _viewCamera.ScreenPointToRay(pointer);
         if (_dragMode != DragMode.None && Mouse.current.leftButton.wasReleasedThisFrame)
         {
-            LaunchCup();
+            if (_dragMode == DragMode.Aim)
+            {
+                // 손 떼는 순간의 마우스 위치로 방향이랑 세기 한번 더 계산
+                UpdateAim(ray);
+                LaunchCup();
+            }
+
             CancelDrag();
             return;
         }
 
-        Vector2 pointer = Mouse.current.position.ReadValue();
-        Ray ray = _viewCamera.ScreenPointToRay(pointer);
         if (Mouse.current.leftButton.wasPressedThisFrame)
         {
             if (_machinePlacementUI == null || !_machinePlacementUI.IsOverMenu(pointer))
@@ -219,16 +233,9 @@ public class CShootingManager : MonoBehaviour
                 MoveCupAlongRail(ray.GetPoint(distance).z);
             }
         }
-        // 컵 드래그상태면 예고 경로 그리기
-        else if (TryGetShotDirection(ray, out Vector2 direction))
+        else if (_dragMode == DragMode.Aim)
         {
-            BuildPreviewPath(direction);
-        }
-        // 유효하지 않은 방향이면 경로 지움
-        else
-        {
-            _pathPointCount = 0;
-            HidePreview();
+            UpdateAim(ray);
         }
     }
 
@@ -240,6 +247,8 @@ public class CShootingManager : MonoBehaviour
         }
 
         if (_drinkMaker != null) _drinkMaker.ClearIngredients();
+        // 조준이 끝나도 날아가는 동안 쓸 속도는 따로 저장해둠
+        _activeLaunchSpeed = _launchSpeed * GetSpeedMultiplier();
         _nextPathPoint = 1;
     }
 
@@ -341,22 +350,32 @@ public class CShootingManager : MonoBehaviour
         }
     }
 
-    private bool TryGetShotDirection(Ray ray, out Vector2 direction)
+    private void UpdateAim(Ray ray)
     {
-        direction = Vector2.zero;
-        if (!TryProjectOnWater(ray, out Vector2 dragEnd))
+        bool projected = TryProjectOnWater(ray, out Vector2 dragEnd);
+        // 시작 위치에서 지금 위치를 빼면 당긴 방향의 반대로 나감
+        Vector2 shot = projected ? _dragStart - dragEnd : Vector2.zero;
+        float dragDistance = shot.magnitude;
+        float fullPowerDistance = Mathf.Max(_fullPowerDragDistance, _minimumDragDistance + 0.001f);
+        // 발사 가능한 최소 거리부터 최대 세기까지를 0~1로 바꿈
+        _shotCharge = Mathf.InverseLerp(_minimumDragDistance, fullPowerDistance, dragDistance);
+        // 최대 세기 찍고 더 당겨도 바깥 원은 여기서 멈춤
+        UpdatePullDistanceRing(Mathf.Min(dragDistance, fullPowerDistance));
+
+        if (projected && dragDistance >= _minimumDragDistance)
         {
-            return false;
+            BuildPreviewPath(shot.normalized);
+            return;
         }
 
-        Vector2 shot = _dragStart - dragEnd;
-        if (shot.sqrMagnitude < _minimumDragDistance * _minimumDragDistance)
-        {
-            return false;
-        }
+        _pathPointCount = 0;
+        HidePreview();
+    }
 
-        direction = shot.normalized;
-        return true;
+    private float GetSpeedMultiplier()
+    {
+        // 0이면 원래 속도, 1이면 원래 속도의 1.5배
+        return Mathf.Lerp(1f, MaxLaunchSpeedMultiplier, _shotCharge);
     }
 
     private bool TryProjectOnWater(Ray ray, out Vector2 point)
@@ -536,6 +555,12 @@ public class CShootingManager : MonoBehaviour
         feedbackObject.transform.SetParent(transform, false);
         feedbackObject.layer = gameObject.layer;
         _dragFeedback = CreateLine(feedbackObject);
+
+        var ringObject = new GameObject("Pull Distance Ring");
+        ringObject.transform.SetParent(feedbackObject.transform, false);
+        ringObject.layer = gameObject.layer;
+        _pullDistanceRing = CreateLine(ringObject);
+        _pullDistanceRing.loop = true;
     }
 
     private LineRenderer CreateLine(GameObject owner)
@@ -554,6 +579,7 @@ public class CShootingManager : MonoBehaviour
     private void SetDragMode(DragMode mode)
     {
         _dragMode = mode;
+        if (_pullDistanceRing != null) _pullDistanceRing.positionCount = 0;
         if (_dragFeedback == null) return;
 
         switch (mode)
@@ -574,17 +600,45 @@ public class CShootingManager : MonoBehaviour
     private void ShowCupRing()
     {
         Vector3 center = _cup.position;
-        center.y = _cupCollider.bounds.min.y + 0.025f;
-        float radius = _cupRadius + 0.075f;
+        center.y = _cupCollider.bounds.min.y + CupRingHeight;
+        float radius = _cupRadius + CupRingPadding;
         _dragFeedback.loop = true;
         _dragFeedback.widthMultiplier = 0.045f;
         _dragFeedback.startColor = _dragFeedback.endColor = new Color(1f, 0.82f, 0.24f);
-        _dragFeedback.positionCount = CupRingSegments;
+        WriteRing(_dragFeedback, center, radius);
+    }
+
+    private void UpdatePullDistanceRing(float dragDistance)
+    {
+        if (_pullDistanceRing == null)
+        {
+            return;
+        }
+
+        if (dragDistance < 0.025f)
+        {
+            _pullDistanceRing.positionCount = 0;
+            return;
+        }
+
+        Vector3 center = _cup.position;
+        center.y = _cupCollider.bounds.min.y + CupRingHeight;
+        // 안쪽 원에 당긴 거리만큼 더하면 바깥 원이 됨
+        float radius = _cupRadius + CupRingPadding + dragDistance;
+        _pullDistanceRing.widthMultiplier = _shotCharge >= 1f ? 0.05f : 0.03f;
+        _pullDistanceRing.startColor = _pullDistanceRing.endColor = Color.Lerp(
+            new Color(0.3f, 0.9f, 1f), new Color(1f, 0.82f, 0.24f), _shotCharge);
+        WriteRing(_pullDistanceRing, center, radius);
+    }
+
+    private static void WriteRing(LineRenderer line, Vector3 center, float radius)
+    {
+        line.positionCount = CupRingSegments;
         for (int i = 0; i < CupRingSegments; i++)
         {
             float angle = 2f * Mathf.PI * i / CupRingSegments;
             Vector3 offset = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * radius;
-            _dragFeedback.SetPosition(i, center + offset);
+            line.SetPosition(i, center + offset);
         }
     }
 
@@ -648,6 +702,8 @@ public class CShootingManager : MonoBehaviour
     private void CancelDrag()
     {
         SetDragMode(DragMode.None);
+        // 조준할 때 쓰던 세기만 초기화. 발사 속도는 이미 따로 저장해둠
+        _shotCharge = 0f;
         if (_nextPathPoint == 0) _pathPointCount = 0;
         HidePreview();
     }
