@@ -46,6 +46,7 @@ public class CShootingManager : MonoBehaviour
     [SerializeField] private bool _showCupContents;
     [SerializeField] private CMachinePlacementUI _machinePlacementUI;
     [SerializeField] private CMachineManageUI _machineManageUI;
+    [SerializeField] private CTestCustomer _testCustomer;
 
     private readonly GUIContent _cupContentsLabel = new GUIContent();
     private readonly GUIContent _predictedDrinkLabel = new GUIContent();
@@ -196,10 +197,21 @@ public class CShootingManager : MonoBehaviour
         }
 
         Vector2 pointer = Mouse.current.position.ReadValue();
+        // 컵을 당기는 중일 때만 주문 카드 위에 있는지 확인
+        bool isOverOrder = _dragMode == DragMode.Aim
+            && _testCustomer != null && _testCustomer.UpdateOrderHighlight(pointer);
         Ray ray = _viewCamera.ScreenPointToRay(pointer);
         if (_dragMode != DragMode.None && Mouse.current.leftButton.wasReleasedThisFrame)
         {
-            if (_dragMode == DragMode.Aim)
+            // 주문 카드에서 손 떼면 발사 안하고 음료가 맞는지 확인
+            if (isOverOrder)
+            {
+                if (_drinkMaker != null && _testCustomer.TryServeOrder(_drinkMaker.CurrentDrink))
+                {
+                    _drinkMaker.ClearIngredients();
+                }
+            }
+            else if (_dragMode == DragMode.Aim)
             {
                 // 손 떼는 순간의 마우스 위치로 방향이랑 세기 한번 더 계산
                 UpdateAim(ray);
@@ -235,7 +247,18 @@ public class CShootingManager : MonoBehaviour
         }
         else if (_dragMode == DragMode.Aim)
         {
-            UpdateAim(ray);
+            if (isOverOrder)
+            {
+                // 컵을 잡은 상태는 유지하고 예상 음료랑 조준 표시만 숨김
+                _pathPointCount = 0;
+                HidePreview();
+                _pullDistanceRing.positionCount = 0;
+            }
+            else
+            {
+                // 카드 밖으로 다시 나가면 원래대로 조준
+                UpdateAim(ray);
+            }
         }
     }
 
@@ -455,7 +478,7 @@ public class CShootingManager : MonoBehaviour
         for (int i = 1; i < _pathPointCount; i++)
         {
             CIngredientSO ingredient = FindContactIngredient(_pathWalls[i], _pathPoints[i]);
-            if (ingredient != null)
+            if (CDrinkSO.CanAddIngredient(_predictedIngredients, ingredient))
             {
                 _predictedIngredients.Add(ingredient);
             }
@@ -509,20 +532,29 @@ public class CShootingManager : MonoBehaviour
         }
 
         _cupContentsLabel.text = _drinkMaker.DebugText;
-        float width = Mathf.Min(260f, Screen.width);
+        const float uiScale = 2f;
+        // 글자랑 박스를 같이 키우고 화면 밖으로 안나가게 위치 잡기
+        float screenWidth = Screen.width / uiScale;
+        float screenHeight = Screen.height / uiScale;
+        float width = Mathf.Min(260f, screenWidth);
         float height = _cupContentsStyle.CalcHeight(_cupContentsLabel, width);
         bool showPrediction = _dragMode == DragMode.Aim && _pathPointCount > 1;
         const float labelGap = 2f;
         float predictionHeight = showPrediction ? _cupContentsStyle.CalcHeight(_predictedDrinkLabel, width) : 0f;
         float totalHeight = height + (showPrediction ? labelGap + predictionHeight : 0f);
-        float x = Mathf.Clamp(screenPoint.x - width * 0.5f, 0f, Screen.width - width);
-        float y = Mathf.Clamp(Screen.height - screenPoint.y - totalHeight, 0f, Mathf.Max(0f, Screen.height - totalHeight));
+        float x = Mathf.Clamp(screenPoint.x / uiScale - width * 0.5f, 0f, screenWidth - width);
+        float y = Mathf.Clamp(screenHeight - screenPoint.y / uiScale - totalHeight, 0f,
+            Mathf.Max(0f, screenHeight - totalHeight));
+
+        Matrix4x4 previousMatrix = GUI.matrix;
+        GUI.matrix = previousMatrix * Matrix4x4.Scale(new Vector3(uiScale, uiScale, 1f));
         GUI.Box(new Rect(x, y, width, height), _cupContentsLabel, _cupContentsStyle);
 
         if (showPrediction)
         {
             GUI.Box(new Rect(x, y + height + labelGap, width, predictionHeight), _predictedDrinkLabel, _cupContentsStyle);
         }
+        GUI.matrix = previousMatrix;
     }
 
     private static ContactResult ResolveContact(CPoolReflection.Wall contact, ref Vector2 direction, ref int bounces)
@@ -701,6 +733,8 @@ public class CShootingManager : MonoBehaviour
 
     private void CancelDrag()
     {
+        // 손을 떼거나 리셋할 때 카드 색도 원래대로
+        if (_testCustomer != null) _testCustomer.ClearHighlight();
         SetDragMode(DragMode.None);
         // 조준할 때 쓰던 세기만 초기화. 발사 속도는 이미 따로 저장해둠
         _shotCharge = 0f;
