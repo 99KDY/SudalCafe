@@ -20,6 +20,9 @@ public class CMachinePlacementUI : MonoBehaviour
     private CMachineSlot _selectedSlot;
     private int _pointerId;
     private const float SlideDuration = 0.18f;
+    private CanvasGroup _panelGroup;
+    private float _panelAlpha;
+    private bool _panelBlocksRaycasts;
     private Text _toggleLabel;
     private bool _panelOpen;
     private float _openProgress;
@@ -28,6 +31,13 @@ public class CMachinePlacementUI : MonoBehaviour
 
     private void Awake()
     {
+        if (_previewName != null) _previewName.enabled = false;
+
+        _panelGroup = _panel.GetComponent<CanvasGroup>();
+        if (_panelGroup == null) _panelGroup = _panel.gameObject.AddComponent<CanvasGroup>();
+        _panelAlpha = _panelGroup.alpha;
+        _panelBlocksRaycasts = _panelGroup.blocksRaycasts;
+
         _toggleLabel = _toggle.GetComponentInChildren<Text>();
         _toggleLabel.text = "◀";
         _panel.gameObject.SetActive(false);
@@ -76,19 +86,23 @@ public class CMachinePlacementUI : MonoBehaviour
 
     public bool IsOverMenu(Vector2 screenPosition)
     {
-        return RectTransformUtility.RectangleContainsScreenPoint(_toggle, screenPosition)
+        return !IsDragging && (RectTransformUtility.RectangleContainsScreenPoint(_toggle, screenPosition)
             || (_panel.gameObject.activeSelf
-                && RectTransformUtility.RectangleContainsScreenPoint(_panel, screenPosition));
+                && RectTransformUtility.RectangleContainsScreenPoint(_panel, screenPosition)));
     }
 
     public void BeginPlacement(EMachineType type, Vector2 screenPosition, int pointerId, Texture icon = null)
+    {
+        BeginPlacement(GetMachine(type), screenPosition, pointerId, icon);
+    }
+
+    public void BeginPlacement(CMachineSO machine, Vector2 screenPosition, int pointerId, Texture icon = null)
     {
         if (!_panelOpen || IsDragging || !_shootingManager.CanPlaceMachine)
         {
             return;
         }
 
-        CMachineSO machine = GetMachine(type);
         if (machine == null || machine.BasicModeling == null)
         {
             return;
@@ -96,13 +110,13 @@ public class CMachinePlacementUI : MonoBehaviour
 
         _draggedMachine = machine;
         _pointerId = pointerId;
-        _previewName.text = machine.BasicName;
         if (_previewIcon != null)
         {
             _previewIcon.texture = icon;
             _previewIcon.gameObject.SetActive(icon != null);
         }
         _preview.gameObject.SetActive(true);
+        SetMenuHiddenForDrag(true);
         UpdatePlacement(screenPosition, pointerId);
     }
 
@@ -114,7 +128,7 @@ public class CMachinePlacementUI : MonoBehaviour
         }
 
         MovePreview(_preview, screenPosition);
-        _selectedSlot = IsOverMenu(screenPosition) ? null : _shootingManager.FindPlacementSlot(screenPosition);
+        _selectedSlot = _shootingManager.FindPlacementSlot(screenPosition);
         _slotHighlight.gameObject.SetActive(_selectedSlot != null);
 
         if (_selectedSlot != null)
@@ -133,8 +147,17 @@ public class CMachinePlacementUI : MonoBehaviour
         }
 
         UpdatePlacement(screenPosition, pointerId);
-        PlaceMachine(_draggedMachine);
-        CancelPlacement();
+        if (TryPlaceMachine(_draggedMachine))
+        {
+            // 이미 메뉴가 안 보이는 상태라 닫히는 애니메이션 없이 바로 접음
+            _openProgress = 0f;
+            UpdateDrawerPosition();
+            Close();
+        }
+        else
+        {
+            CancelPlacement();
+        }
     }
 
     public void PlaceMachine(EMachineType type)
@@ -144,10 +167,13 @@ public class CMachinePlacementUI : MonoBehaviour
 
     public void PlaceMachine(CMachineSO machine)
     {
-        if (_selectedSlot != null && machine != null && _shootingManager.CanPlaceMachine)
-        {
-            _selectedSlot.TryInstall(machine.BasicModeling, machine);
-        }
+        TryPlaceMachine(machine);
+    }
+
+    private bool TryPlaceMachine(CMachineSO machine)
+    {
+        return _selectedSlot != null && machine != null && _shootingManager.CanPlaceMachine
+            && _selectedSlot.TryInstall(machine.BasicModeling, machine);
     }
 
     public void Close()
@@ -163,10 +189,25 @@ public class CMachinePlacementUI : MonoBehaviour
 
     public void CancelPlacement()
     {
+        if (IsDragging) SetMenuHiddenForDrag(false);
+
         _selectedSlot = null;
         _draggedMachine = null;
         _preview.gameObject.SetActive(false);
         _slotHighlight.gameObject.SetActive(false);
+    }
+
+    private void OnDisable()
+    {
+        if (IsDragging) CancelPlacement();
+    }
+
+    private void SetMenuHiddenForDrag(bool hidden)
+    {
+        // 카드 오브젝트를 끄면 드래그를 끝내는 이벤트도 못 받으니 화면에서만 숨김
+        _panelGroup.alpha = hidden ? 0f : _panelAlpha;
+        _panelGroup.blocksRaycasts = !hidden && _panelBlocksRaycasts;
+        _toggle.gameObject.SetActive(!hidden);
     }
 
     private CMachineSO GetMachine(EMachineType type)

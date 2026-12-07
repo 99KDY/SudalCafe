@@ -1,16 +1,24 @@
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 public class CMachineManageUI : MonoBehaviour
 {
     private enum HoldState { Waiting, Choosing, Canceled }
     private enum MachineAction { None, Sell, Upgrade }
 
+    private const float MenuWidth = 420f;
+    private const float MenuHeight = 82f;
+    private const float MenuGap = 12f;
+
     [Min(0.1f)] [SerializeField] private float _holdTime = 0.35f;
     [Min(1f)] [SerializeField] private float _moveTolerance = 16f;
     [Min(1f)] [SerializeField] private float _dragDistance = 60f;
 
+    private CMachineManageMenu _menu;
     private CMachineSlot _slot;
     private Vector2 _pressPosition;
+    private Camera _viewCamera;
+    private Bounds _machineBounds;
     private float _pressTime;
     private HoldState _state;
     private MachineAction _action;
@@ -19,9 +27,37 @@ public class CMachineManageUI : MonoBehaviour
 
     public bool IsHolding => _slot != null;
 
-    public bool TryBeginHold(Ray ray, float maxDistance, CMachineSlot[] slots, Vector2 pointer)
+    private void Awake()
     {
+        GameObject menuPrefab = Resources.Load<GameObject>("Prefabs/UI/MachineManageMenu");
+        if (menuPrefab == null || !menuPrefab.TryGetComponent(out CMachineManageMenu view))
+        {
+            Debug.LogError("기계 관리 메뉴 프리팹을 찾을 수 없습니다.", this);
+            return;
+        }
+
+        _menu = Instantiate(view);
+        SceneManager.MoveGameObjectToScene(_menu.gameObject, gameObject.scene);
+    }
+
+    private void OnDisable()
+    {
+        CancelHold();
+        _feedbackUntil = 0f;
+        if (_menu != null) _menu.Hide();
+    }
+
+    private void OnDestroy()
+    {
+        if (_menu != null) Destroy(_menu.gameObject);
+    }
+
+    public bool TryBeginHold(Ray ray, float maxDistance, CMachineSlot[] slots, Vector2 pointer, Camera viewCamera)
+    {
+        if (!isActiveAndEnabled || _menu == null) return false;
+
         CMachineSlot target = null;
+        Bounds targetBounds = default;
         float nearest = maxDistance;
         foreach (CMachineSlot slot in slots)
         {
@@ -31,9 +67,13 @@ public class CMachineManageUI : MonoBehaviour
             }
 
             Renderer model = slot.InstalledMachine.GetComponentInChildren<Renderer>();
-            if (model != null && model.bounds.IntersectRay(ray, out float distance) && distance < nearest)
+            if (model == null) continue;
+
+            Bounds bounds = model.bounds;
+            if (bounds.IntersectRay(ray, out float distance) && distance < nearest)
             {
                 target = slot;
+                targetBounds = bounds;
                 nearest = distance;
             }
         }
@@ -45,6 +85,9 @@ public class CMachineManageUI : MonoBehaviour
 
         _slot = target;
         _pressPosition = pointer;
+        _viewCamera = viewCamera;
+        // 기계를 팔고 나서도 결과 문구는 같은 자리에 띄워야 해서 범위 저장
+        _machineBounds = targetBounds;
         _pressTime = Time.unscaledTime;
         _state = HoldState.Waiting;
         _action = MachineAction.None;
@@ -134,58 +177,73 @@ public class CMachineManageUI : MonoBehaviour
         _feedbackUntil = Time.unscaledTime + 1.25f;
     }
 
-    private void OnGUI()
+    private void LateUpdate()
     {
-        bool showActions = IsHolding && _state == HoldState.Choosing;
+        if (_menu == null) return;
+
+        bool showActions = IsHolding && _slot.HasMachine && _state == HoldState.Choosing;
         bool showFeedback = !IsHolding && Time.unscaledTime < _feedbackUntil;
-        if (!showActions && !showFeedback)
+        if ((!showActions && !showFeedback) || !TryGetMachineScreenRect(out Rect machineRect))
         {
+            _menu.Hide();
             return;
         }
 
-        const float uiScale = 2f;
-        const float height = 34f;
-        // 글자랑 박스를 같이 키우고 누른 위치에 맞춰서 보여줌
-        float screenWidth = Screen.width / uiScale;
-        float screenHeight = Screen.height / uiScale;
-        float width = Mathf.Min(300f, screenWidth);
-        float x = Mathf.Clamp(_pressPosition.x / uiScale - width * 0.5f, 0f, screenWidth - width);
-        float y = Mathf.Clamp(screenHeight - _pressPosition.y / uiScale - 52f, 0f,
-            Mathf.Max(0f, screenHeight - height));
-
-        Matrix4x4 previousMatrix = GUI.matrix;
-        GUI.matrix = previousMatrix * Matrix4x4.Scale(new Vector3(uiScale, uiScale, 1f));
-        if (showFeedback)
+        Rect menuRect = GetMenuScreenRect(machineRect, Screen.width, Screen.height);
+        _menu.SetPosition(menuRect);
+        if (showActions)
         {
-            GUI.Box(new Rect(x, y, width, height), _feedback);
+            _menu.ShowActions(_action == MachineAction.Sell, _action == MachineAction.Upgrade,
+                _slot.CanUpgrade, _slot.IsUpgraded);
         }
         else
         {
-            float sideWidth = width * 0.36f;
-            DrawAction(new Rect(x, y, sideWidth, height), "← 판매", _action == MachineAction.Sell, true);
-            GUI.Box(new Rect(x + sideWidth, y, width - sideWidth * 2f, height), "취소");
-            string upgradeLabel = "업그레이드 불가";
-            if (_slot.CanUpgrade)
-            {
-                upgradeLabel = "업그레이드 →";
-            }
-            else if (_slot.IsUpgraded)
-            {
-                upgradeLabel = "강화 완료";
-            }
-
-            DrawAction(new Rect(x + width - sideWidth, y, sideWidth, height),
-                upgradeLabel, _action == MachineAction.Upgrade, _slot.CanUpgrade);
+            _menu.ShowFeedback(_feedback);
         }
-        GUI.matrix = previousMatrix;
     }
 
-    private static void DrawAction(Rect area, string text, bool selected, bool available)
+    private bool TryGetMachineScreenRect(out Rect rect)
     {
-        Color previous = GUI.color;
-        if (selected) GUI.color = new Color(1f, 0.85f, 0.4f);
-        if (!available) GUI.color = Color.gray;
-        GUI.Box(area, text);
-        GUI.color = previous;
+        rect = default;
+        if (_viewCamera == null) return false;
+
+        Vector3 center = _machineBounds.center;
+        Vector3 extents = _machineBounds.extents;
+        Vector2 min = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
+        Vector2 max = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
+        // 모델의 경계 상자 꼭짓점을 화면으로 옮겨서 가장 위랑 아래를 구함
+        for (int i = 0; i < 8; i++)
+        {
+            Vector3 corner = center + new Vector3(
+                (i & 1) == 0 ? -extents.x : extents.x,
+                (i & 2) == 0 ? -extents.y : extents.y,
+                (i & 4) == 0 ? -extents.z : extents.z);
+            Vector3 screen = _viewCamera.WorldToScreenPoint(corner);
+            if (screen.z <= 0f) continue;
+
+            Vector2 point = new Vector2(screen.x, Screen.height - screen.y);
+            min = Vector2.Min(min, point);
+            max = Vector2.Max(max, point);
+        }
+
+        if (min.x > max.x) return false;
+
+        rect = Rect.MinMaxRect(min.x, min.y, max.x, max.y);
+        return true;
+    }
+
+    private static Rect GetMenuScreenRect(Rect machineRect, float screenWidth, float screenHeight)
+    {
+        float height = MenuHeight;
+        float width = Mathf.Clamp(screenWidth - MenuGap * 2f, 0f, MenuWidth);
+        float x = Mathf.Clamp(machineRect.center.x - width * 0.5f, MenuGap, screenWidth - width - MenuGap);
+        float above = machineRect.yMin - MenuGap - height;
+        float below = machineRect.yMax + MenuGap;
+        float maxY = Mathf.Max(MenuGap, screenHeight - height - MenuGap);
+
+        // 위에 공간이 없으면 아래쪽 확인하고, 양쪽 다 좁으면 더 넓은 쪽으로 보냄
+        bool showAbove = above >= MenuGap || (below > maxY && machineRect.yMin >= screenHeight - machineRect.yMax);
+        float y = Mathf.Clamp(showAbove ? above : below, MenuGap, maxY);
+        return new Rect(x, y, width, height);
     }
 }

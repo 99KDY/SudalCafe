@@ -229,6 +229,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: Machine_Water
       objectReference: {fileID: 0}
+    - target: {fileID: 5831553377493666440, guid: 511285a46b7bc874cb2f4ed6389224fd, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects:

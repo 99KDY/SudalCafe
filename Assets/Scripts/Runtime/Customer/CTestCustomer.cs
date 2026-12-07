@@ -1,3 +1,4 @@
+using System.Text;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -71,8 +72,33 @@ public class CTestCustomer : MonoBehaviour
         if (drink == null) return;
 
         _orders[emptyIndex] = drink;
-        _orderLabels[emptyIndex].text = "손님 주문\n<size=28>" + drink.Name + "</size>";
+        _orderLabels[emptyIndex].text = MakeOrderText(drink);
         _orderCards[emptyIndex].gameObject.SetActive(true);
+    }
+
+    private static string MakeOrderText(CDrinkSO drink)
+    {
+        var text = new StringBuilder("손님 주문\n<size=24>");
+        text.Append(drink.Name).Append("</size>");
+
+        int basicCount = drink.Ingredients?.Length ?? 0;
+        int finishingCount = drink.FinishingIngredients?.Length ?? 0;
+        if (basicCount + finishingCount == 0) return text.ToString();
+
+        // 기본 재료는 +로 묶고, 순서대로 넣어야 하는 마무리 재료는 화살표로 이어줌
+        text.Append("\n<size=16>");
+        for (int i = 0; i < basicCount; i++)
+        {
+            if (i > 0) text.Append(" + ");
+            text.Append(drink.Ingredients[i].Name);
+        }
+        for (int i = 0; i < finishingCount; i++)
+        {
+            if (basicCount > 0 || i > 0) text.Append(" → ");
+            text.Append(drink.FinishingIngredients[i].Name);
+        }
+
+        return text.Append("</size>").ToString();
     }
 
     public bool UpdateOrderHighlight(Vector2 screenPosition)
