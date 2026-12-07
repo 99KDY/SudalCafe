@@ -1,0 +1,63 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Water
+  m_Shader: {fileID: 4800000, guid: 88af3c51e3d981d4cbe02ffe93928409, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _LightCycle:
+        m_Texture: {fileID: 18700000, guid: 858cfee825f4a884daf5b5384b935e73, type: 2}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MainTex:
+        m_Texture: {fileID: 2800000, guid: 98b9a534e066cf144ac876b5ad2ee64b, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _PhotonField:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Receiver:
+        m_Texture: {fileID: 2800000, guid: 85cbbc10c4d34714da24411296d0424e, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _RoomLight:
+        m_Texture: {fileID: 2800000, guid: ef13cb1f5820e124daf675378632cbcd, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _SurfaceWaves:
+        m_Texture: {fileID: 2800000, guid: 0c91932f534bf7e499c31e34bfcafd5d, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _TileRelief:
+        m_Texture: {fileID: 2800000, guid: cbe2ca1052439ae44a1f2fd69bbdcee8, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _LivePhotons: 0
+    - _Seconds: 14.814815
+    - _WaveClock: 0
+    m_Colors:
+    - _Bed: {r: 0.65, g: 0.65, b: 0.53999996, a: 1}
+    - _CupCenter: {r: 0, g: 0, b: 0, a: 0}
+    - _Water: {r: 0.33999997, g: 0.49, b: 0.45999992, a: 1}
+  m_BuildTextureStacks: []
