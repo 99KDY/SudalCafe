@@ -36,6 +36,25 @@ public class CDrinkSO : ScriptableObject
         if (force || !_isBuilded) BuildInternal();
     }
 
+    public static bool CanAddIngredient(List<CIngredientSO> cupIngredients, CIngredientSO ingredient)
+    {
+        if (ingredient == null)
+        {
+            return false;
+        }
+
+        Build();
+        foreach (CDrinkSO candidate in _drinkDictionary.Values)
+        {
+            if (candidate.CanMatchRecipe(cupIngredients, ingredient))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public static CDrinkSO FindMatch(List<CIngredientSO> cupIngredients)
     {
         if (cupIngredients == null || cupIngredients.Count == 0)
@@ -69,7 +88,16 @@ public class CDrinkSO : ScriptableObject
     {
         int basicCount = _ingredients?.Length ?? 0;
         int finishingCount = _finishingIngredients?.Length ?? 0;
-        if (cupIngredients.Count != basicCount + finishingCount)
+        return cupIngredients.Count == basicCount + finishingCount && CanMatchRecipe(cupIngredients);
+    }
+
+    private bool CanMatchRecipe(List<CIngredientSO> cupIngredients, CIngredientSO nextIngredient = null)
+    {
+        int basicCount = _ingredients?.Length ?? 0;
+        int finishingCount = _finishingIngredients?.Length ?? 0;
+        // 다음 재료는 리스트에 넣기 전에 맨 뒤에 있다고 가정합니다.
+        int totalCount = cupIngredients.Count + (nextIngredient != null ? 1 : 0);
+        if (totalCount > basicCount + finishingCount)
         {
             return false;
         }
@@ -77,29 +105,39 @@ public class CDrinkSO : ScriptableObject
         for (int i = 0; i < finishingCount; i++)
         {
             CIngredientSO ingredient = _finishingIngredients[i];
-            if (ingredient == null || ingredient != cupIngredients[basicCount + i])
+            int index = basicCount + i;
+            if (ingredient == null || (index < totalCount
+                && ingredient != (index < cupIngredients.Count ? cupIngredients[index] : nextIngredient)))
             {
                 return false;
             }
         }
 
+        int filledBasicCount = Mathf.Min(basicCount, totalCount);
         for (int i = 0; i < basicCount; i++)
         {
-            CIngredientSO ingredient = _ingredients[i];
-            if (ingredient == null)
+            if (_ingredients[i] == null)
             {
                 return false;
             }
+        }
 
+        // 기본 재료는 순서가 자유롭지만 같은 재료가 정해진 개수보다 많으면 안 됩니다.
+        for (int i = 0; i < filledBasicCount; i++)
+        {
+            CIngredientSO ingredient = i < cupIngredients.Count ? cupIngredients[i] : nextIngredient;
             int recipeAmount = 0;
-            int cupAmount = 0;
             for (int j = 0; j < basicCount; j++)
             {
                 if (_ingredients[j] == ingredient) recipeAmount++;
-                if (cupIngredients[j] == ingredient) cupAmount++;
             }
 
-            if (recipeAmount != cupAmount)
+            for (int j = 0; j < i; j++)
+            {
+                if (cupIngredients[j] == ingredient) recipeAmount--;
+            }
+
+            if (recipeAmount <= 0)
             {
                 return false;
             }

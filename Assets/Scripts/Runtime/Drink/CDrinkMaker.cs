@@ -16,7 +16,7 @@ public class CDrinkMaker : MonoBehaviour
 
     public void AddIngredient(CIngredientSO ingredient)
     {
-        if (ingredient == null)
+        if (!CDrinkSO.CanAddIngredient(_ingredients, ingredient))
         {
             return;
         }

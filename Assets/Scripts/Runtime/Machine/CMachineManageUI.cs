@@ -136,19 +136,30 @@ public class CMachineManageUI : MonoBehaviour
 
     private void OnGUI()
     {
-        const float height = 34f;
-        float width = Mathf.Min(300f, Screen.width);
-        float x = Mathf.Clamp(_pressPosition.x - width * 0.5f, 0f, Screen.width - width);
-        float y = Mathf.Clamp(Screen.height - _pressPosition.y - 52f, 0f, Mathf.Max(0f, Screen.height - height));
-        Rect panel = new Rect(x, y, width, height);
-
-        if (!IsHolding)
+        bool showActions = IsHolding && _state == HoldState.Choosing;
+        bool showFeedback = !IsHolding && Time.unscaledTime < _feedbackUntil;
+        if (!showActions && !showFeedback)
         {
-            if (Time.unscaledTime < _feedbackUntil) GUI.Box(panel, _feedback);
             return;
         }
 
-        if (_state == HoldState.Choosing)
+        const float uiScale = 2f;
+        const float height = 34f;
+        // 글자랑 박스를 같이 키우고 누른 위치에 맞춰서 보여줌
+        float screenWidth = Screen.width / uiScale;
+        float screenHeight = Screen.height / uiScale;
+        float width = Mathf.Min(300f, screenWidth);
+        float x = Mathf.Clamp(_pressPosition.x / uiScale - width * 0.5f, 0f, screenWidth - width);
+        float y = Mathf.Clamp(screenHeight - _pressPosition.y / uiScale - 52f, 0f,
+            Mathf.Max(0f, screenHeight - height));
+
+        Matrix4x4 previousMatrix = GUI.matrix;
+        GUI.matrix = previousMatrix * Matrix4x4.Scale(new Vector3(uiScale, uiScale, 1f));
+        if (showFeedback)
+        {
+            GUI.Box(new Rect(x, y, width, height), _feedback);
+        }
+        else
         {
             float sideWidth = width * 0.36f;
             DrawAction(new Rect(x, y, sideWidth, height), "← 판매", _action == MachineAction.Sell, true);
@@ -166,6 +177,7 @@ public class CMachineManageUI : MonoBehaviour
             DrawAction(new Rect(x + width - sideWidth, y, sideWidth, height),
                 upgradeLabel, _action == MachineAction.Upgrade, _slot.CanUpgrade);
         }
+        GUI.matrix = previousMatrix;
     }
 
     private static void DrawAction(Rect area, string text, bool selected, bool available)
