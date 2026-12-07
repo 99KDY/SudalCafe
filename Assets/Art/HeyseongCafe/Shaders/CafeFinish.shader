@@ -2,7 +2,7 @@ Shader "SudalCafe/Heyseong/Interior"
 {
     Properties
     {
-        _Pigment ("Pigment (linear RGB)", Vector) = (1,1,1,1)
+        [LinearPigment] _Pigment ("Pigment", Vector) = (1,1,1,1)
         _MainTex ("Pigment texture", 2D) = "white" {}
         _Contact ("Floor contact", 2D) = "black" {}
         _Plaster ("Limewash pigment and enable", Vector) = (1,1,1,0)

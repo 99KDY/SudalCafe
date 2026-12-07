@@ -299,7 +299,7 @@ public class CShootingManager : MonoBehaviour
             }
         }
         else if (_machineManageUI != null
-            && _machineManageUI.TryBeginHold(ray, rayDistance, _machineSlots, pointer))
+            && _machineManageUI.TryBeginHold(ray, rayDistance, _machineSlots, pointer, _viewCamera))
         {
             return;
         }

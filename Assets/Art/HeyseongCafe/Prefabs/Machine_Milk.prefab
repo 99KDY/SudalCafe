@@ -218,6 +218,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 6946187141010468757, guid: 84d34159cd6eac741be3b04743bac09c, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 7660371305127732634, guid: 84d34159cd6eac741be3b04743bac09c, type: 3}
       propertyPath: m_Name
       value: Machine_Milk

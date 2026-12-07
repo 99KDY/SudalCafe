@@ -1,0 +1,54 @@
+using UnityEngine;
+using UnityEngine.UI;
+
+public class CMachineManageMenu : MonoBehaviour
+{
+    [SerializeField] private RectTransform _panel;
+    [SerializeField] private GameObject _actions;
+    [SerializeField] private GameObject _feedbackPanel;
+    [SerializeField] private Text _feedback;
+    [SerializeField] private Image _sellBackground;
+    [SerializeField] private Image _upgradeBackground;
+    [SerializeField] private Image _upgradeIcon;
+    [SerializeField] private Text _upgradeLabel;
+
+    private static readonly Color NormalColor = new Color32(32, 57, 61, 248);
+    private static readonly Color SelectedColor = new Color32(127, 84, 43, 255);
+    private static readonly Color DisabledColor = new Color32(39, 47, 51, 245);
+    private static readonly Color LabelColor = new Color32(255, 240, 214, 255);
+    private static readonly Color DisabledLabelColor = new Color32(189, 191, 188, 255);
+
+    public void SetPosition(Rect screenRect)
+    {
+        // 화면 위치는 좌측 상단 기준이고 Canvas의 Y축은 위쪽이 양수다.
+        _panel.anchoredPosition = new Vector2(screenRect.x, -screenRect.y);
+        _panel.sizeDelta = screenRect.size;
+    }
+
+    public void ShowActions(bool sellSelected, bool upgradeSelected, bool canUpgrade, bool isUpgraded)
+    {
+        _sellBackground.color = sellSelected ? SelectedColor : NormalColor;
+        _upgradeBackground.color = canUpgrade
+            ? (upgradeSelected ? SelectedColor : NormalColor)
+            : DisabledColor;
+        _upgradeIcon.color = canUpgrade ? Color.white : new Color(0.62f, 0.62f, 0.62f, 0.55f);
+        _upgradeLabel.color = canUpgrade ? LabelColor : DisabledLabelColor;
+        _upgradeLabel.text = canUpgrade ? "업그레이드 →" : (isUpgraded ? "강화 완료" : "업그레이드 불가");
+
+        _feedbackPanel.SetActive(false);
+        _actions.SetActive(true);
+    }
+
+    public void ShowFeedback(string message)
+    {
+        _feedback.text = message;
+        _actions.SetActive(false);
+        _feedbackPanel.SetActive(true);
+    }
+
+    public void Hide()
+    {
+        _actions.SetActive(false);
+        _feedbackPanel.SetActive(false);
+    }
+}

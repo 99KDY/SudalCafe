@@ -17,9 +17,9 @@ MonoBehaviour:
   _basicModeling: {fileID: 8626648976780594035, guid: 511285a46b7bc874cb2f4ed6389224fd, type: 3}
   _basicDescription: 
   _basicOutput: {fileID: 11400000, guid: b456214b0b90075428cede52d9b02c35, type: 2}
-  _upgradeAvailable: 0
-  _enhancedName: 
-  _enhancedModeling: {fileID: 0}
+  _upgradeAvailable: 1
+  _enhancedName: "\uD0C4\uC0B0\uC218 \uBA38\uC2E0"
+  _enhancedModeling: {fileID: 5462096784955384235, guid: cd96deae7bfc7e942a866ae2a09127c0, type: 3}
   _enhancedDescription: 
-  _modeName: 
-  _enhancedOutput: {fileID: 0}
+  _modeName: "\uD0C4\uC0B0\uC218"
+  _enhancedOutput: {fileID: 11400000, guid: d3da69b294507c047913d7552fe951ca, type: 2}

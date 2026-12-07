@@ -16,7 +16,7 @@ MonoBehaviour:
   _basicName: "\uD718\uD551\uD06C\uB9BC \uBA38\uC2E0"
   _basicModeling: {fileID: 5944363653399978269, guid: 70d0c0862065b634a8ba76b5c68180e9, type: 3}
   _basicDescription: 
-  _basicOutput: {fileID: 0}
+  _basicOutput: {fileID: 11400000, guid: 492ef703a75b0fe408b3eb92bf2f01d1, type: 2}
   _upgradeAvailable: 0
   _enhancedName: 
   _enhancedModeling: {fileID: 0}
