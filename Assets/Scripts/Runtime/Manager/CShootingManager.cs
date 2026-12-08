@@ -1,8 +1,12 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.EnhancedTouch;
 using UnityEngine.Rendering;
+using UnityEngine.UI;
+using Touch = UnityEngine.InputSystem.EnhancedTouch.Touch;
 
 public class CShootingManager : MonoBehaviour
 {
@@ -31,7 +35,6 @@ public class CShootingManager : MonoBehaviour
     [SerializeField] private MeshCollider _cupCollider;
     [SerializeField] private BoxCollider _railCollider;
     [Header("물 경계")]
-    [Tooltip("물 경계")]
     [SerializeField] private BoxCollider _waterArea;
 
     [Min(0.01f)] [SerializeField] private float _launchSpeed = 3f;
@@ -52,6 +55,11 @@ public class CShootingManager : MonoBehaviour
     private readonly GUIContent _predictedDrinkLabel = new GUIContent();
     private readonly List<CIngredientSO> _predictedIngredients = new List<CIngredientSO>(MaxBounces);
     private readonly StringBuilder _predictionText = new StringBuilder();
+    private readonly List<RaycastResult> _touchUiHits = new List<RaycastResult>();
+    private PointerEventData _touchUiPointer;
+    private EventSystem _touchEventSystem;
+    private int? _activeTouchId;
+    private bool _touchInputEnabled;
     private GUIStyle _cupContentsStyle;
     private Vector2 _previewDirection;
     private Transform _cup;
@@ -153,12 +161,17 @@ public class CShootingManager : MonoBehaviour
 
     private void Update()
     {
-        if (Input.GetKeyDown(KeyCode.R))
+        bool mobile = UnityEngine.Device.Application.isMobilePlatform;
+        if (_touchInputEnabled != mobile)
         {
-            if (_machinePlacementUI != null) _machinePlacementUI.Close();
-            if (_machineManageUI != null) _machineManageUI.CancelHold();
-            if (_drinkMaker != null) _drinkMaker.ClearIngredients();
-            ResetCup(_startPosition);
+            CancelPointerInput();
+            SetTouchInput(mobile);
+        }
+
+        Keyboard keys = mobile ? null : Keyboard.current;
+        if (keys != null && keys.rKey.wasPressedThisFrame)
+        {
+            ResetFromUI();
             return;
         }
 
@@ -174,51 +187,46 @@ public class CShootingManager : MonoBehaviour
 
         if (_machinePlacementUI != null)
         {
-            if (Input.GetKeyDown(KeyCode.Escape)) _machinePlacementUI.Close();
+            if (keys != null && keys.escapeKey.wasPressedThisFrame) _machinePlacementUI.Close();
             if (_machinePlacementUI.IsDragging) return;
         }
 
-        if (Mouse.current == null)
+        if (!TryReadPointer(mobile, out Vector2 pointer, out bool pressed, out bool held, out bool released))
         {
-            CancelDrag();
-            if (_machineManageUI != null) _machineManageUI.CancelHold();
+            if (_dragMode != DragMode.None || (_machineManageUI != null && _machineManageUI.IsHolding))
+                CancelPointerInput();
             return;
         }
 
         if (_machineManageUI != null && _machineManageUI.IsHolding)
         {
-            if (Input.GetKeyDown(KeyCode.Escape))
+            if (keys != null && keys.escapeKey.wasPressedThisFrame)
             {
                 _machineManageUI.CancelHold();
             }
+            else if (released || held)
+            {
+                _machineManageUI.UpdateHold(pointer, released);
+            }
             else
             {
-                bool released = Mouse.current.leftButton.wasReleasedThisFrame;
-                if (released || Mouse.current.leftButton.isPressed)
-                {
-                    _machineManageUI.UpdateHold(Mouse.current.position.ReadValue(), released);
-                }
-                else
-                {
-                    _machineManageUI.CancelHold();
-                }
+                _machineManageUI.CancelHold();
             }
 
             return;
         }
 
         // 드래그 상태가 없는데, 클릭한거도 아니면 빠져나가기
-        if (!Mouse.current.leftButton.wasPressedThisFrame && _dragMode == DragMode.None)
+        if (!pressed && _dragMode == DragMode.None)
         {
             return;
         }
 
-        Vector2 pointer = Mouse.current.position.ReadValue();
         // 컵을 당기는 중일 때만 주문 카드 위에 있는지 확인
         bool isOverOrder = _dragMode == DragMode.Aim
             && _testCustomer != null && _testCustomer.UpdateOrderHighlight(pointer);
         Ray ray = _viewCamera.ScreenPointToRay(pointer);
-        if (_dragMode != DragMode.None && Mouse.current.leftButton.wasReleasedThisFrame)
+        if (_dragMode != DragMode.None && released)
         {
             // 주문 카드에서 손 떼면 발사 안하고 음료가 맞는지 확인
             if (isOverOrder)
@@ -239,18 +247,18 @@ public class CShootingManager : MonoBehaviour
             return;
         }
 
-        if (Mouse.current.leftButton.wasPressedThisFrame)
+        if (pressed)
         {
             if (_machinePlacementUI == null || !_machinePlacementUI.IsOverMenu(pointer))
             {
-                BeginDrag(ray, pointer);
+                BeginDrag(ray, pointer, held);
             }
             return;
         }
 
         // 컵이랑 레일 처리 끝났으니, 이미 드래그중인 경우를 처리
         // 안눌러져있으면 초기화
-        if (!Mouse.current.leftButton.isPressed)
+        if (!held)
         {
             CancelDrag();
         }
@@ -279,6 +287,95 @@ public class CShootingManager : MonoBehaviour
         }
     }
 
+    public void ResetFromUI()
+    {
+        if (!isActiveAndEnabled || _cup == null) return;
+
+        if (_machinePlacementUI != null) _machinePlacementUI.Close();
+        CancelPointerInput();
+        if (_drinkMaker != null) _drinkMaker.ClearIngredients();
+        ResetCup(_startPosition);
+    }
+
+    private bool TryReadPointer(bool mobile, out Vector2 position, out bool pressed, out bool held, out bool released)
+    {
+        position = default;
+        pressed = held = released = false;
+        if (!mobile)
+        {
+            Mouse mouse = Mouse.current;
+            if (mouse == null) return false;
+
+            position = mouse.position.ReadValue();
+            pressed = mouse.leftButton.wasPressedThisFrame;
+            held = mouse.leftButton.isPressed;
+            released = mouse.leftButton.wasReleasedThisFrame;
+            return true;
+        }
+
+        // 터치를 하나 잡아두고 같은 손가락이 움직이거나 떨어질 때만 처리
+        foreach (Touch touch in Touch.activeTouches)
+        {
+            if (_activeTouchId.HasValue)
+            {
+                if (touch.touchId != _activeTouchId.Value) continue;
+            }
+            else
+            {
+                if (touch.phase != UnityEngine.InputSystem.TouchPhase.Began || IsOverTouchUI(touch.screenPosition))
+                    continue;
+
+                _activeTouchId = touch.touchId;
+                pressed = true;
+            }
+
+            if (touch.phase == UnityEngine.InputSystem.TouchPhase.Canceled)
+            {
+                _activeTouchId = null;
+                return false;
+            }
+
+            position = touch.screenPosition;
+            released = touch.phase == UnityEngine.InputSystem.TouchPhase.Ended;
+            held = !released;
+            if (released) _activeTouchId = null;
+            return true;
+        }
+
+        _activeTouchId = null;
+        return false;
+    }
+
+    private bool IsOverTouchUI(Vector2 position)
+    {
+        EventSystem events = EventSystem.current;
+        if (events == null) return false;
+
+        if (_touchEventSystem != events)
+        {
+            _touchEventSystem = events;
+            _touchUiPointer = new PointerEventData(events);
+        }
+
+        _touchUiPointer.position = position;
+        events.RaycastAll(_touchUiPointer, _touchUiHits);
+        for (int i = 0; i < _touchUiHits.Count; i++)
+        {
+            if (_touchUiHits[i].module is GraphicRaycaster) return true;
+        }
+
+        return false;
+    }
+
+    private void SetTouchInput(bool enabled)
+    {
+        if (_touchInputEnabled == enabled) return;
+
+        _touchInputEnabled = enabled;
+        if (enabled) EnhancedTouchSupport.Enable();
+        else EnhancedTouchSupport.Disable();
+    }
+
     private void LaunchCup()
     {
         if (_dragMode != DragMode.Aim || _pathPointCount <= 1)
@@ -294,7 +391,7 @@ public class CShootingManager : MonoBehaviour
         Launched?.Invoke();
     }
 
-    private void BeginDrag(Ray ray, Vector2 pointer)
+    private void BeginDrag(Ray ray, Vector2 pointer, bool held)
     {
         CancelDrag();
         Physics.SyncTransforms();
@@ -302,7 +399,7 @@ public class CShootingManager : MonoBehaviour
         // 처음 드래그한게 컵
         if (_cupCollider.Raycast(ray, out _, rayDistance))
         {
-            if (Mouse.current.leftButton.isPressed && TryProjectOnWater(ray, out _dragStart))
+            if (held && TryProjectOnWater(ray, out _dragStart))
             {
                 SetDragMode(DragMode.Aim);
             }
@@ -311,7 +408,7 @@ public class CShootingManager : MonoBehaviour
         else if (_railCollider != null && _railCollider.Raycast(ray, out RaycastHit railHit, rayDistance))
         {
             MoveCupAlongRail(railHit.point.z);
-            if (Mouse.current.leftButton.isPressed)
+            if (held)
             {
                 _railPlacementPlane = new Plane(Vector3.up, railHit.point);
                 SetDragMode(DragMode.PlaceOnRail);
@@ -368,14 +465,25 @@ public class CShootingManager : MonoBehaviour
     {
         if (!hasFocus)
         {
-            CancelDrag();
-            if (_machineManageUI != null) _machineManageUI.CancelHold();
+            CancelPointerInput();
             if (_machinePlacementUI != null) _machinePlacementUI.CancelPlacement();
         }
     }
 
+    private void OnApplicationPause(bool paused)
+    {
+        if (paused) OnApplicationFocus(false);
+    }
+
     private void OnDisable()
     {
+        SetTouchInput(false);
+        CancelPointerInput();
+    }
+
+    private void CancelPointerInput()
+    {
+        _activeTouchId = null;
         CancelDrag();
         if (_machineManageUI != null) _machineManageUI.CancelHold();
     }
