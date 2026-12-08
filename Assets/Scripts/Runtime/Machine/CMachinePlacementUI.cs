@@ -5,9 +5,6 @@ public class CMachinePlacementUI : MonoBehaviour
 {
     [SerializeField] private Camera _viewCamera;
     [SerializeField] private CShootingManager _shootingManager;
-    [SerializeField] private CMachineSO _coffeeMachine;
-    [SerializeField] private CMachineSO _milkMachine;
-    [SerializeField] private CMachineSO _waterMachine;
 
     [SerializeField] private RectTransform _toggle;
     [SerializeField] private RectTransform _panel;
@@ -92,19 +89,9 @@ public class CMachinePlacementUI : MonoBehaviour
                 && RectTransformUtility.RectangleContainsScreenPoint(_panel, screenPosition)));
     }
 
-    public void BeginPlacement(EMachineType type, Vector2 screenPosition, int pointerId, Texture icon = null)
-    {
-        BeginPlacement(GetMachine(type), screenPosition, pointerId, icon);
-    }
-
     public void BeginPlacement(CMachineSO machine, Vector2 screenPosition, int pointerId, Texture icon = null)
     {
-        if (!_panelOpen || IsDragging || !_shootingManager.CanPlaceMachine)
-        {
-            return;
-        }
-
-        if (machine == null || machine.BasicModeling == null)
+        if (!_panelOpen || IsDragging || !CanPlaceMachine(machine))
         {
             return;
         }
@@ -161,11 +148,6 @@ public class CMachinePlacementUI : MonoBehaviour
         }
     }
 
-    public void PlaceMachine(EMachineType type)
-    {
-        PlaceMachine(GetMachine(type));
-    }
-
     public void PlaceMachine(CMachineSO machine)
     {
         TryPlaceMachine(machine);
@@ -173,9 +155,18 @@ public class CMachinePlacementUI : MonoBehaviour
 
     private bool TryPlaceMachine(CMachineSO machine)
     {
-        return _selectedSlot != null && machine != null && _shootingManager.CanPlaceMachine
+        return _selectedSlot != null && CanPlaceMachine(machine)
             && _selectedSlot.TryInstall(machine.BasicModeling, machine);
     }
+
+    public bool CanInstallMachine(CMachineSO machine)
+    {
+        return machine != null && machine.BasicModeling != null
+            && CGameManager.Instance != null
+            && CGameManager.Instance.IsMachineAvailable(machine.InstallationCondition);
+    }
+
+    private bool CanPlaceMachine(CMachineSO machine) => _shootingManager.CanPlaceMachine && CanInstallMachine(machine);
 
     public void Close()
     {
@@ -209,17 +200,6 @@ public class CMachinePlacementUI : MonoBehaviour
         _panelGroup.alpha = hidden ? 0f : _panelAlpha;
         _panelGroup.blocksRaycasts = !hidden && _panelBlocksRaycasts;
         _toggle.gameObject.SetActive(!hidden);
-    }
-
-    private CMachineSO GetMachine(EMachineType type)
-    {
-        switch (type)
-        {
-            case EMachineType.CoffeeMachine: return _coffeeMachine;
-            case EMachineType.MilkMachine: return _milkMachine;
-            case EMachineType.WaterMachine: return _waterMachine;
-            default: return null;
-        }
     }
 
     private static void MovePreview(RectTransform rect, Vector2 screenPosition)

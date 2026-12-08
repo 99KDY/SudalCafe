@@ -25,15 +25,18 @@ public class CMachineManageMenu : MonoBehaviour
         _panel.sizeDelta = screenRect.size;
     }
 
-    public void ShowActions(bool sellSelected, bool upgradeSelected, bool canUpgrade, bool isUpgraded)
+    public void ShowActions(bool sellSelected, bool upgradeSelected, bool canUpgrade, bool isUpgraded,
+        bool hasUpgrade)
     {
         _sellBackground.color = sellSelected ? SelectedColor : NormalColor;
         _upgradeBackground.color = canUpgrade
             ? (upgradeSelected ? SelectedColor : NormalColor)
             : DisabledColor;
-        _upgradeIcon.color = canUpgrade ? Color.white : new Color(0.62f, 0.62f, 0.62f, 0.55f);
+        _upgradeIcon.color = canUpgrade ? Color.white : new Color(1f, 1f, 1f, 0.75f);
         _upgradeLabel.color = canUpgrade ? LabelColor : DisabledLabelColor;
-        _upgradeLabel.text = canUpgrade ? "업그레이드 →" : (isUpgraded ? "강화 완료" : "업그레이드 불가");
+        if (canUpgrade) _upgradeLabel.text = "업그레이드 →";
+        else if (isUpgraded) _upgradeLabel.text = "강화 완료";
+        else _upgradeLabel.text = hasUpgrade ? "업그레이드 불가" : "업그레이드 없음";
 
         _feedbackPanel.SetActive(false);
         _actions.SetActive(true);

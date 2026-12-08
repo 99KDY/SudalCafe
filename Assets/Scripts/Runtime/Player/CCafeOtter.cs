@@ -16,6 +16,7 @@ public class CCafeOtter : MonoBehaviour
     [SerializeField] private Camera _hallCamera;
     [SerializeField] private Camera _workCamera;
     [SerializeField] private GameObject _workUI;
+    [SerializeField] private bool _useBusinessCycle;
     [SerializeField] private Transform _standAnchor;
     [SerializeField] private BoxCollider _entryArea;
     [SerializeField] private Transform _cup;
@@ -53,6 +54,13 @@ public class CCafeOtter : MonoBehaviour
         _shooting.Launched += OnLaunch;
         SetWorkView(false);
         Play(_idle);
+
+        if (_useBusinessCycle)
+        {
+            if (CGameManager.Instance != null) CGameManager.Instance.CloseBusiness();
+            CCafeBusinessUI uiPrefab = Resources.Load<CCafeBusinessUI>("Prefabs/UI/CafeBusinessUI");
+            if (uiPrefab != null) Instantiate(uiPrefab).Bind(this);
+        }
     }
 
     private void OnDestroy()
@@ -62,12 +70,25 @@ public class CCafeOtter : MonoBehaviour
 
     private void Update()
     {
+        if (_useBusinessCycle && _mode == EMode.Work && CGameManager.Instance != null
+            && CGameManager.Instance.BusinessState == EBusinessState.Closed)
+        {
+            ReturnToHall();
+            return;
+        }
+
         Keyboard keys = Keyboard.current;
 
         if (keys == null) return;
 
         if (_mode == EMode.Hall)
         {
+            if (_useBusinessCycle && keys.fKey.wasPressedThisFrame)
+            {
+                TryStartBusiness();
+                return;
+            }
+
             if (keys.fKey.wasPressedThisFrame && _entryArea.bounds.Contains(transform.position + Vector3.up * 0.1f))
             {
                 _controller.enabled = false;
@@ -83,20 +104,42 @@ public class CCafeOtter : MonoBehaviour
             return;
         }
 
-        if (_mode == EMode.Work && keys.fKey.wasPressedThisFrame && !_shooting.IsBusy)
+        if (!_useBusinessCycle && _mode == EMode.Work && keys.fKey.wasPressedThisFrame && !_shooting.IsBusy)
         {
-            Vector3 position = transform.position;
-            position.y = _floorY;
-            transform.position = position;
-            _controller.enabled = true;
-            _mode = EMode.Hall;
-            SetWorkView(false);
-            Play(_idle);
-
+            ReturnToHall();
             return;
         }
 
         MoveAtStation();
+    }
+
+    public void TryStartBusiness()
+    {
+        if (!_useBusinessCycle || _mode != EMode.Hall || CGameManager.Instance == null
+            || !CGameManager.Instance.TryOpenBusiness())
+        {
+            return;
+        }
+
+        // 홀 어디서 영업을 시작해도 가구를 통과하지 않게 작업 위치로 바로 이동
+        _controller.enabled = false;
+        _station = GetStandPosition();
+        transform.SetPositionAndRotation(_station, _standAnchor.rotation);
+        _mode = EMode.Work;
+        SetWorkView(true);
+        Play(_stand);
+    }
+
+    private void ReturnToHall()
+    {
+        Vector3 position = transform.position;
+        position.y = _floorY;
+        transform.position = position;
+        _remainingThrowTime = 0f;
+        _controller.enabled = true;
+        _mode = EMode.Hall;
+        SetWorkView(false);
+        Play(_idle);
     }
 
     private void MoveInHall(Keyboard keys)

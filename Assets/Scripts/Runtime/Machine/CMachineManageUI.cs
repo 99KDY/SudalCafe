@@ -194,7 +194,7 @@ public class CMachineManageUI : MonoBehaviour
         if (showActions)
         {
             _menu.ShowActions(_action == MachineAction.Sell, _action == MachineAction.Upgrade,
-                _slot.CanUpgrade, _slot.IsUpgraded);
+                _slot.CanUpgrade, _slot.IsUpgraded, _slot.HasUpgrade);
         }
         else
         {
