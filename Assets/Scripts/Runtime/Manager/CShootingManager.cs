@@ -62,6 +62,7 @@ public class CShootingManager : MonoBehaviour
     private Vector2 _dragStart;
     private float _shotCharge;
     private float _activeLaunchSpeed;
+    private float _launchDelay;
     private DragMode _dragMode;
     private LineRenderer _preview;
     private LineRenderer _dragFeedback;
@@ -137,6 +138,19 @@ public class CShootingManager : MonoBehaviour
     public bool CanPlaceMachine => _nextPathPoint == 0 && _dragMode == DragMode.None
         && (_machineManageUI == null || !_machineManageUI.IsHolding);
 
+    public event System.Action Launched;
+    public bool InFlight => _nextPathPoint > 0;
+    public bool IsAiming => _dragMode == DragMode.Aim;
+    public bool IsBusy => !CanPlaceMachine || (_machinePlacementUI != null && _machinePlacementUI.IsOpen);
+    public float Charge => _shotCharge;
+    public Vector3 AimDirection => new Vector3(_previewDirection.x, 0f, _previewDirection.y);
+
+    /// <summary>던지기 모션에서 손이 컵을 놓는 시점까지 이동을 늦춘다.</summary>
+    public void DelayLaunch(float seconds)
+    {
+        _launchDelay = Mathf.Max(0f, seconds);
+    }
+
     private void Update()
     {
         if (Input.GetKeyDown(KeyCode.R))
@@ -151,7 +165,10 @@ public class CShootingManager : MonoBehaviour
         // 컵 이동중
         if (_nextPathPoint > 0)
         {
-            MoveCup(_activeLaunchSpeed * Time.deltaTime);
+            float wait = Mathf.Min(_launchDelay, Time.deltaTime);
+            _launchDelay -= wait;
+            MoveCup(_activeLaunchSpeed * (Time.deltaTime - wait));
+
             return;
         }
 
@@ -273,6 +290,8 @@ public class CShootingManager : MonoBehaviour
         // 조준이 끝나도 날아가는 동안 쓸 속도는 따로 저장해둠
         _activeLaunchSpeed = _launchSpeed * GetSpeedMultiplier();
         _nextPathPoint = 1;
+        _launchDelay = 0f;
+        Launched?.Invoke();
     }
 
     private void BeginDrag(Ray ray, Vector2 pointer)
