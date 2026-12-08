@@ -64,7 +64,6 @@ public class CCafeOtter : MonoBehaviour
             {
                 _businessUI = Instantiate(uiPrefab);
                 _businessUI.Bind(this, _shooting);
-                _hallCamera.GetComponent<CHallCamera>().BindMobileControls(_businessUI);
             }
         }
     }
@@ -168,8 +167,10 @@ public class CCafeOtter : MonoBehaviour
 
     private void MoveInHall(Vector2 move, bool run)
     {
+        // 카메라가 비스듬해도 화면의 위와 오른쪽을 기준으로 이동
         Vector3 forward = Vector3.ProjectOnPlane(_hallCamera.transform.forward, Vector3.up).normalized;
-        Vector3 direction = Vector3.ClampMagnitude(forward * move.y + Vector3.Cross(Vector3.up, forward) * move.x, 1f);
+        Vector3 right = _hallCamera.transform.right;
+        Vector3 direction = Vector3.ClampMagnitude(right * move.x + forward * move.y, 1f);
         Vector3 before = transform.position;
         _controller.Move(direction * ((run ? _runSpeed : _walkSpeed) * Time.deltaTime));
 

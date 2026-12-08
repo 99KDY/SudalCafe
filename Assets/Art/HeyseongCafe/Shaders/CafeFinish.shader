@@ -11,11 +11,17 @@ Shader "SudalCafe/Heyseong/Interior"
         _FloorLift ("Room datum offset", Float) = 0
         _ContourPixels ("Silhouette width", Float) = 1.35
         _FloorJoint ("Floorboard seams", Float) = 0
+        [HideInInspector] _HallWallOpacity ("Hall wall opacity", Float) = 1
+        [HideInInspector] _HallWallSrcBlend ("Hall wall source blend", Float) = 1
+        [HideInInspector] _HallWallDstBlend ("Hall wall destination blend", Float) = 0
+        [HideInInspector] _HallWallZWrite ("Hall wall depth write", Float) = 1
     }
     SubShader
     {
         Tags { "RenderType"="Opaque" }
         Cull Off
+        Blend [_HallWallSrcBlend] [_HallWallDstBlend]
+        ZWrite [_HallWallZWrite]
         Pass
         {
             CGPROGRAM
@@ -26,7 +32,7 @@ Shader "SudalCafe/Heyseong/Interior"
             float _HeyseongDepthInkActive;
             sampler2D _MainTex, _Contact;
             float4 _Pigment, _Plaster, _Finish;
-            float _Joint, _FloorLift, _FloorJoint;
+            float _Joint, _FloorLift, _FloorJoint, _HallWallOpacity;
             struct Vertex
             {
                 float4 pos : POSITION;
@@ -156,7 +162,7 @@ Shader "SudalCafe/Heyseong/Interior"
                     }
                 }
 
-                return float4(painted, 1);
+                return float4(painted, _HallWallOpacity);
             }
             ENDCG
         }
@@ -169,7 +175,7 @@ Shader "SudalCafe/Heyseong/Interior"
             #pragma fragment contourFrag
             #pragma shader_feature_local __ FIXTURE_CONTOUR
             #include "UnityCG.cginc"
-            float _ContourPixels, _HeyseongDepthInkActive;
+            float _ContourPixels, _HeyseongDepthInkActive, _HallWallOpacity;
             float4 contourVert(appdata_base v) : SV_POSITION
             {
             #ifdef FIXTURE_CONTOUR
@@ -186,7 +192,7 @@ Shader "SudalCafe/Heyseong/Interior"
             }
             float4 contourFrag() : SV_Target
             {
-                return float4(.115, .068, .057, 1);
+                return float4(.115, .068, .057, _HallWallOpacity);
             }
             ENDCG
         }
