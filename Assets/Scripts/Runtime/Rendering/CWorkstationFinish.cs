@@ -69,7 +69,7 @@ public class CWorkstationFinish : MonoBehaviour
 
     private void UpdateView(Camera camera)
     {
-        if (camera != _viewCamera) return;
+        if (camera != _viewCamera && (camera.cameraType != CameraType.Game || !camera.CompareTag("MainCamera"))) return;
 
         Bounds water = _water.bounds;
         GeometryUtility.CalculateFrustumPlanes(camera, _frustumPlanes);
@@ -82,6 +82,8 @@ public class CWorkstationFinish : MonoBehaviour
             _waterProperties.SetVector(CupCenterId, cupCenter);
             SetWaveTime(CurrentWaveClock);
         }
+
+        if (camera != _viewCamera) return;
 
         float halfHeight = camera.orthographicSize;
         _ink.SetMatrix(EyeToWorldId, camera.cameraToWorldMatrix);

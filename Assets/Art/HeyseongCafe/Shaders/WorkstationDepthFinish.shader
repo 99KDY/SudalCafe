@@ -4,6 +4,7 @@ Shader "SudalCafe/Heyseong/Workstation Depth Finish"
     {
         Cull Off ZWrite Off ZTest Always
         Blend SrcAlpha OneMinusSrcAlpha
+        Stencil { Ref 32 ReadMask 32 Comp NotEqual }
         Pass
         {
             CGPROGRAM

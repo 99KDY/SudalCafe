@@ -28,6 +28,7 @@ public class CMachinePlacementUI : MonoBehaviour
     private float _openProgress;
 
     public bool IsDragging => _draggedMachine != null;
+    public bool IsOpen => _panelOpen;
 
     private void Awake()
     {
