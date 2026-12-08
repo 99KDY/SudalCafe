@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -11,6 +11,8 @@ public class CMachineSO : ScriptableObject
     [SerializeField] private string _basicName;
     [Tooltip("기계 기본 모델링")]
     [SerializeField] private CMachine _basicModeling;
+    [Tooltip("설치 조건")]
+    [SerializeField] private EMachineAvailable _installationCondition;
     [Tooltip("기본 기계 설명")]
     [SerializeField][TextArea(1, 5)] private string _basicDescription;
     [Tooltip("나오는 재료")]
@@ -24,6 +26,8 @@ public class CMachineSO : ScriptableObject
     [SerializeField] protected string _enhancedName;
     [Tooltip("기계 강화 모델링")]
     [SerializeField] private CMachine _enhancedModeling;
+    [Tooltip("강화 조건")]
+    [SerializeField] private EMachineAvailable _enhancedCondition;
     [Tooltip("강화 기계 설명")]
     [SerializeField][TextArea(1, 5)] protected string _enhancedDescription;
     [Tooltip("모드 이름")]
@@ -34,11 +38,13 @@ public class CMachineSO : ScriptableObject
     public int Id => _id;
     public string BasicName => _basicName;
     public CMachine BasicModeling => _basicModeling;
+    public EMachineAvailable InstallationCondition => _installationCondition;
     public string BasicDescription => _basicDescription;
     public CIngredientSO BasicOutput => _basicOutput;
     public bool UpgradeAvailable => _upgradeAvailable;
     public string EnhancedName => _enhancedName;
     public CMachine EnhancedModeling => _enhancedModeling;
+    public EMachineAvailable EnhancedCondition => _enhancedCondition;
     public string EnhancedDescription => _enhancedDescription;
     public string ModeName => _modeName;
     public CIngredientSO EnhancedOutput => _enhancedOutput;

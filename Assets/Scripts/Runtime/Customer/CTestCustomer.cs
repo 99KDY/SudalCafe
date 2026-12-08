@@ -54,10 +54,24 @@ public class CTestCustomer : MonoBehaviour
 
     private void Update()
     {
+        CGameManager manager = CGameManager.Instance;
+        if (manager != null && manager.BusinessState != EBusinessState.Open) return;
+
         int emptyIndex = System.Array.IndexOf(_orders, null);
         if (emptyIndex < 0)
         {
             return;
+        }
+
+        if (manager != null)
+        {
+            // 마지막 잔을 넘겨서 주문이 더 들어오지 않게, 이미 떠 있는 주문도 같이 셈
+            int totalOrders = manager.ServedOrders;
+            for (int i = 0; i < MaxOrders; i++)
+            {
+                if (_orders[i] != null) totalOrders++;
+            }
+            if (totalOrders >= CGameManager.OrderGoal) return;
         }
 
         // 빈칸이 있을 때만 시간을 재고 3초 지나면 위쪽 빈칸부터 채움
@@ -120,8 +134,10 @@ public class CTestCustomer : MonoBehaviour
 
     public bool TryServeOrder(CDrinkSO drink)
     {
+        CGameManager manager = CGameManager.Instance;
         // 주문이랑 같은 음료를 놓았을 때만 칸을 비움
-        if (_highlightedIndex < 0 || drink == null || _orders[_highlightedIndex] != drink)
+        if (_highlightedIndex < 0 || drink == null || _orders[_highlightedIndex] != drink
+            || (manager != null && manager.BusinessState != EBusinessState.Open))
         {
             return false;
         }
@@ -130,7 +146,19 @@ public class CTestCustomer : MonoBehaviour
         ClearHighlight();
         _orders[servedIndex] = null;
         _orderCards[servedIndex].gameObject.SetActive(false);
+        if (manager != null) manager.RecordServedOrder();
         return true;
+    }
+
+    private void OnDisable()
+    {
+        ClearHighlight();
+        _orderTimer = 0f;
+        for (int i = 0; i < MaxOrders; i++)
+        {
+            _orders[i] = null;
+            if (_orderCards[i] != null) _orderCards[i].gameObject.SetActive(false);
+        }
     }
 
     public void ClearHighlight() => SetHighlighted(-1);

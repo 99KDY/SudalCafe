@@ -15,11 +15,13 @@ MonoBehaviour:
   _id: 6
   _basicName: "\uD0C4\uC0B0\uC218 \uBA38\uC2E0"
   _basicModeling: {fileID: 5462096784955384235, guid: cd96deae7bfc7e942a866ae2a09127c0, type: 3}
+  _installationCondition: 65536
   _basicDescription: 
   _basicOutput: {fileID: 11400000, guid: d3da69b294507c047913d7552fe951ca, type: 2}
   _upgradeAvailable: 0
   _enhancedName: 
   _enhancedModeling: {fileID: 0}
+  _enhancedCondition: 0
   _enhancedDescription: 
   _modeName: 
   _enhancedOutput: {fileID: 0}

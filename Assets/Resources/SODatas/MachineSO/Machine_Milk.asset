@@ -15,11 +15,13 @@ MonoBehaviour:
   _id: 4
   _basicName: "\uC6B0\uC720 \uBA38\uC2E0"
   _basicModeling: {fileID: 8535961212283677600, guid: 84d34159cd6eac741be3b04743bac09c, type: 3}
+  _installationCondition: 4
   _basicDescription: 
   _basicOutput: {fileID: 11400000, guid: 38062c3a19ceb6f47b0280794206150a, type: 2}
   _upgradeAvailable: 1
   _enhancedName: "\uC2A4\uD300 \uC6B0\uC720\uAE30\uACC4"
   _enhancedModeling: {fileID: 8535961212283677600, guid: 6f335ba981c77f74fbd68b3c0771bc77, type: 3}
+  _enhancedCondition: 131072
   _enhancedDescription: 
   _modeName: "\uC2A4\uD300\uBC00\uD06C"
   _enhancedOutput: {fileID: 11400000, guid: 700adbbd9f88c004e94a39b70176033b, type: 2}
