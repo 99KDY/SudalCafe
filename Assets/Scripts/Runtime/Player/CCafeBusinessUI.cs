@@ -16,6 +16,7 @@ public class CCafeBusinessUI : MonoBehaviour
     [SerializeField] private OnScreenStick _moveStick;
     [SerializeField] private OnScreenStick _cameraStick;
     [SerializeField] private Button _resetCupButton;
+    [SerializeField] private Button _debugCloseButton;
 
     private static readonly Color FilledCup = new Color32(255, 205, 118, 255);
     private static readonly Color EmptyCup = new Color32(221, 213, 189, 104);
@@ -31,6 +32,21 @@ public class CCafeBusinessUI : MonoBehaviour
     {
         _startButton.onClick.AddListener(otter.TryStartBusiness);
         _resetCupButton.onClick.AddListener(shooting.ResetFromUI);
+        if (_debugCloseButton != null)
+        {
+            _debugCloseButton.onClick.AddListener(() => DebugCloseBusiness(shooting));
+        }
+        Refresh();
+    }
+
+    private void DebugCloseBusiness(CShootingManager shooting)
+    {
+        CGameManager manager = CGameManager.Instance;
+        if (!Debug.isDebugBuild || manager == null || manager.BusinessState != EBusinessState.Open) return;
+
+        // 디버그로 영업을 끝낼 때 날아가는 컵과 담긴 재료를 초기화
+        shooting.ResetFromUI();
+        manager.CloseBusiness();
         Refresh();
     }
 
@@ -60,6 +76,7 @@ public class CCafeBusinessUI : MonoBehaviour
         if (_hallSticks.activeSelf && (!mobile || open)) ResetSticks();
         _hallSticks.SetActive(mobile && !open);
         _resetCupButton.gameObject.SetActive(mobile && open);
+        if (_debugCloseButton != null) _debugCloseButton.gameObject.SetActive(Debug.isDebugBuild && open);
         _progressText.text = _displayedCount + " / " + CGameManager.OrderGoal;
         for (int i = 0; i < _cupIcons.Length; i++)
         {
