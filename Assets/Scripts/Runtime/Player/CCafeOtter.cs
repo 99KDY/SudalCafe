@@ -46,6 +46,7 @@ public class CCafeOtter : MonoBehaviour
     private float _remainingThrowTime;
     private Vector3 _station;
     private float _cupOrigin;
+    private CCafeBusinessUI _businessUI;
 
     private void Start()
     {
@@ -59,7 +60,12 @@ public class CCafeOtter : MonoBehaviour
         {
             if (CGameManager.Instance != null) CGameManager.Instance.CloseBusiness();
             CCafeBusinessUI uiPrefab = Resources.Load<CCafeBusinessUI>("Prefabs/UI/CafeBusinessUI");
-            if (uiPrefab != null) Instantiate(uiPrefab).Bind(this);
+            if (uiPrefab != null)
+            {
+                _businessUI = Instantiate(uiPrefab);
+                _businessUI.Bind(this, _shooting);
+                _hallCamera.GetComponent<CHallCamera>().BindMobileControls(_businessUI);
+            }
         }
     }
 
@@ -77,19 +83,19 @@ public class CCafeOtter : MonoBehaviour
             return;
         }
 
-        Keyboard keys = Keyboard.current;
-
-        if (keys == null) return;
+        bool mobile = UnityEngine.Device.Application.isMobilePlatform;
+        Keyboard keys = mobile ? null : Keyboard.current;
+        bool pressedF = keys != null && keys.fKey.wasPressedThisFrame;
 
         if (_mode == EMode.Hall)
         {
-            if (_useBusinessCycle && keys.fKey.wasPressedThisFrame)
+            if (_useBusinessCycle && pressedF)
             {
                 TryStartBusiness();
                 return;
             }
 
-            if (keys.fKey.wasPressedThisFrame && _entryArea.bounds.Contains(transform.position + Vector3.up * 0.1f))
+            if (pressedF && _entryArea.bounds.Contains(transform.position + Vector3.up * 0.1f))
             {
                 _controller.enabled = false;
                 _station = GetStandPosition();
@@ -99,12 +105,20 @@ public class CCafeOtter : MonoBehaviour
                 return;
             }
 
-            MoveInHall(keys);
+            if (mobile && _businessUI != null)
+            {
+                Vector2 move = _businessUI.MoveStick;
+                MoveInHall(move, move.sqrMagnitude >= 0.85f * 0.85f);
+            }
+            else if (keys != null)
+            {
+                MoveInHall(keys);
+            }
 
             return;
         }
 
-        if (!_useBusinessCycle && _mode == EMode.Work && keys.fKey.wasPressedThisFrame && !_shooting.IsBusy)
+        if (!_useBusinessCycle && _mode == EMode.Work && pressedF && !_shooting.IsBusy)
         {
             ReturnToHall();
             return;
@@ -148,9 +162,14 @@ public class CCafeOtter : MonoBehaviour
             - (keys.aKey.isPressed || keys.leftArrowKey.isPressed ? 1 : 0);
         float z = (keys.wKey.isPressed || keys.upArrowKey.isPressed ? 1 : 0)
             - (keys.sKey.isPressed || keys.downArrowKey.isPressed ? 1 : 0);
-        Vector3 forward = Vector3.ProjectOnPlane(_hallCamera.transform.forward, Vector3.up).normalized;
-        Vector3 direction = Vector3.ClampMagnitude(forward * z + Vector3.Cross(Vector3.up, forward) * x, 1f);
         bool run = keys.leftShiftKey.isPressed || keys.rightShiftKey.isPressed;
+        MoveInHall(new Vector2(x, z), run);
+    }
+
+    private void MoveInHall(Vector2 move, bool run)
+    {
+        Vector3 forward = Vector3.ProjectOnPlane(_hallCamera.transform.forward, Vector3.up).normalized;
+        Vector3 direction = Vector3.ClampMagnitude(forward * move.y + Vector3.Cross(Vector3.up, forward) * move.x, 1f);
         Vector3 before = transform.position;
         _controller.Move(direction * ((run ? _runSpeed : _walkSpeed) * Time.deltaTime));
 
