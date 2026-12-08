@@ -1982,6 +1982,26 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 1d0888fe7058dc649b188eb74cb35f36, type: 3}
+--- !u!23 &2100887601 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 7931978649305520125, guid: 1d0888fe7058dc649b188eb74cb35f36, type: 3}
+  m_PrefabInstance: {fileID: 659165436}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &2100887602 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 5711414489787668649, guid: 1d0888fe7058dc649b188eb74cb35f36, type: 3}
+  m_PrefabInstance: {fileID: 659165436}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &2100887603 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 8077353412697618224, guid: 1d0888fe7058dc649b188eb74cb35f36, type: 3}
+  m_PrefabInstance: {fileID: 659165436}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &2100887604 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 4522456595171519488, guid: 1d0888fe7058dc649b188eb74cb35f36, type: 3}
+  m_PrefabInstance: {fileID: 659165436}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1001 &670212362
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -5490,19 +5510,13 @@ MonoBehaviour:
   m_Name:
   m_EditorClassIdentifier:
   _target: {fileID: 1428246638}
-  _offset: {x: 1.1, y: 3.85, z: 3.3}
-  _eyeHeight: 1
   _deadZone: 0.32
   _followRate: 7
-  _orbitSensitivity: 0.22
-  _distanceRange: {x: 1.35, y: 6.5}
-  _pitchRange: {x: 12, y: 65}
-  _zoomSensitivity: 0.001
-  _collisionRadius: 0.09
-  _wallClearance: 0.05
-  _obstacles:
-    serializedVersion: 2
-    m_Bits: 1
+  _occludingWalls:
+  - {fileID: 2100887601}
+  - {fileID: 2100887602}
+  - {fileID: 2100887603}
+  - {fileID: 2100887604}
 --- !u!20 &1762922057
 Camera:
   m_ObjectHideFlags: 0

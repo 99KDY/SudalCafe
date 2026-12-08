@@ -14,7 +14,6 @@ public class CCafeBusinessUI : MonoBehaviour
     [SerializeField] private RectTransform _mobileSafeArea;
     [SerializeField] private GameObject _hallSticks;
     [SerializeField] private OnScreenStick _moveStick;
-    [SerializeField] private OnScreenStick _cameraStick;
     [SerializeField] private Button _resetCupButton;
     [SerializeField] private Button _debugCloseButton;
 
@@ -26,7 +25,6 @@ public class CCafeBusinessUI : MonoBehaviour
     private bool _displayedMobile;
 
     public Vector2 MoveStick => ReadStick(_moveStick);
-    public Vector2 CameraStick => ReadStick(_cameraStick);
 
     public void Bind(CCafeOtter otter, CShootingManager shooting)
     {
@@ -73,7 +71,7 @@ public class CCafeBusinessUI : MonoBehaviour
         _openPanel.SetActive(open);
         _closedPanel.SetActive(!open);
         _keyboardKeycap.SetActive(!mobile);
-        if (_hallSticks.activeSelf && (!mobile || open)) ResetSticks();
+        if (_hallSticks.activeSelf && (!mobile || open)) ResetMoveStick();
         _hallSticks.SetActive(mobile && !open);
         _resetCupButton.gameObject.SetActive(mobile && open);
         if (_debugCloseButton != null) _debugCloseButton.gameObject.SetActive(Debug.isDebugBuild && open);
@@ -86,19 +84,18 @@ public class CCafeBusinessUI : MonoBehaviour
 
     private void OnApplicationFocus(bool hasFocus)
     {
-        if (!hasFocus && _hallSticks.activeSelf) ResetSticks();
+        if (!hasFocus && _hallSticks.activeSelf) ResetMoveStick();
     }
 
     private void OnApplicationPause(bool paused)
     {
-        if (paused && _hallSticks.activeSelf) ResetSticks();
+        if (paused && _hallSticks.activeSelf) ResetMoveStick();
     }
 
-    private void ResetSticks()
+    private void ResetMoveStick()
     {
         // 스틱을 잡은 채 작업대로 들어가거나 앱을 나가면 가운데로 되돌림
         _moveStick.OnPointerUp(null);
-        _cameraStick.OnPointerUp(null);
     }
 
     private void FitMobileSafeArea(Rect safe, Vector2 size)
@@ -109,16 +106,6 @@ public class CCafeBusinessUI : MonoBehaviour
         Vector2 max = safe.max / size;
         if (_mobileSafeArea.anchorMin != min) _mobileSafeArea.anchorMin = min;
         if (_mobileSafeArea.anchorMax != max) _mobileSafeArea.anchorMax = max;
-
-        // 이미 적용된 좌우 여백의 차이만큼 여유가 더 많은 쪽을 안으로 당긴다.
-        float leftInset = safe.xMin;
-        float rightInset = size.x - safe.xMax;
-        Vector2 hallMin = new Vector2(Mathf.Max(0f, rightInset - leftInset) / safe.width, 0f);
-        Vector2 hallMax = new Vector2(1f - Mathf.Max(0f, leftInset - rightInset) / safe.width, 1f);
-
-        RectTransform hall = (RectTransform)_hallSticks.transform;
-        if (hall.anchorMin != hallMin) hall.anchorMin = hallMin;
-        if (hall.anchorMax != hallMax) hall.anchorMax = hallMax;
     }
 
     private static Vector2 ReadStick(OnScreenStick stick)

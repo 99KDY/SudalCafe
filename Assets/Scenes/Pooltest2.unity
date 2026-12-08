@@ -5057,8 +5057,8 @@ MonoBehaviour:
   _stepRight: {fileID: -749772840392744779, guid: 5fcd8791e33e48c4385c2eeed1c6ee47, type: 3}
   _aim: {fileID: 3214336165835528823, guid: 5fcd8791e33e48c4385c2eeed1c6ee47, type: 3}
   _throw: {fileID: 4240363330231473647, guid: 5fcd8791e33e48c4385c2eeed1c6ee47, type: 3}
-  _walkSpeed: 0.78
-  _runSpeed: 2.11
+  _walkSpeed: 2.34
+  _runSpeed: 6.33
   _turnSpeed: 540
   _alignSpeed: 2.1
   _railSpeed: 10
@@ -6426,19 +6426,20 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   _target: {fileID: 1428246638}
-  _offset: {x: 1.1, y: 3.85, z: 3.3}
-  _eyeHeight: 1
+  _pitch: 30
+  _distance: 7
+  _viewSize: 2.5
+  _focusHeight: 0.58
   _deadZone: 0.32
   _followRate: 7
-  _orbitSensitivity: 0.22
-  _distanceRange: {x: 1.35, y: 6.5}
-  _pitchRange: {x: 12, y: 65}
-  _zoomSensitivity: 0.001
-  _obstacles:
-    serializedVersion: 2
-    m_Bits: 1
-  _collisionRadius: 0.09
-  _wallClearance: 0.05
+  _occludingWalls:
+  - {fileID: 2100887601}
+  - {fileID: 2100887602}
+  - {fileID: 2100887603}
+  - {fileID: 2100887604}
+  _occludedWallOpacity: 0.14
+  _wallFadeTime: 0.18
+  _wallFadeMargin: 0.45
 --- !u!20 &1762922057
 Camera:
   m_ObjectHideFlags: 0
@@ -7772,6 +7773,26 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2099435951}
   m_CullTransparentMesh: 1
+--- !u!23 &2100887601 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 7931978649305520125, guid: 1d0888fe7058dc649b188eb74cb35f36, type: 3}
+  m_PrefabInstance: {fileID: 659165436}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &2100887602 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 5711414489787668649, guid: 1d0888fe7058dc649b188eb74cb35f36, type: 3}
+  m_PrefabInstance: {fileID: 659165436}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &2100887603 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 8077353412697618224, guid: 1d0888fe7058dc649b188eb74cb35f36, type: 3}
+  m_PrefabInstance: {fileID: 659165436}
+  m_PrefabAsset: {fileID: 0}
+--- !u!23 &2100887604 stripped
+MeshRenderer:
+  m_CorrespondingSourceObject: {fileID: 4522456595171519488, guid: 1d0888fe7058dc649b188eb74cb35f36, type: 3}
+  m_PrefabInstance: {fileID: 659165436}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &2106121590
 GameObject:
   m_ObjectHideFlags: 0
