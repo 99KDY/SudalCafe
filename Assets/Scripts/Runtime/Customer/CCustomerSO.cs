@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -9,33 +8,27 @@ public class CustomerDialogueData
     [TextArea]
     [SerializeField] private string _customerDialogue;
 
-    [Header("¼Õ´Ô ¸Ş´º ÁÖ¹®(Á¤´ä)")]
-    [SerializeField] private string _customerOrder;
-    
+    [Header("ì†ë‹˜ ë©”ë‰´ ì£¼ë¬¸ ì •ë‹µ")]
+    [SerializeField] private CDrinkSO _customerOrder;
+
     public string CustomerDialogue => _customerDialogue;
-    public string CustomerOrder => _customerOrder;
-    
+    public CDrinkSO CustomerOrder => _customerOrder;
 }
 
 [CreateAssetMenu(fileName = "CustomerSO", menuName = "Sudalcafe/CustomerSO")]
 public class CCustomerSO : ScriptableObject
 {
-    [Header("¼Õ´Ô Á¤º¸")]
-    [Tooltip("¼Õ´Ô (ID,ÀÌ¸§,ÇÁ¸®ÆÕ) È®ÀÎ")]
+    [Header("ì†ë‹˜ ì •ë³´")]
+    [Tooltip("ì†ë‹˜ ID, ì´ë¦„, í”„ë¦¬íŒ¹ì„ ì„¤ì •í•©ë‹ˆë‹¤.")]
     [SerializeField] private string _customerID;
     [SerializeField] private string _customerName;
     [SerializeField] private CCustomer _customerPrefab;
 
-    [Header("¼Õ´Ô ´ë»ç(¸Ş´º ÁÖ¹®/°ü·Ã À½·á)")]
+    [Header("ì†ë‹˜ ëŒ€ì‚¬ì™€ ë©”ë‰´ ì£¼ë¬¸")]
     [SerializeField] private List<CustomerDialogueData> _customerLists = new List<CustomerDialogueData>();
 
     public string CustomerID => _customerID;
     public string CustomerName => _customerName;
-    public CCustomer CustomerPrefeb => _customerPrefab;
-
-
-
-
-
-
+    public CCustomer CustomerPrefab => _customerPrefab;
+    public IReadOnlyList<CustomerDialogueData> Orders => _customerLists;
 }

@@ -13,6 +13,7 @@ public class CCupLiquidFinish : MonoBehaviour
     [SerializeField] private CDrinkSO _americano;
     [SerializeField] private CDrinkSO _latte;
 
+    private static readonly int LayerCountId = Shader.PropertyToID("_LayerCount");
     private static readonly int DrinkStateId = Shader.PropertyToID("_DrinkState");
     private static readonly int DrinkDeepId = Shader.PropertyToID("_DrinkDeep");
     private static readonly int DrinkShallowId = Shader.PropertyToID("_DrinkShallow");
@@ -152,11 +153,24 @@ public class CCupLiquidFinish : MonoBehaviour
         _impactAge = Mathf.Min(10f, _impactAge + dt);
 
         _surface.GetPropertyBlock(_properties);
+        SetAppearance(_fill, _impactAge);
+        _surface.SetPropertyBlock(_properties);
+    }
+
+    public void CopySettledAppearance(MeshRenderer display)
+    {
+        _surface.GetPropertyBlock(_properties);
+        _properties.SetFloat(LayerCountId, _maker.Ingredients.Count);
+        SetAppearance(_targetFill, 10f);
+        display.SetPropertyBlock(_properties);
+    }
+
+    private void SetAppearance(float fill, float impactAge)
+    {
         _properties.SetVector(DrinkDeepId, _deep);
         _properties.SetVector(DrinkShallowId, _shallow);
-        _properties.SetVector(DrinkStateId, new Vector4(_fill, _impactAge, _clarity, _agitation));
+        _properties.SetVector(DrinkStateId, new Vector4(fill, impactAge, _clarity, _agitation));
         _properties.SetVector(ImpactDirId, _impactDir);
         _properties.SetFloat(WaveClockId, CWorkstationFinish.CurrentWaveClock);
-        _surface.SetPropertyBlock(_properties);
     }
 }

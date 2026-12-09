@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -49,10 +49,15 @@ public class CShootingManager : MonoBehaviour
     [SerializeField] private bool _showCupContents;
     [SerializeField] private CMachinePlacementUI _machinePlacementUI;
     [SerializeField] private CMachineManageUI _machineManageUI;
-    [SerializeField] private CTestCustomer _testCustomer;
+    [SerializeField] private CFinishedDrinkTray _finishedDrinks;
+
+    [Header("조준 미리보기")]
+    [SerializeField] private bool _showPredictedDrink = true;
+    [SerializeField, Range(0, MaxBounces)] private int _maxPreviewBounces = MaxBounces;
 
     private readonly GUIContent _cupContentsLabel = new GUIContent();
     private readonly GUIContent _predictedDrinkLabel = new GUIContent();
+    private Sprite _predictedDrinkIcon;
     private readonly List<CIngredientSO> _predictedIngredients = new List<CIngredientSO>(MaxBounces);
     private readonly StringBuilder _predictionText = new StringBuilder();
     private readonly List<RaycastResult> _touchUiHits = new List<RaycastResult>();
@@ -143,7 +148,11 @@ public class CShootingManager : MonoBehaviour
         return true;
     }
 
+    private bool CanPrepareCup => _finishedDrinks == null
+        || (_finishedDrinks.HasFreeSlot && !_finishedDrinks.IsTransferring);
+
     public bool CanPlaceMachine => _nextPathPoint == 0 && _dragMode == DragMode.None
+        && (_finishedDrinks == null || !_finishedDrinks.IsDragging)
         && (_machineManageUI == null || !_machineManageUI.IsHolding);
 
     public event System.Action Launched;
@@ -175,6 +184,8 @@ public class CShootingManager : MonoBehaviour
             return;
         }
 
+        RefreshCupAvailability();
+
         // 컵 이동중
         if (_nextPathPoint > 0)
         {
@@ -193,8 +204,11 @@ public class CShootingManager : MonoBehaviour
 
         if (!TryReadPointer(mobile, out Vector2 pointer, out bool pressed, out bool held, out bool released))
         {
-            if (_dragMode != DragMode.None || (_machineManageUI != null && _machineManageUI.IsHolding))
+            if (_dragMode != DragMode.None || (_finishedDrinks != null && _finishedDrinks.IsDragging)
+                || (_machineManageUI != null && _machineManageUI.IsHolding))
+            {
                 CancelPointerInput();
+            }
             return;
         }
 
@@ -216,27 +230,29 @@ public class CShootingManager : MonoBehaviour
             return;
         }
 
+        if (_finishedDrinks != null && _finishedDrinks.IsDragging)
+        {
+            if ((!held && !released) || (keys != null && keys.escapeKey.wasPressedThisFrame))
+                CancelPointerInput();
+            else
+                _finishedDrinks.UpdateDrag(pointer, released);
+
+            RefreshCupAvailability();
+            return;
+        }
+
+        if (pressed && held && _finishedDrinks != null && _finishedDrinks.TryBeginDrag(pointer, _machineManageUI)) return;
+
         // 드래그 상태가 없는데, 클릭한거도 아니면 빠져나가기
         if (!pressed && _dragMode == DragMode.None)
         {
             return;
         }
 
-        // 컵을 당기는 중일 때만 주문 카드 위에 있는지 확인
-        bool isOverOrder = _dragMode == DragMode.Aim
-            && _testCustomer != null && _testCustomer.UpdateOrderHighlight(pointer);
         Ray ray = _viewCamera.ScreenPointToRay(pointer);
         if (_dragMode != DragMode.None && released)
         {
-            // 주문 카드에서 손 떼면 발사 안하고 음료가 맞는지 확인
-            if (isOverOrder)
-            {
-                if (_drinkMaker != null && _testCustomer.TryServeOrder(_drinkMaker.CurrentDrink))
-                {
-                    _drinkMaker.ClearIngredients();
-                }
-            }
-            else if (_dragMode == DragMode.Aim)
+            if (_dragMode == DragMode.Aim)
             {
                 // 손 떼는 순간의 마우스 위치로 방향이랑 세기 한번 더 계산
                 UpdateAim(ray);
@@ -272,18 +288,7 @@ public class CShootingManager : MonoBehaviour
         }
         else if (_dragMode == DragMode.Aim)
         {
-            if (isOverOrder)
-            {
-                // 컵을 잡은 상태는 유지하고 예상 음료랑 조준 표시만 숨김
-                _pathPointCount = 0;
-                HidePreview();
-                _pullDistanceRing.positionCount = 0;
-            }
-            else
-            {
-                // 카드 밖으로 다시 나가면 원래대로 조준
-                UpdateAim(ray);
-            }
+            UpdateAim(ray);
         }
     }
 
@@ -295,6 +300,7 @@ public class CShootingManager : MonoBehaviour
         CancelPointerInput();
         if (_drinkMaker != null) _drinkMaker.ClearIngredients();
         ResetCup(_startPosition);
+        RefreshCupAvailability();
     }
 
     private bool TryReadPointer(bool mobile, out Vector2 position, out bool pressed, out bool held, out bool released)
@@ -378,7 +384,7 @@ public class CShootingManager : MonoBehaviour
 
     private void LaunchCup()
     {
-        if (_dragMode != DragMode.Aim || _pathPointCount <= 1)
+        if (_dragMode != DragMode.Aim || _pathPointCount <= 1 || !CanPrepareCup)
         {
             return;
         }
@@ -397,7 +403,7 @@ public class CShootingManager : MonoBehaviour
         Physics.SyncTransforms();
         float rayDistance = _viewCamera.farClipPlane;
         // 처음 드래그한게 컵
-        if (_cupCollider.Raycast(ray, out _, rayDistance))
+        if (CanPrepareCup && _cupCollider.Raycast(ray, out _, rayDistance))
         {
             if (held && TryProjectOnWater(ray, out _dragStart))
             {
@@ -405,7 +411,7 @@ public class CShootingManager : MonoBehaviour
             }
         }
         // 처음 드래그한게 레일
-        else if (_railCollider != null && _railCollider.Raycast(ray, out RaycastHit railHit, rayDistance))
+        else if (CanPrepareCup && _railCollider != null && _railCollider.Raycast(ray, out RaycastHit railHit, rayDistance))
         {
             MoveCupAlongRail(railHit.point.z);
             if (held)
@@ -479,12 +485,19 @@ public class CShootingManager : MonoBehaviour
     {
         SetTouchInput(false);
         CancelPointerInput();
+        if (_finishedDrinks != null && _cup != null)
+        {
+            if (_drinkMaker != null) _drinkMaker.ClearIngredients();
+            ResetCup(_startPosition);
+            _cup.gameObject.SetActive(true);
+        }
     }
 
     private void CancelPointerInput()
     {
         _activeTouchId = null;
         CancelDrag();
+        if (_finishedDrinks != null) _finishedDrinks.CancelDrag();
         if (_machineManageUI != null) _machineManageUI.CancelHold();
     }
 
@@ -567,7 +580,17 @@ public class CShootingManager : MonoBehaviour
             _nextPathPoint++;
         }
 
-        if (_pathResult == ContactResult.BounceLimit)
+        if (_finishedDrinks != null)
+        {
+            // 레일에 돌아온 완성 음료만 보관하고, 다음 빈 잔은 발사 자리에서 준비한다.
+            if (_pathResult == ContactResult.BlueRail && _drinkMaker != null)
+                _finishedDrinks.TryStore(_drinkMaker.CurrentDrink, _cup);
+
+            if (_drinkMaker != null) _drinkMaker.ClearIngredients();
+            ResetCup(_pathPoints[0]);
+            RefreshCupAvailability();
+        }
+        else if (_pathResult == ContactResult.BounceLimit)
         {
             ResetCup(_pathPoints[0]);
         }
@@ -575,6 +598,14 @@ public class CShootingManager : MonoBehaviour
         {
             ClearPath();
         }
+    }
+
+    private void RefreshCupAvailability()
+    {
+        if (_finishedDrinks == null) return;
+
+        bool showCup = CanPrepareCup;
+        if (_cup.gameObject.activeSelf != showCup) _cup.gameObject.SetActive(showCup);
     }
 
     private CIngredientSO FindContactIngredient(CPoolReflection.Wall wall, Vector3 point)
@@ -612,6 +643,7 @@ public class CShootingManager : MonoBehaviour
         }
 
         CDrinkSO drink = CDrinkSO.FindMatch(_predictedIngredients);
+        _predictedDrinkIcon = drink != null ? drink.Icon : null;
         if (drink != null)
         {
             string drinkName = string.IsNullOrWhiteSpace(drink.Name) ? drink.name : drink.Name;
@@ -638,7 +670,9 @@ public class CShootingManager : MonoBehaviour
 
     private void OnGUI()
     {
-        if (!_showCupContents || _viewCamera == null || _cup == null || _drinkMaker == null)
+        bool showPrediction = _showPredictedDrink && _dragMode == DragMode.Aim && _pathPointCount > 1;
+        if ((!_showCupContents && !showPrediction) || _viewCamera == null || _cup == null
+            || !_cup.gameObject.activeInHierarchy || _drinkMaker == null)
         {
             return;
         }
@@ -664,22 +698,41 @@ public class CShootingManager : MonoBehaviour
         float screenWidth = Screen.width / uiScale;
         float screenHeight = Screen.height / uiScale;
         float width = Mathf.Min(260f, screenWidth);
-        float height = _cupContentsStyle.CalcHeight(_cupContentsLabel, width);
-        bool showPrediction = _dragMode == DragMode.Aim && _pathPointCount > 1;
-        const float labelGap = 2f;
-        float predictionHeight = showPrediction ? _cupContentsStyle.CalcHeight(_predictedDrinkLabel, width) : 0f;
-        float totalHeight = height + (showPrediction ? labelGap + predictionHeight : 0f);
+        float height = _showCupContents ? _cupContentsStyle.CalcHeight(_cupContentsLabel, width) : 0f;
+        float labelGap = _showCupContents && showPrediction ? 2f : 0f;
+        const float iconSize = 24f;
+        const float iconInset = 4f;
+        Texture predictionIcon = showPrediction && _predictedDrinkIcon != null ? _predictedDrinkIcon.texture : null;
+        float iconWidth = predictionIcon != null ? iconSize + iconInset * 2f : 0f;
+        float predictionHeight = showPrediction ? _cupContentsStyle.CalcHeight(_predictedDrinkLabel, width - iconWidth) : 0f;
+        if (predictionIcon != null) predictionHeight = Mathf.Max(predictionHeight, iconSize + iconInset * 2f);
+        float totalHeight = height + labelGap + predictionHeight;
         float x = Mathf.Clamp(screenPoint.x / uiScale - width * 0.5f, 0f, screenWidth - width);
         float y = Mathf.Clamp(screenHeight - screenPoint.y / uiScale - totalHeight, 0f,
             Mathf.Max(0f, screenHeight - totalHeight));
 
         Matrix4x4 previousMatrix = GUI.matrix;
         GUI.matrix = previousMatrix * Matrix4x4.Scale(new Vector3(uiScale, uiScale, 1f));
-        GUI.Box(new Rect(x, y, width, height), _cupContentsLabel, _cupContentsStyle);
+        if (_showCupContents)
+        {
+            GUI.Box(new Rect(x, y, width, height), _cupContentsLabel, _cupContentsStyle);
+        }
 
         if (showPrediction)
         {
-            GUI.Box(new Rect(x, y + height + labelGap, width, predictionHeight), _predictedDrinkLabel, _cupContentsStyle);
+            Rect predictionRect = new Rect(x, y + height + labelGap, width, predictionHeight);
+            if (predictionIcon == null)
+            {
+                GUI.Box(predictionRect, _predictedDrinkLabel, _cupContentsStyle);
+            }
+            else
+            {
+                GUI.Box(predictionRect, GUIContent.none, _cupContentsStyle);
+                Rect iconRect = new Rect(x + iconInset, predictionRect.center.y - iconSize * 0.5f, iconSize, iconSize);
+                GUI.DrawTexture(iconRect, predictionIcon, ScaleMode.ScaleToFit);
+                predictionRect.xMin += iconWidth;
+                GUI.Label(predictionRect, _predictedDrinkLabel, _cupContentsStyle);
+            }
         }
         GUI.matrix = previousMatrix;
     }
@@ -818,6 +871,7 @@ public class CShootingManager : MonoBehaviour
         Vector3 cupPosition = _cup.position;
         if (_pathPointCount > 1 && _previewDirection.Equals(direction) && _pathPoints[0].Equals(cupPosition))
         {
+            DrawPreviewPath(false);
             return;
         }
 
@@ -840,11 +894,21 @@ public class CShootingManager : MonoBehaviour
         }
 
         if (_pathResult == ContactResult.Continue) _pathPointCount = 0;
-        if (_showCupContents && _pathPointCount > 1) UpdatePredictedDrink();
+        if (_pathPointCount > 1) UpdatePredictedDrink();
+        DrawPreviewPath(true);
+    }
+
+    private void DrawPreviewPath(bool pathChanged)
+    {
         if (_preview == null) return;
 
-        _preview.positionCount = _pathPointCount;
-        for (int i = 0; i < _pathPointCount; i++)
+        // 시작점도 한 점이므로 안내선의 점 개수는 표시할 튕김 횟수보다 하나 더 많다.
+        int maxBounces = Mathf.Clamp(_maxPreviewBounces, 0, MaxBounces);
+        int visiblePointCount = maxBounces > 0 ? Mathf.Min(_pathPointCount, maxBounces + 1) : 0;
+        if (!pathChanged && _preview.positionCount == visiblePointCount) return;
+
+        _preview.positionCount = visiblePointCount;
+        for (int i = 0; i < visiblePointCount; i++)
         {
             _preview.SetPosition(i, _pathPoints[i]);
         }
@@ -860,8 +924,6 @@ public class CShootingManager : MonoBehaviour
 
     private void CancelDrag()
     {
-        // 손을 떼거나 리셋할 때 카드 색도 원래대로
-        if (_testCustomer != null) _testCustomer.ClearHighlight();
         SetDragMode(DragMode.None);
         // 조준할 때 쓰던 세기만 초기화. 발사 속도는 이미 따로 저장해둠
         _shotCharge = 0f;

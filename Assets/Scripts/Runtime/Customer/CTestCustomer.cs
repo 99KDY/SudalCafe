@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 using UnityEngine.UI;
@@ -9,6 +10,8 @@ public class CTestCustomer : MonoBehaviour
     private const float CardGap = 16f;
 
     [SerializeField] private CDrinkSO[] _possibleOrders;
+    [Tooltip("이 플래그 조합으로 설치하거나 강화할 수 있는 기계의 재료만 새 주문에 사용합니다.")]
+    [SerializeField] private EMachineAvailable _orderMachineAvailability = EMachineAvailable.None;
     [SerializeField] private Image _orderBackground;
     [SerializeField] private Text _orderLabel;
     [SerializeField] private Color _highlightColor = new Color(0.46f, 0.25f, 0.07f, 1f);
@@ -16,6 +19,10 @@ public class CTestCustomer : MonoBehaviour
     private readonly CDrinkSO[] _orders = new CDrinkSO[MaxOrders];
     private readonly Image[] _orderCards = new Image[MaxOrders];
     private readonly Text[] _orderLabels = new Text[MaxOrders];
+    private readonly Image[] _orderIcons = new Image[MaxOrders];
+    private float _orderLabelLeftInset;
+    private readonly HashSet<CIngredientSO> _availableIngredients = new HashSet<CIngredientSO>();
+    private readonly List<CDrinkSO> _availableOrders = new List<CDrinkSO>();
     private Color _normalColor;
     private int _highlightedIndex = -1;
     private float _orderTimer;
@@ -46,8 +53,18 @@ public class CTestCustomer : MonoBehaviour
             _orderLabels[i] = card.GetComponentInChildren<Text>(true);
         }
 
+        _orderLabelLeftInset = _orderLabel.rectTransform.offsetMin.x;
         for (int i = 0; i < MaxOrders; i++)
         {
+            Image icon = new GameObject("Order Drink Icon", typeof(Image)).GetComponent<Image>();
+            RectTransform rect = icon.rectTransform;
+            rect.SetParent(_orderCards[i].rectTransform, false);
+            rect.anchorMin = rect.anchorMax = new Vector2(0f, 0.5f);
+            rect.anchoredPosition = new Vector2(32f, 0f);
+            rect.sizeDelta = new Vector2(48f, 48f);
+            icon.preserveAspect = true;
+            icon.raycastTarget = false;
+            _orderIcons[i] = icon;
             _orderCards[i].gameObject.SetActive(false);
         }
     }
@@ -82,12 +99,49 @@ public class CTestCustomer : MonoBehaviour
         }
 
         _orderTimer = 0f;
-        CDrinkSO drink = _possibleOrders[Random.Range(0, _possibleOrders.Length)];
+        CDrinkSO drink = PickOrder(_orderMachineAvailability);
         if (drink == null) return;
 
         _orders[emptyIndex] = drink;
         _orderLabels[emptyIndex].text = MakeOrderText(drink);
+        Image icon = _orderIcons[emptyIndex];
+        icon.sprite = drink.Icon;
+        icon.enabled = icon.sprite != null;
+        RectTransform label = _orderLabels[emptyIndex].rectTransform;
+        label.offsetMin = new Vector2(icon.enabled ? 60f : _orderLabelLeftInset, label.offsetMin.y);
         _orderCards[emptyIndex].gameObject.SetActive(true);
+    }
+
+    private CDrinkSO PickOrder(EMachineAvailable available)
+    {
+        // 새 주문을 뽑기 직전에 설치 가능한 기계와 강화 출력으로 후보를 다시 확인
+        CMachineSO.CollectAvailableOutputs(available, _availableIngredients);
+        _availableOrders.Clear();
+        foreach (CDrinkSO drink in _possibleOrders)
+        {
+            if (drink == null) continue;
+
+            int ingredientCount = (drink.Ingredients?.Length ?? 0) + (drink.FinishingIngredients?.Length ?? 0);
+            if (ingredientCount > 0 && CanMakeWithAvailableIngredients(drink.Ingredients)
+                && CanMakeWithAvailableIngredients(drink.FinishingIngredients))
+            {
+                _availableOrders.Add(drink);
+            }
+        }
+
+        return _availableOrders.Count > 0 ? _availableOrders[Random.Range(0, _availableOrders.Count)] : null;
+    }
+
+    private bool CanMakeWithAvailableIngredients(CIngredientSO[] ingredients)
+    {
+        if (ingredients == null) return true;
+
+        foreach (CIngredientSO ingredient in ingredients)
+        {
+            if (ingredient == null || !_availableIngredients.Contains(ingredient)) return false;
+        }
+
+        return true;
     }
 
     private static string MakeOrderText(CDrinkSO drink)

@@ -106,11 +106,11 @@ public class CMachineManageUI : MonoBehaviour
         Vector2 drag = pointer - _pressPosition;
         if (_state == HoldState.Waiting)
         {
-            if (Time.unscaledTime - _pressTime >= _holdTime)
+            if (HasHoldElapsed(_pressTime))
             {
                 _state = HoldState.Choosing;
             }
-            else if (drag.sqrMagnitude >= _moveTolerance * _moveTolerance)
+            else if (MovedBeforeHold(drag))
             {
                 _state = HoldState.Canceled;
             }
@@ -134,15 +134,23 @@ public class CMachineManageUI : MonoBehaviour
         _action = MachineAction.None;
     }
 
-    private MachineAction GetAction(Vector2 drag)
+    internal bool HasHoldElapsed(float pressedAt) => Time.unscaledTime - pressedAt >= _holdTime;
+
+    internal bool MovedBeforeHold(Vector2 drag) => drag.sqrMagnitude >= _moveTolerance * _moveTolerance;
+
+    internal int GetHorizontalChoice(Vector2 drag)
     {
         float horizontal = Mathf.Abs(drag.x);
-        if (horizontal < _dragDistance || horizontal < Mathf.Abs(drag.y))
-        {
-            return MachineAction.None;
-        }
+        if (horizontal < _dragDistance || horizontal < Mathf.Abs(drag.y)) return 0;
+        return drag.x < 0f ? -1 : 1;
+    }
 
-        if (drag.x < 0f)
+    private MachineAction GetAction(Vector2 drag)
+    {
+        int direction = GetHorizontalChoice(drag);
+        if (direction == 0) return MachineAction.None;
+
+        if (direction < 0)
         {
             return MachineAction.Sell;
         }

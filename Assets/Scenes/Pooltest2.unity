@@ -4802,6 +4802,7 @@ GameObject:
   - component: {fileID: 1422301966}
   - component: {fileID: 1422301965}
   - component: {fileID: 1422301969}
+  - component: {fileID: 2100887610}
   m_Layer: 0
   m_Name: Machine Placement Canvas
   m_TagString: Untagged
@@ -4918,6 +4919,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 51ce73b5c152716499679a14dd1d14ef, type: 2}
   - {fileID: 11400000, guid: 814192925021e264cb929b4cd2aa98fa, type: 2}
   - {fileID: 11400000, guid: 49ef0d19e066f74418ee2660117f4148, type: 2}
+  _orderMachineAvailability: 196615
   _orderBackground: {fileID: 2907001003}
   _orderLabel: {fileID: 2907001008}
   _highlightColor: {r: 0.46, g: 0.25, b: 0.07, a: 1}
@@ -7631,7 +7633,9 @@ MonoBehaviour:
   _showCupContents: 1
   _machinePlacementUI: {fileID: 2090000001}
   _machineManageUI: {fileID: 2090000003}
-  _testCustomer: {fileID: 1422301969}
+  _finishedDrinks: {fileID: 2100887610}
+  _showPredictedDrink: 1
+  _maxPreviewBounces: 2
 --- !u!1 &2077458665
 GameObject:
   m_ObjectHideFlags: 0
@@ -7793,6 +7797,21 @@ MeshRenderer:
   m_CorrespondingSourceObject: {fileID: 4522456595171519488, guid: 1d0888fe7058dc649b188eb74cb35f36, type: 3}
   m_PrefabInstance: {fileID: 659165436}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &2100887610
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1422301964}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bd8970b5c4d547d1b558944e8e4d7002, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  _viewCamera: {fileID: 1856969995}
+  _counter: {fileID: 809340141}
+  _customer: {fileID: 1422301969}
 --- !u!1 &2106121590
 GameObject:
   m_ObjectHideFlags: 0

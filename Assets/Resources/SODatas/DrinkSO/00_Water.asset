@@ -16,6 +16,7 @@ MonoBehaviour:
   _name: "\uBB3C"
   _description: 
   _model: {fileID: 0}
+  _icon: {fileID: 21300000, guid: abacdb61db104d5db6867d706bc49d93, type: 3}
   _ingredients:
   - {fileID: 11400000, guid: b456214b0b90075428cede52d9b02c35, type: 2}
   _finishingIngredients: []

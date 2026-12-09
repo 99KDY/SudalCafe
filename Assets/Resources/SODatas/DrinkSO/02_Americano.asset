@@ -16,6 +16,7 @@ MonoBehaviour:
   _name: "\uC544\uBA54\uB9AC\uCE74\uB178"
   _description: 
   _model: {fileID: 0}
+  _icon: {fileID: 21300000, guid: 16402d15d8424904809b5baba19a1fb9, type: 3}
   _ingredients:
   - {fileID: 11400000, guid: e121a023c4076984aae8f664130336b3, type: 2}
   - {fileID: 11400000, guid: b456214b0b90075428cede52d9b02c35, type: 2}
