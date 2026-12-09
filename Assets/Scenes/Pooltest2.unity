@@ -4918,6 +4918,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 51ce73b5c152716499679a14dd1d14ef, type: 2}
   - {fileID: 11400000, guid: 814192925021e264cb929b4cd2aa98fa, type: 2}
   - {fileID: 11400000, guid: 49ef0d19e066f74418ee2660117f4148, type: 2}
+  _orderMachineAvailability: 0
   _orderBackground: {fileID: 2907001003}
   _orderLabel: {fileID: 2907001008}
   _highlightColor: {r: 0.46, g: 0.25, b: 0.07, a: 1}
@@ -7632,6 +7633,8 @@ MonoBehaviour:
   _machinePlacementUI: {fileID: 2090000001}
   _machineManageUI: {fileID: 2090000003}
   _testCustomer: {fileID: 1422301969}
+  _showPredictedDrink: 1
+  _maxPreviewBounces: 2
 --- !u!1 &2077458665
 GameObject:
   m_ObjectHideFlags: 0

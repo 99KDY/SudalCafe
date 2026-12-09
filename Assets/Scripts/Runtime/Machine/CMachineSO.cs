@@ -57,6 +57,30 @@ public class CMachineSO : ScriptableObject
         if (force || !_isBuilded) BuildInternal();
     }
 
+    public static void CollectAvailableOutputs(EMachineAvailable available, HashSet<CIngredientSO> outputs)
+    {
+        outputs.Clear();
+        if (available == EMachineAvailable.None) return;
+
+        Build();
+        foreach (CMachineSO machine in _machineDictionary.Values)
+        {
+            if (machine.BasicModeling == null || !available.HasFlag(machine.InstallationCondition))
+            {
+                continue;
+            }
+
+            if (machine.BasicOutput != null) outputs.Add(machine.BasicOutput);
+
+            // 기본 기계를 설치할 수 있고 강화 조건도 열렸을 때 강화 재료를 포함
+            if (machine.UpgradeAvailable && machine.EnhancedOutput != null
+                && available.HasFlag(machine.EnhancedCondition))
+            {
+                outputs.Add(machine.EnhancedOutput);
+            }
+        }
+    }
+
     private static void BuildInternal()
     {
         _machineDictionary.Clear();

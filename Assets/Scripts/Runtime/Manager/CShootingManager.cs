@@ -51,6 +51,10 @@ public class CShootingManager : MonoBehaviour
     [SerializeField] private CMachineManageUI _machineManageUI;
     [SerializeField] private CTestCustomer _testCustomer;
 
+    [Header("조준 미리보기")]
+    [SerializeField] private bool _showPredictedDrink = true;
+    [SerializeField, Range(0, MaxBounces)] private int _maxPreviewBounces = MaxBounces;
+
     private readonly GUIContent _cupContentsLabel = new GUIContent();
     private readonly GUIContent _predictedDrinkLabel = new GUIContent();
     private readonly List<CIngredientSO> _predictedIngredients = new List<CIngredientSO>(MaxBounces);
@@ -638,7 +642,8 @@ public class CShootingManager : MonoBehaviour
 
     private void OnGUI()
     {
-        if (!_showCupContents || _viewCamera == null || _cup == null || _drinkMaker == null)
+        bool showPrediction = _showPredictedDrink && _dragMode == DragMode.Aim && _pathPointCount > 1;
+        if ((!_showCupContents && !showPrediction) || _viewCamera == null || _cup == null || _drinkMaker == null)
         {
             return;
         }
@@ -664,18 +669,20 @@ public class CShootingManager : MonoBehaviour
         float screenWidth = Screen.width / uiScale;
         float screenHeight = Screen.height / uiScale;
         float width = Mathf.Min(260f, screenWidth);
-        float height = _cupContentsStyle.CalcHeight(_cupContentsLabel, width);
-        bool showPrediction = _dragMode == DragMode.Aim && _pathPointCount > 1;
-        const float labelGap = 2f;
+        float height = _showCupContents ? _cupContentsStyle.CalcHeight(_cupContentsLabel, width) : 0f;
+        float labelGap = _showCupContents && showPrediction ? 2f : 0f;
         float predictionHeight = showPrediction ? _cupContentsStyle.CalcHeight(_predictedDrinkLabel, width) : 0f;
-        float totalHeight = height + (showPrediction ? labelGap + predictionHeight : 0f);
+        float totalHeight = height + labelGap + predictionHeight;
         float x = Mathf.Clamp(screenPoint.x / uiScale - width * 0.5f, 0f, screenWidth - width);
         float y = Mathf.Clamp(screenHeight - screenPoint.y / uiScale - totalHeight, 0f,
             Mathf.Max(0f, screenHeight - totalHeight));
 
         Matrix4x4 previousMatrix = GUI.matrix;
         GUI.matrix = previousMatrix * Matrix4x4.Scale(new Vector3(uiScale, uiScale, 1f));
-        GUI.Box(new Rect(x, y, width, height), _cupContentsLabel, _cupContentsStyle);
+        if (_showCupContents)
+        {
+            GUI.Box(new Rect(x, y, width, height), _cupContentsLabel, _cupContentsStyle);
+        }
 
         if (showPrediction)
         {
@@ -818,6 +825,7 @@ public class CShootingManager : MonoBehaviour
         Vector3 cupPosition = _cup.position;
         if (_pathPointCount > 1 && _previewDirection.Equals(direction) && _pathPoints[0].Equals(cupPosition))
         {
+            DrawPreviewPath(false);
             return;
         }
 
@@ -840,11 +848,21 @@ public class CShootingManager : MonoBehaviour
         }
 
         if (_pathResult == ContactResult.Continue) _pathPointCount = 0;
-        if (_showCupContents && _pathPointCount > 1) UpdatePredictedDrink();
+        if (_pathPointCount > 1) UpdatePredictedDrink();
+        DrawPreviewPath(true);
+    }
+
+    private void DrawPreviewPath(bool pathChanged)
+    {
         if (_preview == null) return;
 
-        _preview.positionCount = _pathPointCount;
-        for (int i = 0; i < _pathPointCount; i++)
+        // 시작점도 한 점이므로 안내선의 점 개수는 표시할 튕김 횟수보다 하나 더 많다.
+        int maxBounces = Mathf.Clamp(_maxPreviewBounces, 0, MaxBounces);
+        int visiblePointCount = maxBounces > 0 ? Mathf.Min(_pathPointCount, maxBounces + 1) : 0;
+        if (!pathChanged && _preview.positionCount == visiblePointCount) return;
+
+        _preview.positionCount = visiblePointCount;
+        for (int i = 0; i < visiblePointCount; i++)
         {
             _preview.SetPosition(i, _pathPoints[i]);
         }
