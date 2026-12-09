@@ -4,13 +4,5 @@ using UnityEngine;
 
 public class CCustomer : MonoBehaviour
 {
-    void Start()
-    {
-        
-    }
-
-    void Update()
-    {
-        
-    }
+    
 }
