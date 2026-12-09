@@ -4277,7 +4277,7 @@ MonoBehaviour:
   m_Name:
   m_EditorClassIdentifier:
   _controller: {fileID: 1428246640}
-  _motion: {fileID: 1685208099}
+  _animator: {fileID: 1685208100}
   _hallCamera: {fileID: 1762922057}
   _workCamera: {fileID: 1856969995}
   _workUI: {fileID: 1422301964}
@@ -4285,20 +4285,11 @@ MonoBehaviour:
   _entryArea: {fileID: 898029486}
   _cup: {fileID: 433868894}
   _shooting: {fileID: 2076140263}
-  _idle: {fileID: -6961681117337751574, guid: 5fcd8791e33e48c4385c2eeed1c6ee47, type: 3}
-  _walk: {fileID: -3401264181285122911, guid: 5fcd8791e33e48c4385c2eeed1c6ee47, type: 3}
-  _run: {fileID: -4866518933686746955, guid: 5fcd8791e33e48c4385c2eeed1c6ee47, type: 3}
-  _stand: {fileID: 7799887621676869143, guid: 5fcd8791e33e48c4385c2eeed1c6ee47, type: 3}
-  _stepLeft: {fileID: -4024476567352196183, guid: 5fcd8791e33e48c4385c2eeed1c6ee47, type: 3}
-  _stepRight: {fileID: -749772840392744779, guid: 5fcd8791e33e48c4385c2eeed1c6ee47, type: 3}
-  _aim: {fileID: 3214336165835528823, guid: 5fcd8791e33e48c4385c2eeed1c6ee47, type: 3}
-  _throw: {fileID: 4240363330231473647, guid: 5fcd8791e33e48c4385c2eeed1c6ee47, type: 3}
   _walkSpeed: 0.78
   _runSpeed: 2.11
   _turnSpeed: 540
   _alignSpeed: 2.1
   _railSpeed: 10
-  _blend: 0.12
   _handContactTime: 0.1
   _maxAimTurn: 7
   _aimTurnScale: 0.3
@@ -5181,10 +5172,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: BaristaOtter
       objectReference: {fileID: 0}
-    - target: {fileID: 2223639932434330405, guid: 5fcd8791e33e48c4385c2eeed1c6ee47, type: 3}
-      propertyPath: m_PlayAutomatically
-      value: 0
-      objectReference: {fileID: 0}
     - target: {fileID: 3912192778112628271, guid: 5fcd8791e33e48c4385c2eeed1c6ee47, type: 3}
       propertyPath: m_Materials.Array.data[0]
       value:
@@ -5232,18 +5219,42 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 5fcd8791e33e48c4385c2eeed1c6ee47, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1685208100}
   m_SourcePrefab: {fileID: 100100000, guid: 5fcd8791e33e48c4385c2eeed1c6ee47, type: 3}
 --- !u!4 &1685208098 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 5fcd8791e33e48c4385c2eeed1c6ee47, type: 3}
   m_PrefabInstance: {fileID: 1685208097}
   m_PrefabAsset: {fileID: 0}
---- !u!111 &1685208099 stripped
-Animation:
-  m_CorrespondingSourceObject: {fileID: 2223639932434330405, guid: 5fcd8791e33e48c4385c2eeed1c6ee47, type: 3}
+--- !u!1 &1685208099 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 5fcd8791e33e48c4385c2eeed1c6ee47, type: 3}
   m_PrefabInstance: {fileID: 1685208097}
   m_PrefabAsset: {fileID: 0}
+--- !u!95 &1685208100
+Animator:
+  serializedVersion: 5
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1685208099}
+  m_Enabled: 1
+  m_Avatar: {fileID: 0}
+  m_Controller: {fileID: 9100000, guid: a8b4e023097e00b4d8b729838cd98c42, type: 2}
+  m_CullingMode: 0
+  m_UpdateMode: 0
+  m_ApplyRootMotion: 0
+  m_LinearVelocityBlending: 0
+  m_StabilizeFeet: 0
+  m_WarningMessage:
+  m_HasTransformHierarchy: 1
+  m_AllowConstantClipSamplingOptimization: 1
+  m_KeepAnimatorStateOnDisable: 0
+  m_WriteDefaultValuesOnDisable: 0
 --- !u!1 &1717813191
 GameObject:
   m_ObjectHideFlags: 0

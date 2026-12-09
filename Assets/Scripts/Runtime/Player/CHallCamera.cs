@@ -15,12 +15,17 @@ public class CHallCamera : MonoBehaviour
     [SerializeField] private LayerMask _obstacles;
     [SerializeField, Min(0.001f)] private float _collisionRadius = 0.09f;
     [SerializeField, Min(0f)] private float _wallClearance = 0.05f;
+    [SerializeField, Min(0.01f)] private float _distanceRecoverySpeed = 5f;
 
     private Vector3 _focus;
+    private float _viewDistance;
+    private Vector3 _lastDirection;
 
     private void OnEnable()
     {
         GetComponent<Camera>().depthTextureMode |= DepthTextureMode.Depth;
+        _viewDistance = _offset.magnitude;
+        _lastDirection = _offset.normalized;
         _focus = _target.position + Vector3.up * _eyeHeight;
         PlaceCamera();
     }
@@ -33,12 +38,22 @@ public class CHallCamera : MonoBehaviour
         {
             Vector2 drag = mouse.leftButton.isPressed || mouse.rightButton.isPressed
                 ? mouse.delta.ReadValue() * _orbitSensitivity : Vector2.zero;
-            float yaw = Mathf.Atan2(_offset.x, _offset.z) * Mathf.Rad2Deg + drag.x;
-            float pitch = Mathf.Asin(_offset.normalized.y) * Mathf.Rad2Deg - drag.y;
-            pitch = Mathf.Clamp(pitch, _pitchRange.x, _pitchRange.y);
-            float distance = _offset.magnitude * Mathf.Exp(-mouse.scroll.ReadValue().y * _zoomSensitivity);
-            _offset = Quaternion.Euler(-pitch, yaw, 0f) * Vector3.forward
-                * Mathf.Clamp(distance, _distanceRange.x, _distanceRange.y);
+            float zoom = _offset.magnitude;
+            float scroll = mouse.scroll.ReadValue().y;
+
+            if (drag.sqrMagnitude > 0f)
+            {
+                float yaw = Mathf.Atan2(_offset.x, _offset.z) * Mathf.Rad2Deg + drag.x;
+                float pitch = Mathf.Asin(_offset.normalized.y) * Mathf.Rad2Deg - drag.y;
+                _offset = Quaternion.Euler(-Mathf.Clamp(pitch, _pitchRange.x, _pitchRange.y), yaw, 0f)
+                    * Vector3.forward * zoom;
+            }
+
+            if (scroll != 0f)
+            {
+                zoom *= Mathf.Exp(-scroll * _zoomSensitivity);
+                _offset = _offset.normalized * Mathf.Clamp(zoom, _distanceRange.x, _distanceRange.y);
+            }
         }
 
         Vector3 delta = _target.position + Vector3.up * _eyeHeight - _focus;
@@ -48,16 +63,69 @@ public class CHallCamera : MonoBehaviour
 
     private void PlaceCamera()
     {
-        Vector3 direction = _offset.normalized;
-        float distance = _offset.magnitude;
+        Vector3 anchor = _target.position + Vector3.up * _eyeHeight;
+        Vector3 pivot = _focus;
+        Vector3 lag = pivot - anchor;
 
-        if (Physics.SphereCast(_focus, _collisionRadius, direction, out RaycastHit hit, distance, _obstacles,
-            QueryTriggerInteraction.Ignore))
+        if (lag.sqrMagnitude > 0f)
         {
-            distance = Mathf.Max(0.15f, hit.distance - _wallClearance);
+            pivot = anchor + lag.normalized * GetClearDistance(anchor, lag.normalized, lag.magnitude);
         }
 
-        transform.position = _focus + direction * distance;
-        transform.LookAt(_focus);
+        float zoom = _offset.magnitude;
+        Vector3 direction = _offset.normalized;
+        float distance = GetClearDistance(pivot, direction, _distanceRange.y);
+        float minimum = Mathf.Min(zoom, _distanceRange.x) - 0.001f;
+        float nextDistance = Mathf.MoveTowards(_viewDistance, zoom, _distanceRecoverySpeed * Time.deltaTime);
+        Vector3 cameraPosition = pivot + direction * Mathf.Min(nextDistance, distance);
+
+        if (distance < minimum ||
+            Physics.Linecast(anchor, cameraPosition, _obstacles, QueryTriggerInteraction.Ignore))
+        {
+            pivot = anchor;
+            distance = GetClearDistance(pivot, direction, _distanceRange.y);
+
+            if (distance < minimum) FindOpenSide(pivot, _distanceRange.y, minimum, ref direction, ref distance);
+        }
+
+        _offset = direction * zoom;
+        _lastDirection = direction;
+        _viewDistance = Mathf.Min(nextDistance, distance);
+        transform.position = pivot + direction * _viewDistance;
+        transform.rotation = Quaternion.LookRotation(-direction, Vector3.up);
+    }
+
+    private void FindOpenSide(Vector3 pivot, float maxDistance, float minimum, ref Vector3 direction, ref float distance)
+    {
+        float pitch = Mathf.Asin(direction.y) * Mathf.Rad2Deg;
+        float yaw = Mathf.Atan2(_lastDirection.x, _lastDirection.z) * Mathf.Rad2Deg;
+        Vector3 previous = Quaternion.Euler(-pitch, yaw, 0f) * Vector3.forward;
+
+        const int ANGLE_STEP = 10;
+
+        for (int step = 0; step < 360 / ANGLE_STEP; step++)
+        {
+            int angle = ((step + 1) / 2) * ANGLE_STEP;
+            Vector3 candidate = Quaternion.AngleAxis(step % 2 == 0 ? angle : -angle, Vector3.up) * previous;
+            float clearance = GetClearDistance(pivot, candidate, maxDistance);
+
+            if (clearance <= distance) continue;
+
+            direction = candidate;
+            distance = clearance;
+
+            if (distance >= minimum) return;
+        }
+    }
+
+    private float GetClearDistance(Vector3 origin, Vector3 direction, float distance)
+    {
+        if (Physics.SphereCast(origin, _collisionRadius, direction, out RaycastHit hit, distance + _wallClearance,
+            _obstacles, QueryTriggerInteraction.Ignore))
+        {
+            return Mathf.Max(0f, hit.distance - _wallClearance);
+        }
+
+        return distance;
     }
 }
