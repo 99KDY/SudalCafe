@@ -15,6 +15,8 @@ public class CDrinkSO : ScriptableObject
     [Tooltip("음료 모델링")]
     [SerializeField] private CDrink _model;
 
+    [SerializeField] private Sprite _icon;
+
     [Tooltip("음료 재료")]
     [SerializeField] private CIngredientSO[] _ingredients;
     [Tooltip("기본 재료 이후에, 이 배열에 적힌 순서대로 넣는 재료")]
@@ -24,6 +26,7 @@ public class CDrinkSO : ScriptableObject
     public string Name => _name;
     public string Description => _description;
     public CDrink Model => _model;
+    public Sprite Icon => _icon;
 
     public CIngredientSO[] Ingredients => _ingredients;
     public CIngredientSO[] FinishingIngredients => _finishingIngredients;
