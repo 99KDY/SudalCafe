@@ -11,27 +11,36 @@ public class CHallCamera : MonoBehaviour
     [SerializeField] private float _focusHeight = 0.58f;
     [SerializeField] private float _deadZone = 0.32f;
     [SerializeField] private float _followRate = 7f;
-    [SerializeField] private float _orbitSensitivity = 0.22f;
-    [SerializeField] private Vector2 _distanceRange = new Vector2(1.35f, 6.5f);
-    [SerializeField] private Vector2 _pitchRange = new Vector2(12f, 65f);
-    [SerializeField] private float _zoomSensitivity = 0.001f;
-    [SerializeField] private LayerMask _obstacles;
-    [SerializeField, Min(0.001f)] private float _collisionRadius = 0.09f;
-    [SerializeField, Min(0f)] private float _wallClearance = 0.05f;
-    [SerializeField, Min(0.01f)] private float _distanceRecoverySpeed = 5f;
+    [SerializeField] private Renderer[] _occludingWalls = System.Array.Empty<Renderer>();
+    [SerializeField, Range(0f, 1f)] private float _occludedWallOpacity = 0.14f;
+    [SerializeField, Min(0.01f)] private float _wallFadeTime = 0.18f;
+    [SerializeField, Min(0f)] private float _wallFadeMargin = 1.0f;
 
     private Camera _camera;
     private Vector3 _focus;
-    private float _viewDistance;
-    private Vector3 _lastDirection;
+    private WallFade[] _walls;
 
     private void OnEnable()
     {
-        GetComponent<Camera>().depthTextureMode |= DepthTextureMode.Depth;
-        _viewDistance = _offset.magnitude;
-        _lastDirection = _offset.normalized;
-        _focus = _target.position + Vector3.up * _eyeHeight;
-        PlaceCamera();
+        _camera = GetComponent<Camera>();
+        _camera.depthTextureMode |= DepthTextureMode.Depth;
+        _camera.orthographic = true;
+        _camera.orthographicSize = _viewSize;
+
+        _focus = _target.position + Vector3.up * _focusHeight;
+        transform.rotation = Quaternion.Euler(_pitch, 0f, 0f);
+        transform.position = _focus - transform.forward * _distance;
+
+        if (_walls == null)
+        {
+            _walls = new WallFade[_occludingWalls.Length];
+            for (int i = 0; i < _walls.Length; i++)
+            {
+                if (_occludingWalls[i] != null) _walls[i] = new WallFade(_occludingWalls[i]);
+            }
+        }
+
+        UpdateWallOpacity(1f);
     }
 
     private void LateUpdate()
@@ -50,24 +59,14 @@ public class CHallCamera : MonoBehaviour
         Vector3 head = body + Vector3.up * 0.4f;
         foreach (WallFade wall in _walls)
         {
-            Vector2 drag = mouse.leftButton.isPressed || mouse.rightButton.isPressed
-                ? mouse.delta.ReadValue() * _orbitSensitivity : Vector2.zero;
-            float zoom = _offset.magnitude;
-            float scroll = mouse.scroll.ReadValue().y;
+            if (wall == null) continue;
 
-            if (drag.sqrMagnitude > 0f)
-            {
-                float yaw = Mathf.Atan2(_offset.x, _offset.z) * Mathf.Rad2Deg + drag.x;
-                float pitch = Mathf.Asin(_offset.normalized.y) * Mathf.Rad2Deg - drag.y;
-                _offset = Quaternion.Euler(-Mathf.Clamp(pitch, _pitchRange.x, _pitchRange.y), yaw, 0f)
-                    * Vector3.forward * zoom;
-            }
-
-            if (scroll != 0f)
-            {
-                zoom *= Mathf.Exp(-scroll * _zoomSensitivity);
-                _offset = _offset.normalized * Mathf.Clamp(zoom, _distanceRange.x, _distanceRange.y);
-            }
+            Bounds bounds = wall.Renderer.bounds;
+            // Fade before the visible wall intersects the otter's silhouette.
+            bounds.Expand(_wallFadeMargin * 2f);
+            bool blocked = BlocksView(bounds, feet) || BlocksView(bounds, body) || BlocksView(bounds, head);
+            float targetOpacity = blocked ? _occludedWallOpacity : 1f;
+            wall.SetOpacity(Mathf.MoveTowards(wall.Opacity, targetOpacity, fadeStep));
         }
     }
 
@@ -85,69 +84,102 @@ public class CHallCamera : MonoBehaviour
 
     private void OnDisable()
     {
-        Vector3 anchor = _target.position + Vector3.up * _eyeHeight;
-        Vector3 pivot = _focus;
-        Vector3 lag = pivot - anchor;
-
-        if (lag.sqrMagnitude > 0f)
-        {
-            pivot = anchor + lag.normalized * GetClearDistance(anchor, lag.normalized, lag.magnitude);
-        }
-
-        float zoom = _offset.magnitude;
-        Vector3 direction = _offset.normalized;
-        float distance = GetClearDistance(pivot, direction, _distanceRange.y);
-        float minimum = Mathf.Min(zoom, _distanceRange.x) - 0.001f;
-        float nextDistance = Mathf.MoveTowards(_viewDistance, zoom, _distanceRecoverySpeed * Time.deltaTime);
-        Vector3 cameraPosition = pivot + direction * Mathf.Min(nextDistance, distance);
-
-        if (distance < minimum ||
-            Physics.Linecast(anchor, cameraPosition, _obstacles, QueryTriggerInteraction.Ignore))
-        {
-            pivot = anchor;
-            distance = GetClearDistance(pivot, direction, _distanceRange.y);
-
-            if (distance < minimum) FindOpenSide(pivot, _distanceRange.y, minimum, ref direction, ref distance);
-        }
-
-        _offset = direction * zoom;
-        _lastDirection = direction;
-        _viewDistance = Mathf.Min(nextDistance, distance);
-        transform.position = pivot + direction * _viewDistance;
-        transform.rotation = Quaternion.LookRotation(-direction, Vector3.up);
+        if (_walls == null) return;
+        foreach (WallFade wall in _walls) wall?.SetOpacity(1f);
     }
 
-    private void FindOpenSide(Vector3 pivot, float maxDistance, float minimum, ref Vector3 direction, ref float distance)
+    private void OnDestroy()
     {
-        float pitch = Mathf.Asin(direction.y) * Mathf.Rad2Deg;
-        float yaw = Mathf.Atan2(_lastDirection.x, _lastDirection.z) * Mathf.Rad2Deg;
-        Vector3 previous = Quaternion.Euler(-pitch, yaw, 0f) * Vector3.forward;
-
-        const int ANGLE_STEP = 10;
-
-        for (int step = 0; step < 360 / ANGLE_STEP; step++)
-        {
-            int angle = ((step + 1) / 2) * ANGLE_STEP;
-            Vector3 candidate = Quaternion.AngleAxis(step % 2 == 0 ? angle : -angle, Vector3.up) * previous;
-            float clearance = GetClearDistance(pivot, candidate, maxDistance);
-
-            if (clearance <= distance) continue;
-
-            direction = candidate;
-            distance = clearance;
-
-            if (distance >= minimum) return;
-        }
+        if (_walls == null) return;
+        foreach (WallFade wall in _walls) wall?.Release();
     }
 
-    private float GetClearDistance(Vector3 origin, Vector3 direction, float distance)
+    private sealed class WallFade
     {
-        if (Physics.SphereCast(origin, _collisionRadius, direction, out RaycastHit hit, distance + _wallClearance,
-            _obstacles, QueryTriggerInteraction.Ignore))
+        private static readonly int OpacityId = Shader.PropertyToID("_HallWallOpacity");
+        private static readonly int SrcBlendId = Shader.PropertyToID("_HallWallSrcBlend");
+        private static readonly int DstBlendId = Shader.PropertyToID("_HallWallDstBlend");
+        private static readonly int ZWriteId = Shader.PropertyToID("_HallWallZWrite");
+        private static readonly int ColorId = Shader.PropertyToID("_Color");
+        private readonly Material[] _originals;
+        private Material[] _transparent;
+
+        public Renderer Renderer { get; }
+        public float Opacity { get; private set; } = 1f;
+
+        public WallFade(Renderer renderer)
         {
-            return Mathf.Max(0f, hit.distance - _wallClearance);
+            Renderer = renderer;
+            _originals = renderer.sharedMaterials;
         }
 
-        return distance;
+        public void SetOpacity(float opacity)
+        {
+            if (Opacity == opacity) return;
+            if (opacity >= 1f)
+            {
+                if (Renderer != null) Renderer.sharedMaterials = _originals;
+            }
+            else
+            {
+                if (_transparent == null) CreateTransparentMaterials();
+                if (Opacity >= 1f) Renderer.sharedMaterials = _transparent;
+
+                for (int i = 0; i < _transparent.Length; i++)
+                {
+                    Material material = _transparent[i];
+                    if (material == null || material == _originals[i]) continue;
+
+                    if (material.HasProperty(OpacityId))
+                    {
+                        material.SetFloat(OpacityId, opacity);
+                    }
+                    else
+                    {
+                        Color color = _originals[i].GetColor(ColorId);
+                        color.a *= opacity;
+                        material.SetColor(ColorId, color);
+                    }
+                }
+            }
+
+            Opacity = opacity;
+        }
+
+        private void CreateTransparentMaterials()
+        {
+            _transparent = new Material[_originals.Length];
+            for (int i = 0; i < _originals.Length; i++)
+            {
+                Material original = _originals[i];
+                _transparent[i] = original;
+                if (original == null) continue;
+
+                bool interior = original.HasProperty(OpacityId);
+                // 실내 셰이더와 이미 투명한 유리만 복제해서 원본 재질을 보존
+                if (!interior && (!original.HasProperty(ColorId) || original.renderQueue < (int)RenderQueue.Transparent))
+                    continue;
+
+                Material material = new Material(original);
+                if (interior)
+                {
+                    material.SetInt(SrcBlendId, (int)BlendMode.SrcAlpha);
+                    material.SetInt(DstBlendId, (int)BlendMode.OneMinusSrcAlpha);
+                    material.SetInt(ZWriteId, 0);
+                    material.SetOverrideTag("RenderType", "Transparent");
+                    material.renderQueue = (int)RenderQueue.Transparent;
+                }
+                _transparent[i] = material;
+            }
+        }
+
+        public void Release()
+        {
+            if (_transparent == null) return;
+            for (int i = 0; i < _transparent.Length; i++)
+            {
+                if (_transparent[i] != _originals[i]) Object.Destroy(_transparent[i]);
+            }
+        }
     }
 }
