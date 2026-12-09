@@ -3,10 +3,9 @@ using UnityEngine.UI;
 
 public class CFinishedDrinkTray : MonoBehaviour
 {
-    private enum DragState { Waiting, Serving, Discarding }
-
     private const int SlotCount = 3;
     private const float MenuGap = 12f;
+    private const float DragStartPixels = 8f;
     private const float SlotSpacing = 0.55f;
     private const float DragLift = 0.65f;
     private const float TransferPause = 0.10f;
@@ -35,10 +34,8 @@ public class CFinishedDrinkTray : MonoBehaviour
     private Font _font;
     private Sprite _emptyIcon;
     private int _dragIndex = -1;
-    private CMachineManageUI _holdGesture;
-    private DragState _dragState;
+    private bool _dragStarted;
     private Vector2 _pressPosition;
-    private float _pressTime;
     private int _transferSlot = -1;
     private Vector3 _transferStart;
     private float _transferTime;
@@ -212,7 +209,7 @@ public class CFinishedDrinkTray : MonoBehaviour
         _cupModels[index].position = position + Vector3.up * _cupBottomOffsets[index];
     }
 
-    public bool TryBeginDrag(Vector2 point, CMachineManageUI holdGesture)
+    public bool TryBeginDrag(Vector2 point)
     {
         if (!isActiveAndEnabled || !CanUseTray || IsDragging) return false;
 
@@ -221,10 +218,8 @@ public class CFinishedDrinkTray : MonoBehaviour
             if (_drinks[i] == null || i == _transferSlot || !Contains(_slots[i], point)) continue;
 
             _dragIndex = i;
-            _holdGesture = holdGesture;
-            _dragState = DragState.Waiting;
             _pressPosition = point;
-            _pressTime = Time.unscaledTime;
+            _dragStarted = false;
             return true;
         }
 
@@ -240,49 +235,33 @@ public class CFinishedDrinkTray : MonoBehaviour
             return;
         }
 
-        Vector2 drag = point - _pressPosition;
-        if (_dragState == DragState.Waiting)
+        if (!_dragStarted)
         {
-            // 길게 누르기 전에 움직이면 서빙, 가만히 누르고 있으면 폐기 메뉴
-            if (_holdGesture != null && _holdGesture.HasHoldElapsed(_pressTime))
+            if ((point - _pressPosition).sqrMagnitude < DragStartPixels * DragStartPixels)
             {
-                _dragState = DragState.Discarding;
-                PositionDiscardMenu(_dragIndex);
-                _discard.gameObject.SetActive(true);
+                if (released) CancelDrag();
+                return;
             }
-            else if (_holdGesture == null || _holdGesture.MovedBeforeHold(drag))
-            {
-                _dragState = DragState.Serving;
-                RefreshSlot(_dragIndex);
-            }
+
+            _dragStarted = true;
+            PositionDiscardMenu(_dragIndex);
+            _discard.gameObject.SetActive(true);
+            RefreshSlot(_dragIndex);
         }
 
-        if (_dragState == DragState.Discarding)
-        {
-            bool discardSelected = _holdGesture.GetHorizontalChoice(drag) > 0;
-            _discard.color = discardSelected ? DiscardHover : DiscardColor;
-            if (released)
-            {
-                if (discardSelected) _drinks[_dragIndex] = null;
-                CancelDrag();
-            }
-            return;
-        }
-
-        if (_dragState == DragState.Waiting)
-        {
-            if (released) CancelDrag();
-            return;
-        }
-
-        Plane dragPlane = new Plane(Vector3.up, GetSlotPosition(_dragIndex) + Vector3.up * DragLift);
+        int index = _dragIndex;
+        Plane dragPlane = new Plane(Vector3.up, GetSlotPosition(index) + Vector3.up * DragLift);
         Ray ray = _viewCamera.ScreenPointToRay(point);
-        if (dragPlane.Raycast(ray, out float distance)) PlaceCupModel(_dragIndex, ray.GetPoint(distance));
+        if (dragPlane.Raycast(ray, out float distance)) PlaceCupModel(index, ray.GetPoint(distance));
 
         bool overOrder = _customer != null && _customer.UpdateOrderHighlight(point);
+        bool overDiscard = !overOrder && point.x > _pressPosition.x && Contains(_discard, point);
+        _discard.color = overDiscard ? DiscardHover : DiscardColor;
         if (!released) return;
 
-        if (overOrder && _customer.TryServeOrder(_drinks[_dragIndex])) _drinks[_dragIndex] = null;
+        if (overDiscard || (overOrder && _customer.TryServeOrder(_drinks[index])))
+            _drinks[index] = null;
+
         CancelDrag();
     }
 
@@ -291,13 +270,11 @@ public class CFinishedDrinkTray : MonoBehaviour
         RectTransform menu = _discard.rectTransform;
         Vector2 cupPosition = _slots[index].rectTransform.anchoredPosition;
         Vector2 halfSize = menu.sizeDelta * 0.5f;
-        Vector2 limits = _canvas.rect.size * 0.5f - halfSize;
-        float gap = SlotSize.y * 0.5f + MenuGap + halfSize.y;
-        float above = cupPosition.y + gap;
-        float y = above <= limits.y ? above : cupPosition.y - gap;
+        Vector2 limits = Vector2.Max(Vector2.zero, _canvas.rect.size * 0.5f - halfSize);
+        float right = cupPosition.x + SlotSize.x * 0.5f + MenuGap + halfSize.x;
         menu.anchoredPosition = new Vector2(
-            Mathf.Clamp(cupPosition.x, -limits.x, limits.x),
-            Mathf.Clamp(y, -limits.y, limits.y));
+            Mathf.Clamp(right, -limits.x, limits.x),
+            Mathf.Clamp(cupPosition.y, -limits.y, limits.y));
     }
 
     public void CancelDrag()
@@ -306,7 +283,7 @@ public class CFinishedDrinkTray : MonoBehaviour
 
         int index = _dragIndex;
         _dragIndex = -1;
-        _holdGesture = null;
+        _dragStarted = false;
         _customer?.ClearHighlight();
         _discard.gameObject.SetActive(false);
         if (_counter != null) PlaceCupModel(index, GetSlotPosition(index));
@@ -339,7 +316,7 @@ public class CFinishedDrinkTray : MonoBehaviour
         if (_cupModels[index] != null) _cupModels[index].gameObject.SetActive(occupied);
 
         _icons[index].gameObject.SetActive(!occupied && _emptyIcon != null);
-        _names[index].enabled = _transferSlot != index && (_dragIndex != index || _dragState != DragState.Serving);
+        _names[index].enabled = _transferSlot != index && (_dragIndex != index || !_dragStarted);
         _names[index].text = occupied ? drink.Name : "빈자리";
     }
 

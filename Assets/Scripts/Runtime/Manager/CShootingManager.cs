@@ -241,7 +241,7 @@ public class CShootingManager : MonoBehaviour
             return;
         }
 
-        if (pressed && held && _finishedDrinks != null && _finishedDrinks.TryBeginDrag(pointer, _machineManageUI)) return;
+        if (pressed && held && _finishedDrinks != null && _finishedDrinks.TryBeginDrag(pointer)) return;
 
         // 드래그 상태가 없는데, 클릭한거도 아니면 빠져나가기
         if (!pressed && _dragMode == DragMode.None)
