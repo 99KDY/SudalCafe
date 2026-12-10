@@ -5082,17 +5082,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2bd955b48f56dc24aa131a9d7713c24b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  _possibleOrders:
-  - {fileID: 11400000, guid: fdaf54d7d7e2d1c4e9e0115e787f78bb, type: 2}
-  - {fileID: 11400000, guid: 12544c8ef82f148449fe8bdb191b6d31, type: 2}
-  - {fileID: 11400000, guid: 772fc9978b57c5d4981a492af9559f3d, type: 2}
-  - {fileID: 11400000, guid: 6b3d39b6d7bd01844b872c7d752bd581, type: 2}
-  - {fileID: 11400000, guid: 8a21725d329376a49b0f7b2cd585ddf1, type: 2}
-  - {fileID: 11400000, guid: 2e012efef173fb946953d3d1fd5a91ac, type: 2}
-  - {fileID: 11400000, guid: 51ce73b5c152716499679a14dd1d14ef, type: 2}
-  - {fileID: 11400000, guid: 814192925021e264cb929b4cd2aa98fa, type: 2}
-  - {fileID: 11400000, guid: 49ef0d19e066f74418ee2660117f4148, type: 2}
-  _orderMachineAvailability: 196615
+  _customerCatalog: []
+  _orderMachineAvailability: 196623
   _orderBackground: {fileID: 2907001003}
   _orderLabel: {fileID: 2907001008}
   _highlightColor: {r: 0.46, g: 0.25, b: 0.07, a: 1}

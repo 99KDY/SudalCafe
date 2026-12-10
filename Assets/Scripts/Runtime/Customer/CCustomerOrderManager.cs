@@ -113,14 +113,15 @@ public class CCustomerOrderManager : MonoBehaviour
 
         _orderTimer = 0f;
         bool specialTurn = _ordersIssuedInCycle == NormalOrdersPerCycle;
-        if (!TryPickOrder(specialTurn, out CCustomer customer, out CustomerDialogueData order, out bool hasCraftableOrder))
+        if (!TryPickOrder(specialTurn, out CCustomer customer, out int orderIndex, out bool hasCraftableOrder))
         {
             // Fall back only if no special recipe can be made, not if the special customer is busy.
             if (!specialTurn || hasCraftableOrder
-                || !TryPickOrder(false, out customer, out order, out _)) return;
+                || !TryPickOrder(false, out customer, out orderIndex, out _)) return;
         }
 
-        if (!customer.TryStartOrder(order)) return;
+        if (!customer.TryStartOrder(orderIndex)) return;
+        CustomerDialogueData order = customer.CurrentOrder;
         _ordersIssuedInCycle = (_ordersIssuedInCycle + 1) % (NormalOrdersPerCycle + 1);
         int nextCustomer = (_customers.IndexOf(customer) + 1) % _customers.Count;
         if (customer.CustomerData.IsSpecialCustomer) _nextSpecialCustomer = nextCustomer;
@@ -132,11 +133,11 @@ public class CCustomerOrderManager : MonoBehaviour
         CSoundManager.Instance?.PlaySE(EEffectSound.OrderAppear);
     }
 
-    private bool TryPickOrder(bool special, out CCustomer customer, out CustomerDialogueData order,
+    private bool TryPickOrder(bool special, out CCustomer customer, out int orderIndex,
         out bool hasCraftableOrder)
     {
         customer = null;
-        order = null;
+        orderIndex = -1;
         hasCraftableOrder = false;
         CMachineSO.CollectAvailableOutputs(_orderMachineAvailability, _availableIngredients);
 
@@ -146,9 +147,11 @@ public class CCustomerOrderManager : MonoBehaviour
             CCustomer candidate = _customers[(start + offset) % _customers.Count];
             if (candidate.CustomerData.IsSpecialCustomer != special) continue;
 
-            foreach (CustomerDialogueData candidateOrder in candidate.CustomerData.Orders)
+            var menus = candidate.CustomerData.Orders;
+            for (int menuOffset = 0; menuOffset < menus.Count; menuOffset++)
             {
-                CDrinkSO drink = candidateOrder?.CustomerOrder;
+                int menuIndex = (candidate.NextOrderIndex + menuOffset) % menus.Count;
+                CDrinkSO drink = menus[menuIndex]?.CustomerOrder;
                 if (drink == null) continue;
 
                 int ingredientCount = (drink.Ingredients?.Length ?? 0) + (drink.FinishingIngredients?.Length ?? 0);
@@ -159,7 +162,7 @@ public class CCustomerOrderManager : MonoBehaviour
                 if (candidate.CurrentOrder != null) break;
 
                 customer = candidate;
-                order = candidateOrder;
+                orderIndex = menuIndex;
                 return true;
             }
         }

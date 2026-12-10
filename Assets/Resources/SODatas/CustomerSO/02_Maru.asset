@@ -19,3 +19,7 @@ MonoBehaviour:
   _customerLists:
   - _customerDialogue: "\uc9c4\ud55c \ucee4\ud53c\uc5d0 \ubb3c\uc744 \uc11e\uc5b4\uc11c \ub9c8\uc2dc\uace0 \uc2f6\uc5b4\uc694."
     _customerOrder: {fileID: 11400000, guid: 772fc9978b57c5d4981a492af9559f3d, type: 2}
+  - _customerDialogue: "\uc624\ub298\uc740 \ucee4\ud53c\uc5d0 \ud1a1 \uc3d8\ub294 \ud0c4\uc0b0\uc218\ub97c \ub123\uc5b4 \uc8fc\uc138\uc694."
+    _customerOrder: {fileID: 11400000, guid: 49ef0d19e066f74418ee2660117f4148, type: 2}
+  - _customerDialogue:
+    _customerOrder: {fileID: 11400000, guid: 3132e06352284e0783a47c3dc2d8351b, type: 2}
