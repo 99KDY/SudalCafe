@@ -64,6 +64,7 @@ public class CCafeOtter : MonoBehaviour
     private float _cupOrigin;
     private CCafeBusinessUI _businessUI;
     private Canvas _titleUI;
+    private CAudioSettingsUI _audioSettings;
     private Pose _workCameraPose;
     private float _workCameraSize;
 
@@ -85,6 +86,13 @@ public class CCafeOtter : MonoBehaviour
                 _businessUI.Bind(this, _shooting);
             }
 
+            CAudioSettingsUI settingsPrefab = Resources.Load<CAudioSettingsUI>("Prefabs/UI/AudioSettingsUI");
+            if (settingsPrefab != null)
+            {
+                _audioSettings = Instantiate(settingsPrefab);
+                _audioSettings.Bind(_shooting);
+            }
+
             if (_titleUiPrefab != null) ShowTitle();
         }
     }
@@ -92,6 +100,7 @@ public class CCafeOtter : MonoBehaviour
     private void OnDestroy()
     {
         if (_shooting != null) _shooting.Launched -= OnLaunch;
+        if (_audioSettings != null) Destroy(_audioSettings.gameObject);
     }
 
     private void Update()
@@ -104,6 +113,8 @@ public class CCafeOtter : MonoBehaviour
             ReturnToHall();
             return;
         }
+
+        if (CAudioSettingsUI.BlocksGameplayInput) return;
 
         bool mobile = UnityEngine.Device.Application.isMobilePlatform;
         Keyboard keys = mobile ? null : Keyboard.current;
@@ -174,9 +185,10 @@ public class CCafeOtter : MonoBehaviour
 
     private void StartFromTitle()
     {
-        if (_mode != EMode.Title) return;
+        if (_mode != EMode.Title || CAudioSettingsUI.BlocksGameplayInput) return;
 
         _mode = EMode.EnteringBusiness;
+        if (_audioSettings != null) _audioSettings.SetEntryVisible(false);
         _titleUI.gameObject.SetActive(false);
         Destroy(_titleUI.gameObject);
         StartCoroutine(EnterBusinessFromTitle());
@@ -211,11 +223,13 @@ public class CCafeOtter : MonoBehaviour
             SetWorkView(false);
         }
         if (_businessUI != null) _businessUI.gameObject.SetActive(true);
+        if (_audioSettings != null) _audioSettings.SetEntryVisible(true);
     }
 
     public void TryStartBusiness()
     {
-        if (!_useBusinessCycle || _mode != EMode.Hall || CGameManager.Instance == null
+        if (!_useBusinessCycle || _mode != EMode.Hall || CAudioSettingsUI.BlocksGameplayInput
+            || CGameManager.Instance == null
             || !CGameManager.Instance.TryOpenBusiness())
         {
             return;

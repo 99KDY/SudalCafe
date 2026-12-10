@@ -14,6 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   _id: 3
   _name: "\uCE74\uD398\uB77C\uB5BC"
+  _sellPrice: 16
   _description: 
   _model: {fileID: 0}
   _icon: {fileID: 21300000, guid: 63015a0d41344220ba1f23198d62e679, type: 3}

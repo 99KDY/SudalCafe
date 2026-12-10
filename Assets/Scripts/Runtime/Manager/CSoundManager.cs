@@ -45,6 +45,10 @@ class CEffectSound
 [DisallowMultipleComponent]
 public class CSoundManager : MonoBehaviour
 {
+    private const string BgmVolumeKey = "SudalCafe.Audio.BgmVolume";
+    private const string SeVolumeKey = "SudalCafe.Audio.SeVolume";
+    private const float DefaultVolume = 1f;
+
     [SerializeField] private List<CBackgroundSound> _backgroundSounds = new List<CBackgroundSound>();
     [SerializeField] private List<CEffectSound> _effectSounds = new List<CEffectSound>();
     [SerializeField] private AudioSource _effectSource;
@@ -59,8 +63,9 @@ public class CSoundManager : MonoBehaviour
 
     private float _fadeFactor = 1.0f;
 
-    private float _bgmLevel = 1f;
-    private float _seLevel = 1f;
+    private float _bgmLevel = DefaultVolume;
+    private float _seLevel = DefaultVolume;
+    private bool _volumePreferencesDirty;
 
     public static CSoundManager Instance { get; private set; }
 
@@ -76,12 +81,28 @@ public class CSoundManager : MonoBehaviour
         Instance = this;
         DontDestroyOnLoad(gameObject);
         ResetDictionary();
+        _bgmLevel = Mathf.Clamp01(PlayerPrefs.GetFloat(BgmVolumeKey, DefaultVolume));
+        _seLevel = Mathf.Clamp01(PlayerPrefs.GetFloat(SeVolumeKey, DefaultVolume));
+        BindVolumeSliders(_bgmSlider, _seSlider);
     }
+
+    private void Start() => SetVolume();
 
     private void OnDestroy()
     {
-        if (Instance == this) Instance = null;
+        if (Instance != this) return;
+
+        BindVolumeSliders(null, null);
+        SaveVolumePreferences();
+        Instance = null;
     }
+
+    private void OnApplicationPause(bool paused)
+    {
+        if (paused) SaveVolumePreferences();
+    }
+
+    private void OnApplicationQuit() => SaveVolumePreferences();
 
     void Update()
     {
@@ -182,14 +203,57 @@ public class CSoundManager : MonoBehaviour
     {
         _bgmLevel = Mathf.Clamp01(bgm);
         _seLevel = Mathf.Clamp01(se);
-        if (_bgmSlider != null) _bgmSlider.value = bgm;
-        if (_seSlider != null) _seSlider.value = se;
+        if (_bgmSlider != null) _bgmSlider.SetValueWithoutNotify(_bgmLevel);
+        if (_seSlider != null) _seSlider.SetValueWithoutNotify(_seLevel);
+        SetVolume();
     }
 
-    public (float bgmLevel, float seLevel) GetVolume()
+    public (float bgmLevel, float seLevel) GetVolume() => (_bgmLevel, _seLevel);
+
+    public void BindVolumeSliders(Slider bgm, Slider se)
     {
-        return (_bgmSlider != null ? _bgmSlider.value : _bgmLevel,
-            _seSlider != null ? _seSlider.value : _seLevel);
+        if (_bgmSlider != null) _bgmSlider.onValueChanged.RemoveListener(OnBgmSliderChanged);
+        if (_seSlider != null) _seSlider.onValueChanged.RemoveListener(OnSeSliderChanged);
+        _bgmSlider = bgm;
+        _seSlider = se;
+
+        if (_bgmSlider != null)
+        {
+            _bgmSlider.SetValueWithoutNotify(_bgmLevel);
+            _bgmSlider.onValueChanged.AddListener(OnBgmSliderChanged);
+        }
+        if (_seSlider != null)
+        {
+            _seSlider.SetValueWithoutNotify(_seLevel);
+            _seSlider.onValueChanged.AddListener(OnSeSliderChanged);
+        }
+    }
+
+    public void UnbindVolumeSliders(Slider bgm, Slider se)
+    {
+        if (_bgmSlider == bgm && _seSlider == se) BindVolumeSliders(null, null);
+    }
+
+    private void OnBgmSliderChanged(float value)
+    {
+        SetVolumeForce(value, _seLevel);
+        PlayerPrefs.SetFloat(BgmVolumeKey, _bgmLevel);
+        _volumePreferencesDirty = true;
+    }
+
+    private void OnSeSliderChanged(float value)
+    {
+        SetVolumeForce(_bgmLevel, value);
+        PlayerPrefs.SetFloat(SeVolumeKey, _seLevel);
+        _volumePreferencesDirty = true;
+    }
+
+    public void SaveVolumePreferences()
+    {
+        if (!_volumePreferencesDirty) return;
+
+        PlayerPrefs.Save();
+        _volumePreferencesDirty = false;
     }
 
     public void PlaySE(EEffectSound soundType)

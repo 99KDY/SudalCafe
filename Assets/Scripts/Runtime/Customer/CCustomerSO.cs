@@ -51,4 +51,15 @@ public class CCustomerSO : ScriptableObject
     public string FirstAfterHoursDialogue => _firstAfterHoursDialogue;
     public string RepeatAfterHoursDialogue => _repeatAfterHoursDialogue;
     public ERegularCustomerReward RegularCustomerReward => _regularCustomerReward;
+
+    public string GetOrderSpeech(CustomerDialogueData order)
+    {
+        CDrinkSO drink = order?.CustomerOrder;
+        if (drink == null) return string.Empty;
+
+        if (IsSpecialCustomer && !string.IsNullOrWhiteSpace(order.CustomerDialogue))
+            return order.CustomerDialogue;
+
+        return $"{drink.Name} 한 잔 주세요.";
+    }
 }

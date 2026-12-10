@@ -14,5 +14,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   _id: 4
   _name: "\uC2A4\uD300\uBC00\uD06C"
+  _unitCost: 3
   _description: 
   _color: {r: 1, g: 0.94, b: 0.82, a: 1}

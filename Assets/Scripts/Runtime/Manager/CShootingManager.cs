@@ -189,7 +189,8 @@ public class CShootingManager : MonoBehaviour
             SetTouchInput(mobile);
         }
 
-        Keyboard keys = mobile ? null : Keyboard.current;
+        bool settingsBlockInput = CAudioSettingsUI.BlocksGameplayInput;
+        Keyboard keys = mobile || settingsBlockInput ? null : Keyboard.current;
         if (keys != null && keys.rKey.wasPressedThisFrame)
         {
             ResetFromUI();
@@ -209,6 +210,8 @@ public class CShootingManager : MonoBehaviour
             return;
         }
 
+        if (settingsBlockInput) return;
+
         if (_machinePlacementUI != null)
         {
             if (keys != null && keys.escapeKey.wasPressedThisFrame) _machinePlacementUI.Close();
@@ -224,6 +227,8 @@ public class CShootingManager : MonoBehaviour
             }
             return;
         }
+
+        if (pressed && CAudioSettingsUI.IsOverEntry(pointer)) return;
 
         if (_machineManageUI != null && _machineManageUI.IsHolding)
         {
@@ -307,13 +312,19 @@ public class CShootingManager : MonoBehaviour
 
     public void ResetFromUI()
     {
-        if (!isActiveAndEnabled || _cup == null || IsSinking) return;
+        if (!isActiveAndEnabled || _cup == null || IsSinking || CAudioSettingsUI.BlocksGameplayInput) return;
 
         if (_machinePlacementUI != null) _machinePlacementUI.Close();
         CancelPointerInput();
         if (_drinkMaker != null) _drinkMaker.ClearIngredients();
         ResetCup(_startPosition);
         RefreshCupAvailability();
+    }
+
+    public void CancelGameplayInput()
+    {
+        CancelPointerInput();
+        if (_machinePlacementUI != null) _machinePlacementUI.CancelPlacement();
     }
 
     private bool TryReadPointer(bool mobile, out Vector2 position, out bool pressed, out bool held, out bool released)

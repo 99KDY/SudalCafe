@@ -14,5 +14,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   _id: 1
   _name: "\uBB3C"
+  _unitCost: 1
   _description: 
   _color: {r: 0.759434, g: 1, b: 0.98869276, a: 1}

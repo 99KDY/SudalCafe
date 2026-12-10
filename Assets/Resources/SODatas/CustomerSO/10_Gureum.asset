@@ -15,7 +15,7 @@ MonoBehaviour:
   _customerID: 11
   _customerName: "\uad6c\ub984"
   _customerPrefab: {fileID: 0}
-  _isSpecialCustomer: 0
+  _isSpecialCustomer: 1
   _customerLists:
-  - _customerDialogue: "\uc6b0\uc720 \ud55c \uc794 \uc8fc\uc138\uc694. \ucc28\uac00\uc6b4 \uadf8\ub300\ub85c\uac00 \uc88b\uc544\uc694."
+  - _customerDialogue: "\ucee4\ud53c\ub294 \ube7c\uace0, \uace0\uc18c\ud558\uace0 \ud558\uc580 \uac78 \ucc28\uac11\uac8c \ud55c \uc794 \uc8fc\uc138\uc694."
     _customerOrder: {fileID: 11400000, guid: 60170cf575da41dab20051efacd1b133, type: 2}

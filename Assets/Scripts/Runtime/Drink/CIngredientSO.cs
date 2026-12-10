@@ -14,7 +14,10 @@ public class CIngredientSO : ScriptableObject
     [Tooltip("재료 색상")]
     [SerializeField] private Color _color;
 
+    [SerializeField, Min(0)] private int _unitCost;
+
     public int Id => _id;
+    public int UnitCost => Mathf.Max(0, _unitCost);
     public string Name => _name;
     public string Description => _description;
     public Color Color => _color;

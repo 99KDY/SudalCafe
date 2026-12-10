@@ -5,6 +5,7 @@ using UnityEngine.UI;
 public class CCustomerOrderManager : MonoBehaviour
 {
     private const int MaxOrders = 3;
+    private const int NormalOrdersPerCycle = 3;
     private const float OrderDelay = 3f;
     private const float CardGap = 16f;
 
@@ -20,11 +21,12 @@ public class CCustomerOrderManager : MonoBehaviour
     private readonly Image[] _orderCards = new Image[MaxOrders];
     private readonly Text[] _orderLabels = new Text[MaxOrders];
     private readonly HashSet<CIngredientSO> _availableIngredients = new HashSet<CIngredientSO>();
-    private readonly List<(CCustomer Customer, CustomerDialogueData Order)> _availableOrders =
-        new List<(CCustomer Customer, CustomerDialogueData Order)>();
     private Color _normalColor;
     private int _highlightedIndex = -1;
     private float _orderTimer;
+    private int _ordersIssuedInCycle;
+    private int _nextNormalCustomer;
+    private int _nextSpecialCustomer;
 
     private void Start()
     {
@@ -71,6 +73,8 @@ public class CCustomerOrderManager : MonoBehaviour
             customer.Initialize(data);
             _customers.Add(customer);
         }
+
+        _customers.Sort((left, right) => left.CustomerData.CustomerID.CompareTo(right.CustomerData.CustomerID));
     }
 
     private void OnEnable()
@@ -108,46 +112,59 @@ public class CCustomerOrderManager : MonoBehaviour
         }
 
         _orderTimer = 0f;
-        if (!TryPickOrder(out CCustomer customer, out CustomerDialogueData order)
-            || !customer.TryStartOrder(order)) return;
+        bool specialTurn = _ordersIssuedInCycle == NormalOrdersPerCycle;
+        if (!TryPickOrder(specialTurn, out CCustomer customer, out CustomerDialogueData order, out bool hasCraftableOrder))
+        {
+            // Fall back only if no special recipe can be made, not if the special customer is busy.
+            if (!specialTurn || hasCraftableOrder
+                || !TryPickOrder(false, out customer, out order, out _)) return;
+        }
+
+        if (!customer.TryStartOrder(order)) return;
+        _ordersIssuedInCycle = (_ordersIssuedInCycle + 1) % (NormalOrdersPerCycle + 1);
+        int nextCustomer = (_customers.IndexOf(customer) + 1) % _customers.Count;
+        if (customer.CustomerData.IsSpecialCustomer) _nextSpecialCustomer = nextCustomer;
+        else _nextNormalCustomer = nextCustomer;
 
         _orders[emptyIndex] = customer;
-        _orderLabels[emptyIndex].text = customer.CustomerData.CustomerName + "\n" + customer.CurrentOrder.CustomerDialogue;
+        _orderLabels[emptyIndex].text = customer.CustomerData.CustomerName + "\n" + customer.CustomerData.GetOrderSpeech(order);
         _orderCards[emptyIndex].gameObject.SetActive(true);
         CSoundManager.Instance?.PlaySE(EEffectSound.OrderAppear);
     }
 
-    private bool TryPickOrder(out CCustomer customer, out CustomerDialogueData order)
+    private bool TryPickOrder(bool special, out CCustomer customer, out CustomerDialogueData order,
+        out bool hasCraftableOrder)
     {
         customer = null;
         order = null;
+        hasCraftableOrder = false;
         CMachineSO.CollectAvailableOutputs(_orderMachineAvailability, _availableIngredients);
-        _availableOrders.Clear();
 
-        foreach (CCustomer candidate in _customers)
+        int start = special ? _nextSpecialCustomer : _nextNormalCustomer;
+        for (int offset = 0; offset < _customers.Count; offset++)
         {
-            if (candidate.CurrentOrder != null) continue;
+            CCustomer candidate = _customers[(start + offset) % _customers.Count];
+            if (candidate.CustomerData.IsSpecialCustomer != special) continue;
 
             foreach (CustomerDialogueData candidateOrder in candidate.CustomerData.Orders)
             {
                 CDrinkSO drink = candidateOrder?.CustomerOrder;
-                if (drink == null || string.IsNullOrWhiteSpace(candidateOrder.CustomerDialogue)) continue;
+                if (drink == null) continue;
 
                 int ingredientCount = (drink.Ingredients?.Length ?? 0) + (drink.FinishingIngredients?.Length ?? 0);
-                if (ingredientCount > 0 && CanMakeWithAvailableIngredients(drink.Ingredients)
-                    && CanMakeWithAvailableIngredients(drink.FinishingIngredients))
-                {
-                    _availableOrders.Add((candidate, candidateOrder));
-                }
+                if (ingredientCount == 0 || !CanMakeWithAvailableIngredients(drink.Ingredients)
+                    || !CanMakeWithAvailableIngredients(drink.FinishingIngredients)) continue;
+
+                hasCraftableOrder = true;
+                if (candidate.CurrentOrder != null) break;
+
+                customer = candidate;
+                order = candidateOrder;
+                return true;
             }
         }
 
-        if (_availableOrders.Count == 0) return false;
-
-        var selected = _availableOrders[Random.Range(0, _availableOrders.Count)];
-        customer = selected.Customer;
-        order = selected.Order;
-        return true;
+        return false;
     }
 
     private bool CanMakeWithAvailableIngredients(CIngredientSO[] ingredients)
@@ -200,7 +217,7 @@ public class CCustomerOrderManager : MonoBehaviour
         _orders[servedIndex] = null;
         _orderCards[servedIndex].gameObject.SetActive(false);
         CSoundManager.Instance?.PlaySE(EEffectSound.ServeSuccess);
-        if (manager != null) manager.RecordServedOrder();
+        if (manager != null) manager.RecordServedOrder(drink.SellPrice);
         return true;
     }
 
@@ -208,6 +225,7 @@ public class CCustomerOrderManager : MonoBehaviour
     {
         ClearHighlight();
         _orderTimer = 0f;
+        _ordersIssuedInCycle = 0;
         for (int i = 0; i < MaxOrders; i++)
         {
             if (_orders[i] != null) _orders[i].CancelOrder();
