@@ -17,6 +17,12 @@ MonoBehaviour:
   _sellPrice: 6
   _description: 
   _model: {fileID: 0}
+  _finishedColor:
+    _enabled: 1
+    _deep: {r: 0.91372549, g: 0.85882353, b: 0.76470588, a: 1}
+    _shallow: {r: 1, g: 0.95686275, b: 0.8745098, a: 1}
+    _clarity: 0.13
+    _agitation: 0.55
   _icon: {fileID: 21300000, guid: 4d86fa6b321848a68b097d5209b2cfc2, type: 3}
   _ingredients:
   - {fileID: 11400000, guid: 38062c3a19ceb6f47b0280794206150a, type: 2}

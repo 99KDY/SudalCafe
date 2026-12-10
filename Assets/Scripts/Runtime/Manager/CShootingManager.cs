@@ -699,17 +699,14 @@ public class CShootingManager : MonoBehaviour
         for (int i = 1; i < _pathPointCount - 1; i++)
         {
             CIngredientSO ingredient = FindContactIngredient(_pathWalls[i], _pathPoints[i]);
-            if (CDrinkSO.CanAddIngredient(_predictedIngredients, ingredient))
-            {
-                _predictedIngredients.Add(ingredient);
-            }
+            CDrinkSO.TryCollectIngredient(_predictedIngredients, ingredient);
         }
 
         CDrinkSO drink = CDrinkSO.FindMatch(_predictedIngredients);
         _predictedDrinkIcon = drink != null ? drink.Icon : null;
         if (drink != null)
         {
-            string drinkName = string.IsNullOrWhiteSpace(drink.Name) ? drink.name : drink.Name;
+            string drinkName = drink.DisplayName;
             _predictedDrinkLabel.text = "예상: " + drinkName;
             return;
         }

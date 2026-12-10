@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 60510c5be7f13724fb3110f681b4d7a0, type: 3}
+  m_Name: 11_SparklingWater
+  m_EditorClassIdentifier: 
+  _id: 11
+  _name: "\ud0c4\uc0b0\uc218"
+  _sellPrice: 6
+  _description: 
+  _model: {fileID: 0}
+  _finishedColor:
+    _enabled: 1
+    _deep: {r: 0.65882353, g: 0.82352941, b: 0.87058824, a: 1}
+    _shallow: {r: 0.91764706, g: 0.98039216, b: 1, a: 1}
+    _clarity: 0.96
+    _agitation: 1.0
+  _icon: {fileID: 21300000, guid: 2c818f3adfca4984ac13783dc9ce00f0, type: 3}
+  _ingredients:
+  - {fileID: 11400000, guid: d3da69b294507c047913d7552fe951ca, type: 2}
+  _finishingIngredients: []

@@ -16,23 +16,21 @@ public class CDrinkMaker : MonoBehaviour
 
     public void AddIngredient(CIngredientSO ingredient)
     {
-        if (!CDrinkSO.CanAddIngredient(_ingredients, ingredient))
+        if (!CDrinkSO.TryCollectIngredient(_ingredients, ingredient))
         {
             return;
         }
 
-        _ingredientDebugText = _ingredients.Count == 0
+        _ingredientDebugText = _ingredients.Count == 1
             ? "Cup: " + ingredient.Name
             : _ingredientDebugText + " > " + ingredient.Name;
 
-        _ingredients.Add(ingredient);
         CurrentDrink = CDrinkSO.FindMatch(_ingredients);
         DebugText = _ingredientDebugText;
 
         if (CurrentDrink != null)
         {
-            string drinkName = string.IsNullOrWhiteSpace(CurrentDrink.Name) ? CurrentDrink.name : CurrentDrink.Name;
-            DebugText += "\nDrink: " + drinkName;
+            DebugText += "\nDrink: " + CurrentDrink.DisplayName;
         }
 
         IngredientsChanged?.Invoke();

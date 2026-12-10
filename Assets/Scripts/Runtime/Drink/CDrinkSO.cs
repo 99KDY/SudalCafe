@@ -2,6 +2,22 @@
 using System.Collections.Generic;
 using UnityEngine;
 
+[System.Serializable]
+public struct SFinishedDrinkColor
+{
+    [SerializeField] private bool _enabled;
+    [SerializeField] private Color _deep;
+    [SerializeField] private Color _shallow;
+    [SerializeField, Range(0f, 1f)] private float _clarity;
+    [SerializeField, Range(0f, 1f)] private float _agitation;
+
+    public bool Enabled => _enabled;
+    public Color Deep => _deep;
+    public Color Shallow => _shallow;
+    public float Clarity => _clarity;
+    public float Agitation => _agitation;
+}
+
 [CreateAssetMenu(fileName = "NewDrink", menuName = "Sudalcafe/DrinkSO")]
 public class CDrinkSO : ScriptableObject
 {
@@ -10,10 +26,15 @@ public class CDrinkSO : ScriptableObject
     [SerializeField] private int _id;
     [Tooltip("음료 이름")]
     [SerializeField] private string _name;
+    [Tooltip("화면에 표시할 이름. 비워 두면 음료 이름을 사용합니다.")]
+    [SerializeField] private string _displayName;
     [Tooltip("음료 설명")]
     [SerializeField][TextArea(1, 5)] private string _description;
     [Tooltip("음료 모델링")]
     [SerializeField] private CDrink _model;
+    [InspectorName("완성 색")]
+    [Tooltip("전용 모델이 없을 때 완성 컵에 적용합니다. 꺼두면 레시피에 등록된 재료색으로 계산합니다.")]
+    [SerializeField] private SFinishedDrinkColor _finishedColor;
 
     [SerializeField] private Sprite _icon;
 
@@ -27,14 +48,19 @@ public class CDrinkSO : ScriptableObject
     public int Id => _id;
     public int SellPrice => Mathf.Max(0, _sellPrice);
     public string Name => _name;
+    public string DisplayName => !string.IsNullOrWhiteSpace(_displayName)
+        ? _displayName
+        : (string.IsNullOrWhiteSpace(_name) ? name : _name);
     public string Description => _description;
     public CDrink Model => _model;
+    public SFinishedDrinkColor FinishedColor => _finishedColor;
     public Sprite Icon => _icon;
 
     public CIngredientSO[] Ingredients => _ingredients;
     public CIngredientSO[] FinishingIngredients => _finishingIngredients;
 
     private static Dictionary<int, CDrinkSO> _drinkDictionary = new Dictionary<int, CDrinkSO>();
+    private static readonly HashSet<CIngredientSO> _finishingIngredientSet = new HashSet<CIngredientSO>();
     private static bool _isBuilded = false;
 
     public static void Build(bool force = false)
@@ -59,6 +85,18 @@ public class CDrinkSO : ScriptableObject
         }
 
         return false;
+    }
+
+    public static bool TryCollectIngredient(List<CIngredientSO> cupIngredients, CIngredientSO ingredient)
+    {
+        if (ingredient == null) return false;
+
+        // 잘못된 순서의 마무리 재료도 컵에 남겨, 없었던 재료처럼 처리하지 않습니다.
+        if (!CanAddIngredient(cupIngredients, ingredient) && !_finishingIngredientSet.Contains(ingredient))
+            return false;
+
+        cupIngredients.Add(ingredient);
+        return true;
     }
 
     public static CDrinkSO FindMatch(List<CIngredientSO> cupIngredients)
@@ -155,6 +193,7 @@ public class CDrinkSO : ScriptableObject
     private static void BuildInternal()
     {
         _drinkDictionary.Clear();
+        _finishingIngredientSet.Clear();
         CDrinkSO[] drinkSOList = Resources.LoadAll<CDrinkSO>("SODatas/DrinkSO");
         for (int i = 0; i < drinkSOList.Length; i++)
         {
@@ -165,6 +204,12 @@ public class CDrinkSO : ScriptableObject
                 continue;
             }
             _drinkDictionary.Add(drinkSO.Id, drinkSO);
+            if (drinkSO.FinishingIngredients == null) continue;
+
+            foreach (CIngredientSO ingredient in drinkSO.FinishingIngredients)
+            {
+                if (ingredient != null) _finishingIngredientSet.Add(ingredient);
+            }
         }
         _isBuilded = true;
     }

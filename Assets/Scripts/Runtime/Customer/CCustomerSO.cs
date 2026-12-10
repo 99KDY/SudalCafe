@@ -60,6 +60,6 @@ public class CCustomerSO : ScriptableObject
         if (IsSpecialCustomer && !string.IsNullOrWhiteSpace(order.CustomerDialogue))
             return order.CustomerDialogue;
 
-        return $"{drink.Name} 한 잔 주세요.";
+        return $"{drink.DisplayName} 한 잔 주세요.";
     }
 }

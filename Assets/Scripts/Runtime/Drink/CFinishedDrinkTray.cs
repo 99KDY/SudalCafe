@@ -24,6 +24,7 @@ public class CFinishedDrinkTray : MonoBehaviour
     private readonly Image[] _icons = new Image[SlotCount];
     private readonly Text[] _names = new Text[SlotCount];
     private readonly Transform[] _cupModels = new Transform[SlotCount];
+    private readonly CDrink[] _modelPrefabs = new CDrink[SlotCount];
     private readonly MeshRenderer[][] _cupMeshes = new MeshRenderer[SlotCount][];
     private readonly float[] _cupBottomOffsets = new float[SlotCount];
     private MaterialPropertyBlock _cupProperties;
@@ -132,29 +133,67 @@ public class CFinishedDrinkTray : MonoBehaviour
         int index = System.Array.IndexOf(_drinks, null);
         if (index < 0) return false;
 
+        PrepareCupModel(index, drink.Model, sourceCup);
+        _drinks[index] = drink;
+        _transferSlot = index;
+        _transferTime = 0f;
+        _transferStart = sourceCup.position;
+        _cupModels[index].position = _transferStart;
+        RefreshSlot(index);
+        return true;
+    }
+
+    private void PrepareCupModel(int index, CDrink prefab, Transform sourceCup)
+    {
+        if (_cupModels[index] == null || _modelPrefabs[index] != prefab)
+        {
+            if (_cupModels[index] != null)
+            {
+                _cupModels[index].gameObject.SetActive(false);
+                Destroy(_cupModels[index].gameObject);
+            }
+
+            Transform model = new GameObject("Finished Cup " + (index + 1)).transform;
+            UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(model.gameObject, gameObject.scene);
+            if (prefab != null)
+            {
+                CDrink visual = Instantiate(prefab, model, false);
+                visual.transform.localPosition = Vector3.zero;
+                foreach (Collider collider in visual.GetComponentsInChildren<Collider>(true))
+                    collider.enabled = false;
+                foreach (Rigidbody body in visual.GetComponentsInChildren<Rigidbody>(true))
+                {
+                    body.isKinematic = true;
+                    body.detectCollisions = false;
+                }
+            }
+            else
+            {
+                model.rotation = sourceCup.rotation;
+                model.localScale = sourceCup.lossyScale;
+                CopyMeshHierarchy(sourceCup, model);
+                _cupMeshes[index] = model.GetComponentsInChildren<MeshRenderer>();
+            }
+
+            _cupModels[index] = model;
+            _modelPrefabs[index] = prefab;
+            float bottom = float.PositiveInfinity;
+            foreach (Renderer renderer in model.GetComponentsInChildren<Renderer>())
+            {
+                if (renderer.enabled) bottom = Mathf.Min(bottom, renderer.bounds.min.y);
+            }
+            _cupBottomOffsets[index] = float.IsPositiveInfinity(bottom) ? 0f : model.position.y - bottom;
+        }
+
+        if (prefab != null) return;
+
         if (_sourceMeshes == null)
         {
             _sourceMeshes = sourceCup.GetComponentsInChildren<MeshRenderer>();
             _sourceLiquid = sourceCup.GetComponent<CCupLiquidFinish>();
         }
 
-        if (_cupModels[index] == null)
-        {
-            Transform model = new GameObject("Finished Cup " + (index + 1)).transform;
-            UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(model.gameObject, gameObject.scene);
-            model.rotation = sourceCup.rotation;
-            model.localScale = sourceCup.lossyScale;
-            CopyMeshHierarchy(sourceCup, model);
-            _cupModels[index] = model;
-            _cupMeshes[index] = model.GetComponentsInChildren<MeshRenderer>();
-
-            float bottom = model.position.y;
-            foreach (MeshRenderer mesh in _cupMeshes[index])
-                bottom = Mathf.Min(bottom, mesh.bounds.min.y);
-            _cupBottomOffsets[index] = model.position.y - bottom;
-        }
-
-        // 발사용 컵을 비우기 전에 이번 잔의 렌더링 상태를 슬롯에 복사한다.
+        // 발사용 컵을 비우기 전에 SO 색이 적용된 완성 상태를 슬롯에 복사합니다.
         for (int i = 0; i < _sourceMeshes.Length; i++)
         {
             MeshRenderer source = _sourceMeshes[i];
@@ -169,15 +208,6 @@ public class CFinishedDrinkTray : MonoBehaviour
                 display.SetPropertyBlock(_cupProperties);
             }
         }
-
-        // 먼저 자리를 예약하고, 발사용 컵이 멈춘 위치에서 보관 모델을 보여준다.
-        _drinks[index] = drink;
-        _transferSlot = index;
-        _transferTime = 0f;
-        _transferStart = sourceCup.position;
-        _cupModels[index].position = _transferStart;
-        RefreshSlot(index);
-        return true;
     }
 
     private static void CopyMeshHierarchy(Transform source, Transform display)
@@ -325,7 +355,7 @@ public class CFinishedDrinkTray : MonoBehaviour
 
         _icons[index].gameObject.SetActive(!occupied && _emptyIcon != null);
         _names[index].enabled = _transferSlot != index && (_dragIndex != index || !_dragStarted);
-        _names[index].text = occupied ? drink.Name : "빈자리";
+        _names[index].text = occupied ? drink.DisplayName : "빈자리";
     }
 
     private static bool Contains(Image image, Vector2 point)

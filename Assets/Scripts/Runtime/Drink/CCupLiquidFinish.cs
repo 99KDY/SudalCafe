@@ -8,10 +8,6 @@ public class CCupLiquidFinish : MonoBehaviour
 
     [SerializeField] private Transform _cupVisual;
     [SerializeField] private CIngredientSO _espresso;
-    [SerializeField] private CIngredientSO _water;
-    [SerializeField] private CIngredientSO _milk;
-    [SerializeField] private CDrinkSO _americano;
-    [SerializeField] private CDrinkSO _latte;
 
     private static readonly int LayerCountId = Shader.PropertyToID("_LayerCount");
     private static readonly int DrinkStateId = Shader.PropertyToID("_DrinkState");
@@ -77,17 +73,27 @@ public class CCupLiquidFinish : MonoBehaviour
 
         CIngredientSO last = ingredients[count - 1];
 
-        if (_maker.CurrentDrink == _latte && _latte) SetLiquidAppearance(0xb77f57, 0xdac2a0, 0.29f, 0.55f);
-        else if (_maker.CurrentDrink == _americano && _americano) SetLiquidAppearance(0x6b3321, 0xaf653d, 0.77f, 1f);
-        else if (last == _espresso) SetLiquidAppearance(0x341a14, 0x733d2b, 0.16f, 0.68f);
-        else if (last == _milk) SetLiquidAppearance(0xe9dbc3, 0xfff4df, 0.13f, 0.55f);
-        else if (last == _water) SetLiquidAppearance(0xa9c4bf, 0xf0ece0, 0.96f, 1f);
+        CDrinkSO drink = _maker.CurrentDrink;
+        if (drink == null)
+        {
+            SetIngredientAppearance(last.Color.linear, 1f);
+        }
+        else if (drink.FinishedColor.Enabled)
+        {
+            SFinishedDrinkColor color = drink.FinishedColor;
+            _deep = color.Deep.linear;
+            _shallow = color.Shallow.linear;
+            _clarity = color.Clarity;
+            _agitation = color.Agitation;
+        }
         else
         {
-            _deep = last.Color.linear;
-            _shallow = Color.Lerp(_deep, Color.white, 0.25f);
-            _clarity = 0.3f;
-            _agitation = 0.6f;
+            // 레시피의 재료색만 사용하여 컵이 재료를 받은 순서에 영향을 받지 않습니다.
+            Color total = Color.clear;
+            int colorCount = 0;
+            AddRecipeColors(drink.Ingredients, ref total, ref colorCount);
+            AddRecipeColors(drink.FinishingIngredients, ref total, ref colorCount);
+            SetIngredientAppearance(total, colorCount);
         }
 
         if (count == 1)
@@ -102,19 +108,23 @@ public class CCupLiquidFinish : MonoBehaviour
         Impact(transform.position - _lastPosition);
     }
 
-    private void SetLiquidAppearance(int deep, int shallow, float clarity, float agitation)
+    private static void AddRecipeColors(CIngredientSO[] ingredients, ref Color total, ref int count)
     {
-        _deep = ToLinearColor(deep);
-        _shallow = ToLinearColor(shallow);
-        _clarity = clarity;
-        _agitation = agitation;
+        if (ingredients == null) return;
+        foreach (CIngredientSO ingredient in ingredients)
+        {
+            if (ingredient == null) continue;
+            total += ingredient.Color.linear;
+            count++;
+        }
     }
 
-    private static Color ToLinearColor(int rgb)
+    private void SetIngredientAppearance(Color total, float count)
     {
-        Color color = new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
-
-        return color.linear;
+        _deep = count > 0f ? total / count : Color.white;
+        _shallow = Color.Lerp(_deep, Color.white, 0.25f);
+        _clarity = 0.3f;
+        _agitation = 0.6f;
     }
 
     private void Impact(Vector3 travel)
