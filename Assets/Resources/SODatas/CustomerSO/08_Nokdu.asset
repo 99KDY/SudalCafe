@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7035cdaf7e1373f4bbc87388d19fa13c, type: 3}
   m_Name: 08_Nokdu
   m_EditorClassIdentifier:
-  _customerID: 9
+  _customerID: -9
   _customerName: "\ub179\ub450"
   _customerPrefab: {fileID: 0}
   _isSpecialCustomer: 0

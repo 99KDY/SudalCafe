@@ -26,8 +26,8 @@ public class CustomerDialogueData
 public class CCustomerSO : ScriptableObject
 {
     [Header("손님 정보")]
-    [Tooltip("0은 미지정. 손님마다 고유한 번호를 쓰고, 한 번 정한 번호는 바꾸지 않습니다.")]
-    [Min(0)] [SerializeField] private int _customerID;
+    [Tooltip("양수는 출현, 음수는 출현 제외, 0은 미지정입니다. 비활성화할 때는 기존 ID의 부호만 바꾸세요.")]
+    [SerializeField] private int _customerID;
     [SerializeField] private string _customerName;
     [SerializeField] private CCustomer _customerPrefab;
     [Tooltip("호감도를 채워 단골이 될 수 있는 특별 손님입니다.")]

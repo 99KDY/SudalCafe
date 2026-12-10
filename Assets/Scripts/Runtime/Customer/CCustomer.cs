@@ -18,6 +18,7 @@ public class CCustomer : MonoBehaviour
 
     public CCustomerSO CustomerData => _customerData;
     public CustomerDialogueData CurrentOrder => _currentOrder;
+    public int NextOrderIndex { get; private set; }
     public int Affinity => CCustomerProgressStore.GetAffinity(_customerData != null ? _customerData.CustomerID : 0);
     public bool VisitedToday => _visitedToday;
     public bool HasSeenFirstAfterHoursDialogue => _customerData != null
@@ -38,9 +39,16 @@ public class CCustomer : MonoBehaviour
 
     /// <summary>호출부가 선택한 주문을 등록합니다. 성공하면 CurrentOrder에서 카드에 표시할 대사를 읽을 수 있습니다.</summary>
     /// <returns>정답 음료가 있고 진행 중인 주문이 없을 때만 true를 반환합니다.</returns>
-    public bool TryStartOrder(CustomerDialogueData order)
+    public bool TryStartOrder(int orderIndex)
     {
-        if (_currentOrder != null || order == null || order.CustomerOrder == null) return false;
+        if (_currentOrder != null || _customerData == null) return false;
+
+        var orders = _customerData.Orders;
+        if (orderIndex < 0 || orderIndex >= orders.Count) return false;
+        CustomerDialogueData order = orders[orderIndex];
+        if (order?.CustomerOrder == null) return false;
+
+        NextOrderIndex = (orderIndex + 1) % orders.Count;
 
         _visitedToday = true;
         _currentOrder = order;
