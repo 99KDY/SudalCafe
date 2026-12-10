@@ -1,37 +1,34 @@
 using System.Collections.Generic;
-using System.Text;
 using UnityEngine;
 using UnityEngine.UI;
 
-public class CTestCustomer : MonoBehaviour
+public class CCustomerOrderManager : MonoBehaviour
 {
     private const int MaxOrders = 3;
     private const float OrderDelay = 3f;
     private const float CardGap = 16f;
 
-    [SerializeField] private CDrinkSO[] _possibleOrders;
+    [SerializeField] private CCustomerSO[] _customerCatalog;
     [Tooltip("이 플래그 조합으로 설치하거나 강화할 수 있는 기계의 재료만 새 주문에 사용합니다.")]
     [SerializeField] private EMachineAvailable _orderMachineAvailability = EMachineAvailable.None;
     [SerializeField] private Image _orderBackground;
     [SerializeField] private Text _orderLabel;
     [SerializeField] private Color _highlightColor = new Color(0.46f, 0.25f, 0.07f, 1f);
 
-    private readonly CDrinkSO[] _orders = new CDrinkSO[MaxOrders];
+    private readonly CCustomer[] _orders = new CCustomer[MaxOrders];
+    private readonly List<CCustomer> _customers = new List<CCustomer>();
     private readonly Image[] _orderCards = new Image[MaxOrders];
     private readonly Text[] _orderLabels = new Text[MaxOrders];
-    private readonly Image[] _orderIcons = new Image[MaxOrders];
-    private float _orderLabelLeftInset;
     private readonly HashSet<CIngredientSO> _availableIngredients = new HashSet<CIngredientSO>();
-    private readonly List<CDrinkSO> _availableOrders = new List<CDrinkSO>();
+    private readonly List<(CCustomer Customer, CustomerDialogueData Order)> _availableOrders =
+        new List<(CCustomer Customer, CustomerDialogueData Order)>();
     private Color _normalColor;
     private int _highlightedIndex = -1;
     private float _orderTimer;
 
     private void Start()
     {
-        // 주문 후보나 UI가 안들어가있으면 카드 끄기
-        if (_possibleOrders == null || _possibleOrders.Length == 0
-            || _orderBackground == null || _orderLabel == null)
+        if (_orderBackground == null || _orderLabel == null)
         {
             if (_orderBackground != null) _orderBackground.gameObject.SetActive(false);
             enabled = false;
@@ -53,20 +50,32 @@ public class CTestCustomer : MonoBehaviour
             _orderLabels[i] = card.GetComponentInChildren<Text>(true);
         }
 
-        _orderLabelLeftInset = _orderLabel.rectTransform.offsetMin.x;
         for (int i = 0; i < MaxOrders; i++)
         {
-            Image icon = new GameObject("Order Drink Icon", typeof(Image)).GetComponent<Image>();
-            RectTransform rect = icon.rectTransform;
-            rect.SetParent(_orderCards[i].rectTransform, false);
-            rect.anchorMin = rect.anchorMax = new Vector2(0f, 0.5f);
-            rect.anchoredPosition = new Vector2(32f, 0f);
-            rect.sizeDelta = new Vector2(48f, 48f);
-            icon.preserveAspect = true;
-            icon.raycastTarget = false;
-            _orderIcons[i] = icon;
             _orderCards[i].gameObject.SetActive(false);
         }
+
+        // 손님 모델은 아직 띄우지 않고, 주문 상태를 들고 있을 오브젝트만 만듦
+        var catalog = _customerCatalog != null && _customerCatalog.Length > 0
+            ? _customerCatalog : Resources.LoadAll<CCustomerSO>("SODatas/CustomerSO");
+        // ID를 안 넣었거나 이미 같은 번호의 손님이 있으면 건너뜀
+        var customerIds = new HashSet<int>();
+        foreach (CCustomerSO data in catalog)
+        {
+            if (data == null || data.CustomerID <= 0 || !customerIds.Add(data.CustomerID))
+                continue;
+
+            var customerObject = new GameObject(data.CustomerName);
+            customerObject.transform.SetParent(transform, false);
+            CCustomer customer = customerObject.AddComponent<CCustomer>();
+            customer.Initialize(data);
+            _customers.Add(customer);
+        }
+    }
+
+    private void OnEnable()
+    {
+        foreach (CCustomer customer in _customers) customer.BeginBusinessDay();
     }
 
     private void Update()
@@ -99,37 +108,46 @@ public class CTestCustomer : MonoBehaviour
         }
 
         _orderTimer = 0f;
-        CDrinkSO drink = PickOrder(_orderMachineAvailability);
-        if (drink == null) return;
+        if (!TryPickOrder(out CCustomer customer, out CustomerDialogueData order)
+            || !customer.TryStartOrder(order)) return;
 
-        _orders[emptyIndex] = drink;
-        _orderLabels[emptyIndex].text = MakeOrderText(drink);
-        Image icon = _orderIcons[emptyIndex];
-        icon.sprite = drink.Icon;
-        icon.enabled = icon.sprite != null;
-        RectTransform label = _orderLabels[emptyIndex].rectTransform;
-        label.offsetMin = new Vector2(icon.enabled ? 60f : _orderLabelLeftInset, label.offsetMin.y);
+        _orders[emptyIndex] = customer;
+        _orderLabels[emptyIndex].text = customer.CustomerData.CustomerName + "\n" + customer.CurrentOrder.CustomerDialogue;
         _orderCards[emptyIndex].gameObject.SetActive(true);
+        CSoundManager.Instance?.PlaySE(EEffectSound.OrderAppear);
     }
 
-    private CDrinkSO PickOrder(EMachineAvailable available)
+    private bool TryPickOrder(out CCustomer customer, out CustomerDialogueData order)
     {
-        // 새 주문을 뽑기 직전에 설치 가능한 기계와 강화 출력으로 후보를 다시 확인
-        CMachineSO.CollectAvailableOutputs(available, _availableIngredients);
+        customer = null;
+        order = null;
+        CMachineSO.CollectAvailableOutputs(_orderMachineAvailability, _availableIngredients);
         _availableOrders.Clear();
-        foreach (CDrinkSO drink in _possibleOrders)
-        {
-            if (drink == null) continue;
 
-            int ingredientCount = (drink.Ingredients?.Length ?? 0) + (drink.FinishingIngredients?.Length ?? 0);
-            if (ingredientCount > 0 && CanMakeWithAvailableIngredients(drink.Ingredients)
-                && CanMakeWithAvailableIngredients(drink.FinishingIngredients))
+        foreach (CCustomer candidate in _customers)
+        {
+            if (candidate.CurrentOrder != null) continue;
+
+            foreach (CustomerDialogueData candidateOrder in candidate.CustomerData.Orders)
             {
-                _availableOrders.Add(drink);
+                CDrinkSO drink = candidateOrder?.CustomerOrder;
+                if (drink == null || string.IsNullOrWhiteSpace(candidateOrder.CustomerDialogue)) continue;
+
+                int ingredientCount = (drink.Ingredients?.Length ?? 0) + (drink.FinishingIngredients?.Length ?? 0);
+                if (ingredientCount > 0 && CanMakeWithAvailableIngredients(drink.Ingredients)
+                    && CanMakeWithAvailableIngredients(drink.FinishingIngredients))
+                {
+                    _availableOrders.Add((candidate, candidateOrder));
+                }
             }
         }
 
-        return _availableOrders.Count > 0 ? _availableOrders[Random.Range(0, _availableOrders.Count)] : null;
+        if (_availableOrders.Count == 0) return false;
+
+        var selected = _availableOrders[Random.Range(0, _availableOrders.Count)];
+        customer = selected.Customer;
+        order = selected.Order;
+        return true;
     }
 
     private bool CanMakeWithAvailableIngredients(CIngredientSO[] ingredients)
@@ -142,31 +160,6 @@ public class CTestCustomer : MonoBehaviour
         }
 
         return true;
-    }
-
-    private static string MakeOrderText(CDrinkSO drink)
-    {
-        var text = new StringBuilder("손님 주문\n<size=24>");
-        text.Append(drink.Name).Append("</size>");
-
-        int basicCount = drink.Ingredients?.Length ?? 0;
-        int finishingCount = drink.FinishingIngredients?.Length ?? 0;
-        if (basicCount + finishingCount == 0) return text.ToString();
-
-        // 기본 재료는 +로 묶고, 순서대로 넣어야 하는 마무리 재료는 화살표로 이어줌
-        text.Append("\n<size=16>");
-        for (int i = 0; i < basicCount; i++)
-        {
-            if (i > 0) text.Append(" + ");
-            text.Append(drink.Ingredients[i].Name);
-        }
-        for (int i = 0; i < finishingCount; i++)
-        {
-            if (basicCount > 0 || i > 0) text.Append(" → ");
-            text.Append(drink.FinishingIngredients[i].Name);
-        }
-
-        return text.Append("</size>").ToString();
     }
 
     public bool UpdateOrderHighlight(Vector2 screenPosition)
@@ -189,17 +182,24 @@ public class CTestCustomer : MonoBehaviour
     public bool TryServeOrder(CDrinkSO drink)
     {
         CGameManager manager = CGameManager.Instance;
-        // 주문이랑 같은 음료를 놓았을 때만 칸을 비움
-        if (_highlightedIndex < 0 || drink == null || _orders[_highlightedIndex] != drink
-            || (manager != null && manager.BusinessState != EBusinessState.Open))
+        if (_highlightedIndex < 0 || (manager != null && manager.BusinessState != EBusinessState.Open))
         {
             return false;
         }
 
         int servedIndex = _highlightedIndex;
+        CCustomer customer = _orders[servedIndex];
+        if (customer == null || customer.CurrentOrder == null || drink == null) return false;
+        if (!customer.TryServe(drink))
+        {
+            CSoundManager.Instance?.PlaySE(EEffectSound.ServeRejected);
+            return false;
+        }
+
         ClearHighlight();
         _orders[servedIndex] = null;
         _orderCards[servedIndex].gameObject.SetActive(false);
+        CSoundManager.Instance?.PlaySE(EEffectSound.ServeSuccess);
         if (manager != null) manager.RecordServedOrder();
         return true;
     }
@@ -210,6 +210,7 @@ public class CTestCustomer : MonoBehaviour
         _orderTimer = 0f;
         for (int i = 0; i < MaxOrders; i++)
         {
+            if (_orders[i] != null) _orders[i].CancelOrder();
             _orders[i] = null;
             if (_orderCards[i] != null) _orderCards[i].gameObject.SetActive(false);
         }

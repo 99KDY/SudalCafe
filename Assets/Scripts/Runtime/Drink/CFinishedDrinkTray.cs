@@ -17,7 +17,7 @@ public class CFinishedDrinkTray : MonoBehaviour
 
     [SerializeField] private Camera _viewCamera;
     [SerializeField] private BoxCollider _counter;
-    [SerializeField] private CTestCustomer _customer;
+    [SerializeField] private CCustomerOrderManager _customer;
 
     private readonly CDrinkSO[] _drinks = new CDrinkSO[SlotCount];
     private readonly Image[] _slots = new Image[SlotCount];
@@ -93,6 +93,7 @@ public class CFinishedDrinkTray : MonoBehaviour
             _cupModels[index].position = destination;
             _transferSlot = -1;
             RefreshSlot(index);
+            CSoundManager.Instance?.PlaySE(EEffectSound.CupCatch);
             return;
         }
 
@@ -259,8 +260,15 @@ public class CFinishedDrinkTray : MonoBehaviour
         _discard.color = overDiscard ? DiscardHover : DiscardColor;
         if (!released) return;
 
-        if (overDiscard || (overOrder && _customer.TryServeOrder(_drinks[index])))
+        if (overDiscard)
+        {
             _drinks[index] = null;
+            CSoundManager.Instance?.PlaySE(EEffectSound.DrinkDiscard);
+        }
+        else if (overOrder && _customer.TryServeOrder(_drinks[index]))
+        {
+            _drinks[index] = null;
+        }
 
         CancelDrag();
     }

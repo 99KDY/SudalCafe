@@ -24,12 +24,14 @@ public class CShootingManager : MonoBehaviour
         BounceLimit,
     }
 
-    // 최대 충돌 횟수
-    private const int MaxBounces = 10;
+    private const int MaxWallContacts = 20;
+    private const float ReflectionSpeedMultiplier = 0.98f;
+    private const float SinkDuration = 0.32f;
+    private const float SinkClearance = 0.03f;
     private const int CupRingSegments = 40;
     private const float CupRingPadding = 0.075f;
     private const float CupRingHeight = 0.08f;
-    private const float MaxLaunchSpeedMultiplier = 1.5f;
+    private const float MaxLaunchSpeedMultiplier = 2f;
 
     [SerializeField] private Camera _viewCamera;
     [SerializeField] private MeshCollider _cupCollider;
@@ -53,12 +55,12 @@ public class CShootingManager : MonoBehaviour
 
     [Header("조준 미리보기")]
     [SerializeField] private bool _showPredictedDrink = true;
-    [SerializeField, Range(0, MaxBounces)] private int _maxPreviewBounces = MaxBounces;
+    [SerializeField, Range(0, MaxWallContacts)] private int _maxPreviewBounces = 10;
 
     private readonly GUIContent _cupContentsLabel = new GUIContent();
     private readonly GUIContent _predictedDrinkLabel = new GUIContent();
     private Sprite _predictedDrinkIcon;
-    private readonly List<CIngredientSO> _predictedIngredients = new List<CIngredientSO>(MaxBounces);
+    private readonly List<CIngredientSO> _predictedIngredients = new List<CIngredientSO>(MaxWallContacts);
     private readonly StringBuilder _predictionText = new StringBuilder();
     private readonly List<RaycastResult> _touchUiHits = new List<RaycastResult>();
     private PointerEventData _touchUiPointer;
@@ -76,13 +78,16 @@ public class CShootingManager : MonoBehaviour
     private float _shotCharge;
     private float _activeLaunchSpeed;
     private float _launchDelay;
+    private Vector3 _sinkStart;
+    private float _sinkDepth;
+    private float _sinkTimeRemaining = -1f;
     private DragMode _dragMode;
     private LineRenderer _preview;
     private LineRenderer _dragFeedback;
     private LineRenderer _pullDistanceRing;
     private Material _previewMaterial;
-    private readonly Vector3[] _pathPoints = new Vector3[MaxBounces + 1];
-    private readonly CPoolReflection.Wall[] _pathWalls = new CPoolReflection.Wall[MaxBounces + 1];
+    private readonly Vector3[] _pathPoints = new Vector3[MaxWallContacts + 1];
+    private readonly CPoolReflection.Wall[] _pathWalls = new CPoolReflection.Wall[MaxWallContacts + 1];
     private int _pathPointCount;
     private ContactResult _pathResult;
     private int _nextPathPoint;
@@ -148,8 +153,9 @@ public class CShootingManager : MonoBehaviour
         return true;
     }
 
-    private bool CanPrepareCup => _finishedDrinks == null
-        || (_finishedDrinks.HasFreeSlot && !_finishedDrinks.IsTransferring);
+    private bool IsSinking => _sinkTimeRemaining >= 0f;
+    private bool CanPrepareCup => !IsSinking && (_finishedDrinks == null
+        || (_finishedDrinks.HasFreeSlot && !_finishedDrinks.IsTransferring));
 
     public bool CanPlaceMachine => _nextPathPoint == 0 && _dragMode == DragMode.None
         && (_finishedDrinks == null || !_finishedDrinks.IsDragging)
@@ -170,6 +176,12 @@ public class CShootingManager : MonoBehaviour
 
     private void Update()
     {
+        if (IsSinking)
+        {
+            AdvanceSink(Time.deltaTime);
+            return;
+        }
+
         bool mobile = UnityEngine.Device.Application.isMobilePlatform;
         if (_touchInputEnabled != mobile)
         {
@@ -191,7 +203,8 @@ public class CShootingManager : MonoBehaviour
         {
             float wait = Mathf.Min(_launchDelay, Time.deltaTime);
             _launchDelay -= wait;
-            MoveCup(_activeLaunchSpeed * (Time.deltaTime - wait));
+            float moveTime = Time.deltaTime - wait;
+            if (moveTime > 0f) MoveCup(moveTime);
 
             return;
         }
@@ -294,7 +307,7 @@ public class CShootingManager : MonoBehaviour
 
     public void ResetFromUI()
     {
-        if (!isActiveAndEnabled || _cup == null) return;
+        if (!isActiveAndEnabled || _cup == null || IsSinking) return;
 
         if (_machinePlacementUI != null) _machinePlacementUI.Close();
         CancelPointerInput();
@@ -394,6 +407,7 @@ public class CShootingManager : MonoBehaviour
         _activeLaunchSpeed = _launchSpeed * GetSpeedMultiplier();
         _nextPathPoint = 1;
         _launchDelay = 0f;
+        CSoundManager.Instance?.PlaySE(EEffectSound.CupLaunch);
         Launched?.Invoke();
     }
 
@@ -485,7 +499,7 @@ public class CShootingManager : MonoBehaviour
     {
         SetTouchInput(false);
         CancelPointerInput();
-        if (_finishedDrinks != null && _cup != null)
+        if (_cup != null && (_finishedDrinks != null || IsSinking))
         {
             if (_drinkMaker != null) _drinkMaker.ClearIngredients();
             ResetCup(_startPosition);
@@ -537,7 +551,7 @@ public class CShootingManager : MonoBehaviour
 
     private float GetSpeedMultiplier()
     {
-        // 0이면 원래 속도, 1이면 원래 속도의 1.5배
+        // 0이면 원래 속도, 1이면 원래 속도의 2배
         return Mathf.Lerp(1f, MaxLaunchSpeedMultiplier, _shotCharge);
     }
 
@@ -554,28 +568,45 @@ public class CShootingManager : MonoBehaviour
         return true;
     }
 
-    private void MoveCup(float distance)
+    private void MoveCup(float moveTime)
     {
-        double remainingDistance = distance;
+        double remainingTime = moveTime;
         while (_nextPathPoint < _pathPointCount)
         {
             Vector3 start = _pathPoints[_nextPathPoint - 1];
             Vector3 end = _pathPoints[_nextPathPoint];
             double segmentLength = Vector3.Distance(start, end);
-            double distanceToEnd = segmentLength - _distanceAlongSegment;
-            if (remainingDistance < distanceToEnd)
+            double timeToEnd = (segmentLength - _distanceAlongSegment) / _activeLaunchSpeed;
+            if (remainingTime < timeToEnd)
             {
-                _distanceAlongSegment += remainingDistance;
+                _distanceAlongSegment += remainingTime * _activeLaunchSpeed;
                 _cup.position = Vector3.Lerp(start, end, (float)(_distanceAlongSegment / segmentLength));
                 return;
             }
 
             _cup.position = end;
+            bool isLastContact = _nextPathPoint == _pathPointCount - 1;
+            if (isLastContact && _pathResult == ContactResult.BounceLimit)
+            {
+                StartSink();
+                return;
+            }
+
+            remainingTime -= timeToEnd;
+            bool addedIngredient = false;
             if (_drinkMaker != null)
             {
+                int previousCount = _drinkMaker.Ingredients.Count;
                 _drinkMaker.AddIngredient(FindContactIngredient(_pathWalls[_nextPathPoint], end));
+                addedIngredient = _drinkMaker.Ingredients.Count > previousCount;
             }
-            remainingDistance -= distanceToEnd;
+            if (!isLastContact)
+            {
+                // 접촉 이후 남은 시간은 감속된 속도로 이동한다.
+                _activeLaunchSpeed *= ReflectionSpeedMultiplier;
+                CSoundManager.Instance?.PlaySE(addedIngredient ? EEffectSound.IngredientAdded : EEffectSound.CupWallBounce);
+            }
+
             _distanceAlongSegment = 0d;
             _nextPathPoint++;
         }
@@ -583,21 +614,42 @@ public class CShootingManager : MonoBehaviour
         if (_finishedDrinks != null)
         {
             // 레일에 돌아온 완성 음료만 보관하고, 다음 빈 잔은 발사 자리에서 준비한다.
-            if (_pathResult == ContactResult.BlueRail && _drinkMaker != null)
-                _finishedDrinks.TryStore(_drinkMaker.CurrentDrink, _cup);
+            bool stored = _pathResult == ContactResult.BlueRail && _drinkMaker != null
+                && _finishedDrinks.TryStore(_drinkMaker.CurrentDrink, _cup);
+            if (!stored) CSoundManager.Instance?.PlaySE(EEffectSound.ShotFailed);
 
             if (_drinkMaker != null) _drinkMaker.ClearIngredients();
             ResetCup(_pathPoints[0]);
             RefreshCupAvailability();
         }
-        else if (_pathResult == ContactResult.BounceLimit)
-        {
-            ResetCup(_pathPoints[0]);
-        }
         else
         {
             ClearPath();
         }
+    }
+
+    private void StartSink()
+    {
+        _sinkStart = _cup.position;
+        _sinkDepth = _cupCollider.bounds.size.y + SinkClearance;
+        _sinkTimeRemaining = SinkDuration;
+        if (_drinkMaker != null) _drinkMaker.ClearIngredients();
+        CSoundManager.Instance?.PlaySE(EEffectSound.ShotFailed);
+    }
+
+    private void AdvanceSink(float deltaTime)
+    {
+        // 교체하기 전에 컵이 완전히 잠긴 위치를 한 프레임 보여준다.
+        if (_sinkTimeRemaining == 0f)
+        {
+            ResetCup(_pathPoints[0]);
+            RefreshCupAvailability();
+            return;
+        }
+
+        _sinkTimeRemaining = Mathf.Max(0f, _sinkTimeRemaining - deltaTime);
+        float progress = Mathf.SmoothStep(0f, 1f, 1f - _sinkTimeRemaining / SinkDuration);
+        _cup.position = _sinkStart + Vector3.down * (progress * _sinkDepth);
     }
 
     private void RefreshCupAvailability()
@@ -633,7 +685,7 @@ public class CShootingManager : MonoBehaviour
     private void UpdatePredictedDrink()
     {
         _predictedIngredients.Clear();
-        for (int i = 1; i < _pathPointCount; i++)
+        for (int i = 1; i < _pathPointCount - 1; i++)
         {
             CIngredientSO ingredient = FindContactIngredient(_pathWalls[i], _pathPoints[i]);
             if (CDrinkSO.CanAddIngredient(_predictedIngredients, ingredient))
@@ -737,13 +789,13 @@ public class CShootingManager : MonoBehaviour
         GUI.matrix = previousMatrix;
     }
 
-    private static ContactResult ResolveContact(CPoolReflection.Wall contact, ref Vector2 direction, ref int bounces)
+    private static ContactResult ResolveContact(CPoolReflection.Wall contact, ref Vector2 direction, ref int wallContacts)
     {
         // X가 가장 작은 벽 -> 출발위치
         // 나중에 사양 바뀌면 수정할 것
         if ((contact & CPoolReflection.Wall.MinX) != 0) return ContactResult.BlueRail;
-        bounces++;
-        if (bounces >= MaxBounces) return ContactResult.BounceLimit;
+        wallContacts++;
+        if (wallContacts >= MaxWallContacts) return ContactResult.BounceLimit;
 
         direction = CPoolReflection.Reflect(direction, contact);
         return ContactResult.Continue;
@@ -877,7 +929,7 @@ public class CShootingManager : MonoBehaviour
 
         _previewDirection = direction;
         Vector2 position = new Vector2(cupPosition.x, cupPosition.z);
-        int bounces = 0;
+        int wallContacts = 0;
         _pathPointCount = 1;
         _pathResult = ContactResult.Continue;
         _pathPoints[0] = cupPosition;
@@ -889,7 +941,7 @@ public class CShootingManager : MonoBehaviour
 
             _pathWalls[_pathPointCount] = contact;
             _pathPoints[_pathPointCount++] = new Vector3(position.x, cupPosition.y, position.y);
-            _pathResult = ResolveContact(contact, ref direction, ref bounces);
+            _pathResult = ResolveContact(contact, ref direction, ref wallContacts);
             if (_pathResult != ContactResult.Continue) break;
         }
 
@@ -903,7 +955,7 @@ public class CShootingManager : MonoBehaviour
         if (_preview == null) return;
 
         // 시작점도 한 점이므로 안내선의 점 개수는 표시할 튕김 횟수보다 하나 더 많다.
-        int maxBounces = Mathf.Clamp(_maxPreviewBounces, 0, MaxBounces);
+        int maxBounces = Mathf.Clamp(_maxPreviewBounces, 0, MaxWallContacts);
         int visiblePointCount = maxBounces > 0 ? Mathf.Min(_pathPointCount, maxBounces + 1) : 0;
         if (!pathChanged && _preview.positionCount == visiblePointCount) return;
 
@@ -940,6 +992,7 @@ public class CShootingManager : MonoBehaviour
 
     private void ResetCup(Vector3 position)
     {
+        _sinkTimeRemaining = -1f;
         ClearPath();
         CancelDrag();
         _cup.position = position;

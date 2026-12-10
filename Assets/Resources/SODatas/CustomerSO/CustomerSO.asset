@@ -12,8 +12,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7035cdaf7e1373f4bbc87388d19fa13c, type: 3}
   m_Name: CustomerSO
   m_EditorClassIdentifier:
-  _customerID: TEST_LATTE_01
-  _customerName: "\ud14c\uc2a4\ud2b8 \uc190\ub2d8"
+  _customerID: 4
+  _customerName: "\uc18c\ub2f4"
   _customerPrefab: {fileID: 0}
   _customerLists:
   - _customerDialogue: "\uac70\ud488\uc740 \ube7c\uace0, \uc6b0\uc720\ub97c \uc11e\uc740 \ubd80\ub4dc\ub7ec\uc6b4 \ucee4\ud53c\ub85c \ubd80\ud0c1\ud574\uc694."

@@ -28,14 +28,19 @@ public class CCafeBusinessUI : MonoBehaviour
 
     public void Bind(CCafeOtter otter, CShootingManager shooting)
     {
+        _startButton.onClick.AddListener(PlayClick);
         _startButton.onClick.AddListener(otter.TryStartBusiness);
+        _resetCupButton.onClick.AddListener(PlayClick);
         _resetCupButton.onClick.AddListener(shooting.ResetFromUI);
         if (_debugCloseButton != null)
         {
+            _debugCloseButton.onClick.AddListener(PlayClick);
             _debugCloseButton.onClick.AddListener(() => DebugCloseBusiness(shooting));
         }
         Refresh();
     }
+
+    private static void PlayClick() => CSoundManager.Instance?.PlaySE(EEffectSound.UIClick);
 
     private void DebugCloseBusiness(CShootingManager shooting)
     {
