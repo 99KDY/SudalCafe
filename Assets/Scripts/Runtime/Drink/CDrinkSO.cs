@@ -91,9 +91,20 @@ public class CDrinkSO : ScriptableObject
     {
         if (ingredient == null) return false;
 
-        // 잘못된 순서의 마무리 재료도 컵에 남겨, 없었던 재료처럼 처리하지 않습니다.
-        if (!CanAddIngredient(cupIngredients, ingredient) && !_finishingIngredientSet.Contains(ingredient))
-            return false;
+        if (!CanAddIngredient(cupIngredients, ingredient))
+        {
+            if (!_finishingIngredientSet.Contains(ingredient)) return false;
+
+            // 완성된 음료의 마지막 토핑을 다시 만나면 추가하지 않습니다.
+            // 미완성인 경우에는 잘못 들어간 토핑을 컵에 남깁니다.
+            if (cupIngredients.Count > 0 && cupIngredients[cupIngredients.Count - 1] == ingredient)
+            {
+                CIngredientSO[] finishingIngredients = FindMatch(cupIngredients)?.FinishingIngredients;
+                if (finishingIngredients != null && finishingIngredients.Length > 0
+                    && finishingIngredients[finishingIngredients.Length - 1] == ingredient)
+                    return false;
+            }
+        }
 
         cupIngredients.Add(ingredient);
         return true;
