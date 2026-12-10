@@ -20,6 +20,8 @@ public class CCafeBusinessUI : MonoBehaviour
     private static readonly Color FilledCup = new Color32(255, 205, 118, 255);
     private static readonly Color EmptyCup = new Color32(221, 213, 189, 104);
 
+    private Text _balanceText;
+    private int _displayedBalance = -1;
     private int _displayedCount = -1;
     private EBusinessState _displayedState;
     private bool _displayedMobile;
@@ -28,6 +30,7 @@ public class CCafeBusinessUI : MonoBehaviour
 
     public void Bind(CCafeOtter otter, CShootingManager shooting)
     {
+        EnsureBalanceDisplay();
         _startButton.onClick.AddListener(PlayClick);
         _startButton.onClick.AddListener(otter.TryStartBusiness);
         _resetCupButton.onClick.AddListener(PlayClick);
@@ -66,6 +69,12 @@ public class CCafeBusinessUI : MonoBehaviour
             FitMobileSafeArea(UnityEngine.Device.Screen.safeArea,
                 new Vector2(UnityEngine.Device.Screen.width, UnityEngine.Device.Screen.height));
         }
+        if (_balanceText != null && _displayedBalance != manager.Balance)
+        {
+            _displayedBalance = manager.Balance;
+            _balanceText.text = _displayedBalance.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " G";
+        }
+
         if (_displayedCount == manager.ServedOrders && _displayedState == manager.BusinessState
             && _displayedMobile == mobile) return;
 
@@ -85,6 +94,64 @@ public class CCafeBusinessUI : MonoBehaviour
         {
             _cupIcons[i].color = i < _displayedCount ? FilledCup : EmptyCup;
         }
+    }
+
+    private void EnsureBalanceDisplay()
+    {
+        if (_balanceText != null) return;
+
+        var badge = new GameObject("Balance Badge", typeof(RectTransform), typeof(Image));
+        badge.layer = gameObject.layer;
+        RectTransform badgeRect = (RectTransform)badge.transform;
+        badgeRect.SetParent(_mobileSafeArea != null ? _mobileSafeArea : transform, false);
+        badgeRect.anchorMin = badgeRect.anchorMax = badgeRect.pivot = Vector2.one;
+        badgeRect.anchoredPosition = new Vector2(-80f, -120f);
+        badgeRect.sizeDelta = new Vector2(184f, 54f);
+
+        Image background = badge.GetComponent<Image>();
+        background.sprite = Resources.Load<Sprite>("Images/Balance/Badge");
+        if (background.sprite != null && background.sprite.border != Vector4.zero)
+            background.type = Image.Type.Sliced;
+        if (background.sprite == null)
+            background.sprite = Resources.Load<Sprite>("Images/Title/StartButtonBlank");
+        if (background.sprite == null)
+            background.color = new Color32(255, 238, 204, 255);
+        background.raycastTarget = false;
+
+        Sprite coinSprite = Resources.Load<Sprite>("Images/Balance/Coin");
+        if (coinSprite != null)
+        {
+            var coin = new GameObject("Coin", typeof(RectTransform), typeof(Image));
+            coin.layer = badge.layer;
+            RectTransform coinRect = (RectTransform)coin.transform;
+            coinRect.SetParent(badgeRect, false);
+            coinRect.anchorMin = coinRect.anchorMax = new Vector2(0f, 0.5f);
+            coinRect.anchoredPosition = new Vector2(28f, 0f);
+            coinRect.sizeDelta = new Vector2(32f, 32f);
+            Image icon = coin.GetComponent<Image>();
+            icon.sprite = coinSprite;
+            icon.preserveAspect = true;
+            icon.raycastTarget = false;
+        }
+
+        var label = new GameObject("Balance Amount", typeof(RectTransform), typeof(Text));
+        label.layer = badge.layer;
+        RectTransform labelRect = (RectTransform)label.transform;
+        labelRect.SetParent(badgeRect, false);
+        labelRect.anchorMin = Vector2.zero;
+        labelRect.anchorMax = Vector2.one;
+        labelRect.offsetMin = new Vector2(coinSprite != null ? 52f : 10f, 5f);
+        labelRect.offsetMax = new Vector2(-12f, -5f);
+        _balanceText = label.GetComponent<Text>();
+        _balanceText.font = _progressText.font;
+        _balanceText.fontSize = 26;
+        _balanceText.fontStyle = FontStyle.Bold;
+        _balanceText.resizeTextForBestFit = true;
+        _balanceText.resizeTextMinSize = 16;
+        _balanceText.resizeTextMaxSize = 26;
+        _balanceText.alignment = TextAnchor.MiddleCenter;
+        _balanceText.color = new Color32(77, 46, 30, 255);
+        _balanceText.raycastTarget = false;
     }
 
     private void OnApplicationFocus(bool hasFocus)

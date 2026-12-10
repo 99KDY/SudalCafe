@@ -1,4 +1,6 @@
+using System.Collections;
 using UnityEngine;
+using UnityEngine.UI;
 using UnityEngine.InputSystem;
 
 public class CCafeOtter : MonoBehaviour
@@ -8,7 +10,9 @@ public class CCafeOtter : MonoBehaviour
         Hall,
         Approach,
         Turn,
-        Work
+        Work,
+        Title,
+        EnteringBusiness
     }
 
     private enum EMotion
@@ -48,11 +52,21 @@ public class CCafeOtter : MonoBehaviour
     [SerializeField, Range(0f, 1f)] private float _aimTurnScale = 0.3f;
     [SerializeField, Range(0f, 1f)] private float _throwSkipRatio = 0.6f;
 
+    [Header("타이틀")]
+    [SerializeField] private Canvas _titleUiPrefab;
+    [SerializeField] private Vector3 _titleCameraOffset = new Vector3(4.5f, 2.4f, -2.1f);
+    [SerializeField, Min(0.1f)] private float _titleCameraSize = 2.1f;
+    [SerializeField, Min(0.1f)] private float _titleTransitionTime = 1.35f;
+
     private EMode _mode;
     private float _floorY;
     private Vector3 _station;
     private float _cupOrigin;
     private CCafeBusinessUI _businessUI;
+    private Canvas _titleUI;
+    private CAudioSettingsUI _audioSettings;
+    private Pose _workCameraPose;
+    private float _workCameraSize;
 
     private void Start()
     {
@@ -71,22 +85,36 @@ public class CCafeOtter : MonoBehaviour
                 _businessUI = Instantiate(uiPrefab);
                 _businessUI.Bind(this, _shooting);
             }
+
+            CAudioSettingsUI settingsPrefab = Resources.Load<CAudioSettingsUI>("Prefabs/UI/AudioSettingsUI");
+            if (settingsPrefab != null)
+            {
+                _audioSettings = Instantiate(settingsPrefab);
+                _audioSettings.Bind(_shooting);
+            }
+
+            if (_titleUiPrefab != null) ShowTitle();
         }
     }
 
     private void OnDestroy()
     {
         if (_shooting != null) _shooting.Launched -= OnLaunch;
+        if (_audioSettings != null) Destroy(_audioSettings.gameObject);
     }
 
     private void Update()
     {
+        if (_mode == EMode.Title || _mode == EMode.EnteringBusiness) return;
+
         if (_useBusinessCycle && _mode == EMode.Work && CGameManager.Instance != null
             && CGameManager.Instance.BusinessState == EBusinessState.Closed)
         {
             ReturnToHall();
             return;
         }
+
+        if (CAudioSettingsUI.BlocksGameplayInput) return;
 
         bool mobile = UnityEngine.Device.Application.isMobilePlatform;
         Keyboard keys = mobile ? null : Keyboard.current;
@@ -132,9 +160,76 @@ public class CCafeOtter : MonoBehaviour
         MoveAtStation();
     }
 
+    private void ShowTitle()
+    {
+        _mode = EMode.Title;
+        if (_businessUI != null) _businessUI.gameObject.SetActive(false);
+
+        // 작업대에 있는 여울이를 낮은 각도로 보여줌. 영업용 카메라 위치는 따로 기억해둠.
+        _controller.enabled = false;
+        Vector3 station = GetStandPosition();
+        transform.SetPositionAndRotation(station, _standAnchor.rotation);
+        Vector3 focus = station + new Vector3(0.45f, 0.28f, 0.25f);
+        Transform cameraTransform = _workCamera.transform;
+        _workCameraPose = new Pose(cameraTransform.position, cameraTransform.rotation);
+        _workCameraSize = _workCamera.orthographicSize;
+        cameraTransform.SetPositionAndRotation(focus + _titleCameraOffset,
+            Quaternion.LookRotation(-_titleCameraOffset));
+        _workCamera.orthographicSize = _titleCameraSize;
+        _hallCamera.gameObject.SetActive(false);
+        _workCamera.gameObject.SetActive(true);
+
+        _titleUI = Instantiate(_titleUiPrefab);
+        _titleUI.GetComponentInChildren<Button>().onClick.AddListener(StartFromTitle);
+    }
+
+    private void StartFromTitle()
+    {
+        if (_mode != EMode.Title || CAudioSettingsUI.BlocksGameplayInput) return;
+
+        _mode = EMode.EnteringBusiness;
+        if (_audioSettings != null) _audioSettings.SetEntryVisible(false);
+        _titleUI.gameObject.SetActive(false);
+        Destroy(_titleUI.gameObject);
+        StartCoroutine(EnterBusinessFromTitle());
+    }
+
+    private IEnumerator EnterBusinessFromTitle()
+    {
+        Transform cameraTransform = _workCamera.transform;
+        Pose titlePose = new Pose(cameraTransform.position, cameraTransform.rotation);
+        float duration = Mathf.Max(0.1f, _titleTransitionTime);
+        float elapsed = 0f;
+        while (elapsed < duration)
+        {
+            yield return null;
+            elapsed += Time.unscaledDeltaTime;
+            float amount = Mathf.SmoothStep(0f, 1f, elapsed / duration);
+            cameraTransform.SetPositionAndRotation(
+                Vector3.Lerp(titlePose.position, _workCameraPose.position, amount),
+                Quaternion.Slerp(titlePose.rotation, _workCameraPose.rotation, amount));
+            _workCamera.orthographicSize = Mathf.Lerp(_titleCameraSize, _workCameraSize, amount);
+        }
+
+        cameraTransform.SetPositionAndRotation(_workCameraPose.position, _workCameraPose.rotation);
+        _workCamera.orthographicSize = _workCameraSize;
+        // 카메라가 도착한 프레임에도 컵 입력은 꺼두고, 다음 프레임에 영업을 시작함.
+        yield return null;
+        _mode = EMode.Hall;
+        TryStartBusiness();
+        if (_mode == EMode.Hall)
+        {
+            _controller.enabled = true;
+            SetWorkView(false);
+        }
+        if (_businessUI != null) _businessUI.gameObject.SetActive(true);
+        if (_audioSettings != null) _audioSettings.SetEntryVisible(true);
+    }
+
     public void TryStartBusiness()
     {
-        if (!_useBusinessCycle || _mode != EMode.Hall || CGameManager.Instance == null
+        if (!_useBusinessCycle || _mode != EMode.Hall || CAudioSettingsUI.BlocksGameplayInput
+            || CGameManager.Instance == null
             || !CGameManager.Instance.TryOpenBusiness())
         {
             return;

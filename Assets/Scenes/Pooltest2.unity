@@ -5238,6 +5238,10 @@ MonoBehaviour:
   _maxAimTurn: 7
   _aimTurnScale: 0.3
   _throwSkipRatio: 0.6
+  _titleUiPrefab: {fileID: 2655592622068949110, guid: 9916bd878d004ee4f81ef67237870c1b, type: 3}
+  _titleCameraOffset: {x: 4.5, y: 2.4, z: -2.1}
+  _titleCameraSize: 2.1
+  _titleTransitionTime: 1.35
 --- !u!143 &1428246640
 CharacterController:
   m_ObjectHideFlags: 0

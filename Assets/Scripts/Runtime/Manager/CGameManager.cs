@@ -11,11 +11,14 @@ public enum EBusinessState
 public class CGameManager : MonoBehaviour
 {
     public const int OrderGoal = 10;
+    public const int StartingBalance = 100;
 
     [SerializeField] private EMachineAvailable _availableMachine = EMachineAvailable.None;
     public static CGameManager Instance { get; private set; }
     public EBusinessState BusinessState { get; private set; }
     public int ServedOrders { get; private set; }
+    public int DailyRevenue { get; private set; }
+    public int Balance { get; private set; } = StartingBalance;
 
     private void Awake()
     {
@@ -48,14 +51,18 @@ public class CGameManager : MonoBehaviour
         if (BusinessState == EBusinessState.Open) return false;
 
         ServedOrders = 0;
+        DailyRevenue = 0;
         BusinessState = EBusinessState.Open;
         return true;
     }
 
-    public void RecordServedOrder()
+    public void RecordServedOrder(int sellPrice)
     {
         if (BusinessState != EBusinessState.Open) return;
 
+        int reward = Mathf.Max(0, sellPrice);
+        DailyRevenue += reward;
+        Balance += reward;
         ServedOrders++;
         if (ServedOrders >= OrderGoal) CloseBusiness();
     }

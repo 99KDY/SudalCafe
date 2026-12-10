@@ -15,6 +15,7 @@ MonoBehaviour:
   _customerID: 4
   _customerName: "\uc18c\ub2f4"
   _customerPrefab: {fileID: 0}
+  _isSpecialCustomer: 1
   _customerLists:
   - _customerDialogue: "\uac70\ud488\uc740 \ube7c\uace0, \uc6b0\uc720\ub97c \uc11e\uc740 \ubd80\ub4dc\ub7ec\uc6b4 \ucee4\ud53c\ub85c \ubd80\ud0c1\ud574\uc694."
     _customerOrder: {fileID: 11400000, guid: fdaf54d7d7e2d1c4e9e0115e787f78bb, type: 2}

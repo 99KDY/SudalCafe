@@ -22,7 +22,10 @@ public class CDrinkSO : ScriptableObject
     [Tooltip("기본 재료 이후에, 이 배열에 적힌 순서대로 넣는 재료")]
     [SerializeField] private CIngredientSO[] _finishingIngredients;
 
+    [SerializeField, Min(0)] private int _sellPrice;
+
     public int Id => _id;
+    public int SellPrice => Mathf.Max(0, _sellPrice);
     public string Name => _name;
     public string Description => _description;
     public CDrink Model => _model;
