@@ -936,10 +936,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   _cupVisual: {fileID: 1806775672}
   _espresso: {fileID: 11400000, guid: e121a023c4076984aae8f664130336b3, type: 2}
-  _water: {fileID: 11400000, guid: b456214b0b90075428cede52d9b02c35, type: 2}
-  _milk: {fileID: 11400000, guid: 38062c3a19ceb6f47b0280794206150a, type: 2}
-  _americano: {fileID: 11400000, guid: 772fc9978b57c5d4981a492af9559f3d, type: 2}
-  _latte: {fileID: 11400000, guid: fdaf54d7d7e2d1c4e9e0115e787f78bb, type: 2}
 --- !u!1 &438319222
 GameObject:
   m_ObjectHideFlags: 0
