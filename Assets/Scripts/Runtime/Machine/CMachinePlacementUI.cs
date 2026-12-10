@@ -61,6 +61,7 @@ public class CMachinePlacementUI : MonoBehaviour
 
     public void TogglePanel()
     {
+        CSoundManager.Instance?.PlaySE(EEffectSound.UIClick);
         if (_panelOpen)
         {
             Close();

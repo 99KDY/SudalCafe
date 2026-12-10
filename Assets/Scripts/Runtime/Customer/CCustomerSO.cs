@@ -2,6 +2,13 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
+public enum ERegularCustomerReward
+{
+    None,
+    MusicPerformance,
+    ServeRegularOrders,
+}
+
 [Serializable]
 public class CustomerDialogueData
 {
@@ -19,16 +26,29 @@ public class CustomerDialogueData
 public class CCustomerSO : ScriptableObject
 {
     [Header("손님 정보")]
-    [Tooltip("손님 ID, 이름, 프리팹을 설정합니다.")]
-    [SerializeField] private string _customerID;
+    [Tooltip("0은 미지정. 손님마다 고유한 번호를 쓰고, 한 번 정한 번호는 바꾸지 않습니다.")]
+    [Min(0)] [SerializeField] private int _customerID;
     [SerializeField] private string _customerName;
     [SerializeField] private CCustomer _customerPrefab;
+    [Tooltip("호감도를 채워 단골이 될 수 있는 특별 손님입니다.")]
+    [SerializeField] private bool _isSpecialCustomer;
 
     [Header("손님 대사와 메뉴 주문")]
     [SerializeField] private List<CustomerDialogueData> _customerLists = new List<CustomerDialogueData>();
 
-    public string CustomerID => _customerID;
+    [Header("단골 설정")]
+    [Tooltip("단골이 된 특별 손님이 마감 뒤 처음 만났을 때 하는 대사입니다.")]
+    [TextArea] [SerializeField] private string _firstAfterHoursDialogue;
+    [Tooltip("첫 대화 이후에 하는 대사입니다. 비워둘 수 있습니다.")]
+    [TextArea] [SerializeField] private string _repeatAfterHoursDialogue;
+    [SerializeField] private ERegularCustomerReward _regularCustomerReward;
+
+    public int CustomerID => _customerID;
     public string CustomerName => _customerName;
     public CCustomer CustomerPrefab => _customerPrefab;
+    public bool IsSpecialCustomer => _isSpecialCustomer;
     public IReadOnlyList<CustomerDialogueData> Orders => _customerLists;
+    public string FirstAfterHoursDialogue => _firstAfterHoursDialogue;
+    public string RepeatAfterHoursDialogue => _repeatAfterHoursDialogue;
+    public ERegularCustomerReward RegularCustomerReward => _regularCustomerReward;
 }
