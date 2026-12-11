@@ -10,6 +10,7 @@ public class CRoomLighting : MonoBehaviour
     private const int _MAX_LAMPS = 14;
     private const int _SUN_DEPTH_SIZE = 2048;
     private const float _SUN_MOVE_THRESHOLD = 0.9999f;
+    private const float _MOVER_REFRESH_SECONDS = 0.5f;
 
     private static readonly int _SUN_DIR_ID = Shader.PropertyToID("_RoomSunDir");
     private static readonly int _SUN_COLOR_ID = Shader.PropertyToID("_RoomSunColor");
@@ -35,8 +36,12 @@ public class CRoomLighting : MonoBehaviour
     private static readonly int _UNIT_ID = Shader.PropertyToID("_RoomUnit");
     private static readonly int _CUT_ID = Shader.PropertyToID("_RoomCut");
     private static readonly int _SUN_DEPTH_ID = Shader.PropertyToID("_RoomSunDepth");
+    private static readonly int _SUN_DEPTH_SIZE_ID = Shader.PropertyToID("_RoomSunDepthSize");
     private static readonly int _SUN_MATRIX_ID = Shader.PropertyToID("_RoomSunMatrix");
     private static readonly int _SUN_DEPTH_READY_ID = Shader.PropertyToID("_RoomSunDepthReady");
+    private static readonly int _ACTIVE_ID = Shader.PropertyToID("_RoomLightActive");
+    private static readonly int _MOVER_DEPTH_ID = Shader.PropertyToID("_RoomMoverDepth");
+    private static readonly int _MOVER_READY_ID = Shader.PropertyToID("_RoomMoverReady");
     private static readonly int _SUN_CAPTURE_ID = Shader.PropertyToID("_SunCaptureMatrix");
 
     [Header("햇빛")]
@@ -109,6 +114,13 @@ public class CRoomLighting : MonoBehaviour
     private Material _sunDepthMaterial;
     private CommandBuffer _sunCommands;
     private Vector3 _sunForward;
+    private readonly List<Renderer> _movers = new List<Renderer>();
+    private RenderTexture _moverDepth;
+    private CommandBuffer _moverCommands;
+    private Matrix4x4 _sunCapture;
+    private Bounds _sunBounds;
+    private bool _sunCaptureReady;
+    private float _nextMoverRefresh;
 
     /// <summary>햇빛 줄기와 실내 공기를 그릴 실내 공간(월드).</summary>
     public Bounds Interior => _interior;
@@ -131,8 +143,30 @@ public class CRoomLighting : MonoBehaviour
         if (sunMoved) RenderSunDepth();
     }
 
+    private void LateUpdate()
+    {
+        RenderMoverDepth();
+    }
+
     private void OnDisable()
     {
+        Shader.SetGlobalFloat(_ACTIVE_ID, 0f);
+        Shader.SetGlobalFloat(_MOVER_READY_ID, 0f);
+        _sunCaptureReady = false;
+
+        if (_moverCommands != null)
+        {
+            _moverCommands.Release();
+            _moverCommands = null;
+        }
+
+        if (_moverDepth != null)
+        {
+            _moverDepth.Release();
+            ReleaseObject(_moverDepth);
+            _moverDepth = null;
+        }
+
         Shader.SetGlobalFloat(_SUN_DEPTH_READY_ID, 0f);
 
         if (_sunCommands != null)
@@ -187,6 +221,7 @@ public class CRoomLighting : MonoBehaviour
         Shader.SetGlobalFloat(_BAND_ID, _band);
         Shader.SetGlobalFloat(_SHADOW_COOL_ID, _shadowCool);
         Shader.SetGlobalFloat(_UNIT_ID, _roomUnit);
+        Shader.SetGlobalFloat(_ACTIVE_ID, 1f);
 
         // 위에서 보는 카메라만 그리는 동안 켠다(CScreenFinish).
         Shader.SetGlobalVector(_CUT_ID, Vector4.zero);
@@ -248,8 +283,71 @@ public class CRoomLighting : MonoBehaviour
 
         Graphics.ExecuteCommandBuffer(_sunCommands);
         Shader.SetGlobalTexture(_SUN_DEPTH_ID, _sunDepth);
+        Shader.SetGlobalFloat(_SUN_DEPTH_SIZE_ID, _sunDepth.width);
         Shader.SetGlobalMatrix(_SUN_MATRIX_ID, capture);
         Shader.SetGlobalFloat(_SUN_DEPTH_READY_ID, 1f);
+        _sunCapture = capture;
+        _sunBounds = bounds;
+        _sunCaptureReady = true;
+        _nextMoverRefresh = 0f;
+    }
+
+    private void RenderMoverDepth()
+    {
+        Material material = _sunCaptureReady ? GetSunDepthMaterial() : null;
+
+        if (material == null)
+        {
+            Shader.SetGlobalFloat(_MOVER_READY_ID, 0f);
+
+            return;
+        }
+
+        if (Time.realtimeSinceStartup >= _nextMoverRefresh)
+        {
+            CollectMovers();
+            _nextMoverRefresh = Time.realtimeSinceStartup + _MOVER_REFRESH_SECONDS;
+        }
+
+        _moverDepth = EnsureDepthTarget(_moverDepth, "Room Mover Depth");
+        _moverCommands ??= new CommandBuffer { name = "Room Mover Depth" };
+        _moverCommands.Clear();
+        _moverCommands.SetRenderTarget(_moverDepth);
+        _moverCommands.ClearRenderTarget(true, true, Color.white);
+        _moverCommands.SetGlobalMatrix(_SUN_CAPTURE_ID, _sunCapture);
+
+        foreach (Renderer mover in _movers)
+        {
+            if (mover == null || !CastsSunShadow(mover)) continue;
+
+            int submeshCount = GetSubmeshCount(mover);
+
+            for (int submesh = 0; submesh < submeshCount; submesh++)
+            {
+                _moverCommands.DrawRenderer(mover, material, submesh, 0);
+            }
+        }
+
+        Graphics.ExecuteCommandBuffer(_moverCommands);
+        Shader.SetGlobalTexture(_MOVER_DEPTH_ID, _moverDepth);
+        Shader.SetGlobalFloat(_MOVER_READY_ID, 1f);
+    }
+
+    private void CollectMovers()
+    {
+        _movers.Clear();
+        Renderer[] all = FindObjectsByType<Renderer>(FindObjectsSortMode.None);
+
+        foreach (Renderer candidate in all)
+        {
+            bool mesh = candidate is MeshRenderer || candidate is SkinnedMeshRenderer;
+
+            if (!mesh || candidate.transform.IsChildOf(transform) || !CastsSunShadow(candidate)) continue;
+
+            if (System.Array.IndexOf(_extraSunBlockers, candidate) >= 0) continue;
+
+            if (candidate.bounds.Intersects(_sunBounds)) _movers.Add(candidate);
+        }
     }
 
     // 그림자를 드리우는 방 물체만 넣는다(창 유리·물처럼 그림자를 끈 것은 햇빛을 통과시킴).
@@ -316,19 +414,26 @@ public class CRoomLighting : MonoBehaviour
 
     private void EnsureSunDepthTarget()
     {
-        if (_sunDepth != null) return;
+        _sunDepth = EnsureDepthTarget(_sunDepth, "Room Sun Depth");
+    }
+
+    private static RenderTexture EnsureDepthTarget(RenderTexture target, string targetName)
+    {
+        if (target != null) return target;
 
         RenderTextureFormat format = SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.RFloat)
             ? RenderTextureFormat.RFloat
             : RenderTextureFormat.RHalf;
-        _sunDepth = new RenderTexture(_SUN_DEPTH_SIZE, _SUN_DEPTH_SIZE, 24, format, RenderTextureReadWrite.Linear)
+        target = new RenderTexture(_SUN_DEPTH_SIZE, _SUN_DEPTH_SIZE, 24, format, RenderTextureReadWrite.Linear)
         {
-            name = "Room Sun Depth",
+            name = targetName,
             filterMode = FilterMode.Point,
             wrapMode = TextureWrapMode.Clamp,
             hideFlags = HideFlags.HideAndDontSave
         };
-        _sunDepth.Create();
+        target.Create();
+
+        return target;
     }
 
     private Material GetSunDepthMaterial()

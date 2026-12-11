@@ -5812,8 +5812,6 @@ MonoBehaviour:
   _depthShader: {fileID: 4800000, guid: 4a902f8e6e9d4804b9b691734612625e, type: 3}
   _padding: 0.1
   _depthBias: 0.006
-  _tailBonePrefix: tail_0
-  _tailTipExtend: 1
 --- !u!1 &1428246637
 GameObject:
   m_ObjectHideFlags: 0
@@ -6552,15 +6550,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: db4c9a5c344c75e438c44008d75315e4, type: 2}
     - target: {fileID: -8679921383154817045, guid: 5fcd8791e33e48c4385c2eeed1c6ee47, type: 3}
       propertyPath: m_LocalScale.x
-      value: 0.8966643
+      value: 0.84
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 5fcd8791e33e48c4385c2eeed1c6ee47, type: 3}
       propertyPath: m_LocalScale.y
-      value: 0.8966643
+      value: 0.84
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 5fcd8791e33e48c4385c2eeed1c6ee47, type: 3}
       propertyPath: m_LocalScale.z
-      value: 0.8966643
+      value: 0.84
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 5fcd8791e33e48c4385c2eeed1c6ee47, type: 3}
       propertyPath: m_LocalPosition.x

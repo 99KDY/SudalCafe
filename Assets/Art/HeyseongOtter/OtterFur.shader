@@ -14,8 +14,9 @@ Shader "SudalCafe/Heyseong/Otter Fur"
         _SkyFill("Room Light In Shade", Range(0, 1)) = .12
         _KeyLight("Key Light Direction (World)", Vector) = (-.5718, .689, .4453, 0)
         _KeyShadow("Key Light Self Shadow", Range(0, 1)) = 1
-        _TailStart("Tail Tube Start Along Bones (m, from-to)", Vector) = (.04, .14, 0, 0)
-        _TailRadius("Tail Tube Radius Fade (m, from-to)", Vector) = (.09, .13, 0, 0)
+        _ScreenAO("Screen Space Occlusion", Range(0, 1)) = 1
+        _RoomReceive("Room Sun Shadow", Range(0, 1)) = 0
+        _DRim("Light Side Rim", Range(0, 1)) = 0
     }
     SubShader
     {
@@ -56,10 +57,11 @@ Shader "SudalCafe/Heyseong/Otter Fur"
                 float3 normal = mul((float3x3)UNITY_MATRIX_V, FrameNormal(v, v.color.rgb * 2 - 1));
                 float2 dir = normalize(normal.xy + 1e-5);
                 float4 mask = tex2Dlod(_Mask, float4(v.texcoord.xy, 0, 0));
-                float pixels = 2.15 * mask.b * v.color.a * clamp(3.5 / max(clipPos.w, .001), .3, 1.);
-                clipPos.xy += dir * float2(1, _ProjectionParams.x) * (pixels + .25 * smoothstep(.35, 1.1, pixels)) * 2 /
-                              _ScreenParams.xy * clipPos.w;
-                view.z -= .03 + (1 - mask.a) * .03;
+                float ref = 3.5 * abs(UNITY_MATRIX_P._m11) / 2.3559;
+                float pixels = 3.5 * clamp(_ScreenParams.y / 1080, .75, 1.6) * mask.b * v.color.a *
+                               clamp(ref / max(clipPos.w, .001), .6, 1.);
+                clipPos.xy += dir * float2(1, _ProjectionParams.x) * pixels * 2 / _ScreenParams.xy * clipPos.w;
+                view.z -= .0252 + (1 - mask.a) * .03;
                 float4 pushed = mul(UNITY_MATRIX_P, view);
                 clipPos.z = pushed.z / pushed.w * clipPos.w;
                 o.pos = clipPos;
@@ -72,7 +74,7 @@ Shader "SudalCafe/Heyseong/Otter Fur"
             {
                 clip(_Painted - .5);
                 float3 base = tex2D(_MainTex, i.uv).rgb;
-                float3 deep = max(0, lerp(dot(base, float3(.2126, .7152, .0722)), base, 1.35)) * .35;
+                float3 deep = max(0, lerp(dot(base, float3(.2126, .7152, .0722)), base, 1.35)) * .3;
                 float3 ink = lerp(float3(.03, .008, .016), deep, .08);
 
                 return float4(lerp(base * .8, ink, i.fade), 1);
@@ -88,6 +90,7 @@ Shader "SudalCafe/Heyseong/Otter Fur"
             #pragma fragment frag
             sampler2D _MainTex, _Mask, _Occlusion, _MaterialMap, _DetailNormal;
             UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
+            #include "../RoastHouse/Shaders/RoomLight.cginc"
             float3 ViewPoint(float2 uv)
             {
                 float raw = SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture, uv);
@@ -108,11 +111,10 @@ Shader "SudalCafe/Heyseong/Otter Fur"
             float4 _KeyLight;
             float4x4 _OtterKeyMatrix;
             float4 _OtterKeyParams;
+            float _ScreenAO, _RoomReceive, _DRim, _OtterViewReady;
+            sampler2D _OtterViewDepth;
             sampler2D _OtterKeyDepth;
-            float4 _OtterTail[6];
-            float _OtterTailReady;
             float _Head, _Painted, _SkyFill, _KeyShadow;
-            float4 _TailStart, _TailRadius;
             struct Output
             {
                 float4 pos : SV_POSITION;
@@ -136,7 +138,8 @@ Shader "SudalCafe/Heyseong/Otter Fur"
                 o.n = UnityObjectToWorldNormal(v.normal);
                 o.uv = v.texcoord.xy;
                 o.ao = v.color.a;
-                float3 keyAt = o.world + o.n * .0374 + normalize(o.wide + 1e-8) * (.064 * _Head);
+                float3 keyNormal = dot(o.wide, o.wide) > .01 ? normalize(o.wide) : o.n;
+                float3 keyAt = o.world + keyNormal * (.0374 + .064 * _Head);
                 o.key = mul(_OtterKeyMatrix, float4(keyAt, 1)).xyz;
 
                 return o;
@@ -145,16 +148,9 @@ Shader "SudalCafe/Heyseong/Otter Fur"
             {
                 float3 weights = float3(.2126, .7152, .0722);
                 float3 base = tex2D(_MainTex, i.uv).rgb * _Color.rgb;
-                base = lerp(dot(base, weights), base, .89) * .93 * float3(.96, 1, .94);
+                base = max(0, lerp(dot(base, weights), base, .98)) * 1.04 * float3(.96, 1, .94);
                 base = lerp(base, float3(.14, .15, .17),
                             _Painted * (1 - _Head) * .62 * (1 - smoothstep(.02, .08, dot(base, weights))));
-                float maxBase = max(base.r, max(base.g, base.b));
-                float sat = (maxBase - min(base.r, min(base.g, base.b))) / max(.001, maxBase);
-                float vibrance = .12 * smoothstep(.12, .35, sat) * (1 - smoothstep(.75, .95, sat));
-                base = max(0, lerp(dot(base, weights), base, 1 + vibrance));
-                float lum = dot(base, weights);
-                base *= lerp(lum, lum * lum * (3 - 2 * lum), .35 * vibrance) / max(.0001, lum);
-
                 float3 light = normalize(_KeyLight.xyz);
                 float3 n = normalize(i.n);
                 float3 dp1 = ddx(i.world), dp2 = ddy(i.world);
@@ -165,37 +161,6 @@ Shader "SudalCafe/Heyseong/Otter Fur"
                 float inv = rsqrt(max(dot(t, t), dot(b, b)) + 1e-12);
                 float3 fine = normalize(n * detail.z + (t * detail.x - b * detail.y) * (.12 * inv));
                 float3 wide = normalize(i.wide + 1e-8), sphere = normalize(i.sphere + 1e-8);
-
-                // 꼬리: 단면이 성겨 명암 경계가 각지게 꺾임 → 꼬리 뼈 줄에서 가장 가까운 점 기준 둥근 관 노멀로 바꿈
-                if (_OtterTailReady > .5 && _Painted > .5 && _Head < .5)
-                {
-                    float nearest = 1e9, along = 0, run = 0;
-                    float3 axis = i.world;
-
-                    for (int k = 0; k < 5; k++)
-                    {
-                        float3 from = _OtterTail[k].xyz, span = _OtterTail[k + 1].xyz - from;
-                        float length2 = max(1e-8, dot(span, span));
-                        float h = saturate(dot(i.world - from, span) / length2);
-                        float3 onAxis = from + span * h;
-                        float gap = distance(i.world, onAxis);
-
-                        if (gap < nearest)
-                        {
-                            nearest = gap;
-                            axis = onAxis;
-                            along = run + h * sqrt(length2);
-                        }
-
-                        run += sqrt(length2);
-                    }
-
-                    float tail = smoothstep(_TailStart.x, _TailStart.y, along)
-                               * (1 - smoothstep(_TailRadius.x, _TailRadius.y, nearest));
-                    float3 tube = normalize(i.world - axis + 1e-8);
-                    wide = normalize(lerp(wide, tube, tail));
-                    fine = normalize(lerp(fine, tube, tail));
-                }
 
                 float3 ns = _Painted ? normalize(lerp(normalize(lerp(fine, wide, .8)), sphere, .55 * _Head)) : n;
                 float ndl = dot(ns, light);
@@ -212,34 +177,74 @@ Shader "SudalCafe/Heyseong/Otter Fur"
                     {
                         for (int sy = -1; sy <= 1; sy++)
                         {
-                            float2 at = i.key.xy + float2(sx, sy) * _OtterKeyParams.z * 1.5;
-                            lighter += step(i.key.z - _OtterKeyParams.y, tex2Dlod(_OtterKeyDepth, float4(at, 0, 0)).r);
+                            float2 grid = (i.key.xy + float2(sx, sy) * _OtterKeyParams.z) / _OtterKeyParams.z - .5;
+                            float2 f = frac(grid);
+                            float2 at = (floor(grid) + .5) * _OtterKeyParams.z;
+                            float z = i.key.z - _OtterKeyParams.y, t = _OtterKeyParams.z;
+                            float a = step(z, tex2Dlod(_OtterKeyDepth, float4(at, 0, 0)).r);
+                            float b = step(z, tex2Dlod(_OtterKeyDepth, float4(at + float2(t, 0), 0, 0)).r);
+                            float c = step(z, tex2Dlod(_OtterKeyDepth, float4(at + float2(0, t), 0, 0)).r);
+                            float d = step(z, tex2Dlod(_OtterKeyDepth, float4(at + t, 0, 0)).r);
+                            lighter += lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
                         }
                     }
 
                     keyShadow = lerp(1, lighter / 9, _KeyShadow);
                 }
 
+                if (_RoomReceive > 0 && _RoomSunDepthReady > .5)
+                {
+                    float3 c = mul(_RoomSunMatrix, float4(i.world, 1)).xyz;
+
+                    if (c.x > 0 && c.y > 0 && c.x < 1 && c.y < 1 && c.z <= 1)
+                    {
+                        float range = 1.6 * length(_RoomSunMatrix[2].xyz);
+                        float room = 0;
+
+                        for (int ry = -2; ry <= 2; ry++)
+                        {
+                            for (int rx = -2; rx <= 2; rx++)
+                            {
+                                float d = RoomSunDepthAt(c.xy + float2(rx, ry) * 1.5 / _RoomSunDepthSize);
+                                room += step(c.z - d, range);
+                            }
+                        }
+
+                        keyShadow *= lerp(1, room / 25, _RoomReceive);
+                    }
+                }
+
                 float toon = min(smoothstep(edge - soft, edge + soft, ndl), smoothstep(.63, .67, ao));
                 float lit = lerp(1, min(toon, keyShadow), receive);
-                float3 shade = _ShadeColor.rgb;
-                float3 tint = pow(max(base, 0) / max(.001, max(base.r, max(base.g, base.b))), .6);
-                tint /= max(.001, dot(tint, weights));
-                float3 selfShade = lerp(dot(shade, weights) * tint, shade, .45);
-                float3 dark = base * lerp(shade, selfShade, .51);
+                float3 dark = base * _ShadeColor.rgb;
                 float3 col = lerp(max(0, lerp(dot(dark, weights), dark, 1.22)), base, lit);
-                float3 broad = normalize(lerp(wide, sphere, .6 * _Head));
-                float grad = smoothstep(edge, edge + .9, dot(broad, light));
-                col *= lerp(1, lerp(1, float3(.93, .86, .86), .14 * (1 - grad)), lit * receive);
                 float3 sky = lerp(float3(.8, .7, .6), float3(.86, .89, .96), ns.y * .5 + .5);
-                float3 key = float3(1, .98, .95);
+                float3 key = float3(1, .985, .96);
                 col *= lerp(lerp(1, sky, _SkyFill), key, lit);
-                float3 nf = normalize(lerp(ns, _Head ? sphere : wide, _Head ? .6 : .7));
-                float fuzz = pow(1 - saturate(dot(nf, normalize(_WorldSpaceCameraPos - i.world))), 2.25);
-                float side = smoothstep(-.3, .5, dot(nf, light));
-                col += base * float3(1, .92, .82) * key *
-                       (.41 * _Painted * tex2D(_MaterialMap, i.uv).b * fuzz * lerp(.2, 1, side * lerp(.4, 1, lit)) *
-                        receive);
+
+                if (_DRim > 0)
+                {
+                    float2 at = i.screen.xy / i.screen.w;
+                    float vz = -mul(UNITY_MATRIX_V, float4(i.world, 1)).z;
+                    float rimReferenceDepth = .9085 * abs(UNITY_MATRIX_P._m11);
+                    float px = 3.4 * clamp(_ScreenParams.y / 1080, .75, 1.6) *
+                        clamp(rimReferenceDepth / max(vz, .001), .35, 1.6);
+                    float2 dir = normalize(mul((float3x3)UNITY_MATRIX_V, ns).xy + 1e-5);
+                    float2 off = at + dir * float2(1, _ProjectionParams.x) * px / _ScreenParams.xy;
+                    float behind = -ViewPoint(off).z;
+
+                    if (_OtterViewReady > .5)
+                    {
+                        float otter = tex2Dlod(_OtterViewDepth, float4(off, 0, 0)).r;
+                        behind = otter > 0 ? otter : 1e4;
+                    }
+                    float3 lv = mul((float3x3)UNITY_MATRIX_V, light);
+                    float rim = smoothstep(.084, .168, behind - vz) *
+                                smoothstep(-.1, .45, dot(dir, normalize(lv.xy + 1e-5)));
+                    rim *= lerp(.15, 1, lit) * tex2D(_Mask, i.uv).g;
+                    col += float3(1, .97, .94) * _DRim * rim * lerp(1, base * 2, .35) * key;
+                }
+
                 col = max(col, base * .3);
 
                 float2 uv = i.screen.xy / i.screen.w;
@@ -261,7 +266,7 @@ Shader "SudalCafe/Heyseong/Otter Fur"
                     float dist = length(v);
                     occ += max(0, dot(sn, v) - .008) / (dist + .004) * (1 - smoothstep(.008, .32, dist));
                 }
-                col *= 1 - min(.31, occ * .30) * float3(.80, 1, .83);
+                col *= 1 - min(.31, occ * .30) * _ScreenAO * float3(.80, 1, .83);
                 float discontinuity = max(abs(dx1.z - dx0.z), abs(dy1.z - dy0.z));
                 float ink =
                     smoothstep(.003 * z + .004, .010 * z + .019, discontinuity) * lerp(.65, .34, smoothstep(3, 15, z));

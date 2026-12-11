@@ -48,6 +48,9 @@ Material:
     m_Floats:
     - _Head: 0
     - _Painted: 1
+    - _DRim: 0.37
+    - _RoomReceive: 0.4
+    - _ScreenAO: 0
     - _SkyFill: 0.17
     m_Colors:
     - _Color: {r: 1, g: 1, b: 1, a: 1}

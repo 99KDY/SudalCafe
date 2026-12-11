@@ -78,7 +78,7 @@ Shader "SudalCafe/RoastHouse/Room Paint"
                 float3 sunDir = _RoomSunDir.xyz;
                 float3 sunColor = _RoomSunColor.rgb;
                 float nl = dot(n, sunDir);
-                float shadow = nl > 0 ? SHADOW_ATTENUATION(i) : 0;
+                float shadow = nl > 0 ? RoomSunShadow(i.world, n, SHADOW_ATTENUATION(i)) : 0;
                 float lit = smoothstep(.015, .11, nl) * smoothstep(.28, .72, shadow);
                 float form = lerp(.72, 1, smoothstep(.06, .62, nl));
 

@@ -131,7 +131,7 @@ Shader "SudalCafe/RoastHouse/Bench Water"
                 if (c.x < 0 || c.y < 0 || c.x > 1 || c.y > 1 || c.z > 1) return 1;
 
                 float s = 0;
-                float2 texel = 2.0 / 2048;
+                float2 texel = 2.0 / _RoomSunDepthSize;
 
                 for (int i = -1; i <= 1; i++)
                 {

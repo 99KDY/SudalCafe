@@ -48,5 +48,39 @@ Shader "Hidden/SudalCafe/Otter Key Depth"
             }
             ENDCG
         }
+        Pass
+        {
+            Name "ViewDepth"
+            Cull Off
+            ZWrite On
+            ZTest LEqual
+
+            CGPROGRAM
+            #pragma target 3.0
+            #pragma vertex vert
+            #pragma fragment frag
+            #include "UnityCG.cginc"
+
+            struct v2f
+            {
+                float4 pos : SV_POSITION;
+                float depth : TEXCOORD0;
+            };
+
+            v2f vert(float4 vertex : POSITION)
+            {
+                v2f o;
+                o.pos = UnityObjectToClipPos(vertex);
+                o.depth = -UnityObjectToViewPos(vertex).z;
+
+                return o;
+            }
+
+            float4 frag(v2f i) : SV_Target
+            {
+                return i.depth;
+            }
+            ENDCG
+        }
     }
 }
