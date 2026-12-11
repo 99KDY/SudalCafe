@@ -52,6 +52,8 @@ public class CShootingManager : MonoBehaviour
     [SerializeField] private CMachinePlacementUI _machinePlacementUI;
     [SerializeField] private CMachineManageUI _machineManageUI;
     [SerializeField] private CFinishedDrinkTray _finishedDrinks;
+    [Tooltip("레일로 돌아온 완성 컵을 수달이 받아 보관대 칸에 놓게 함. 비우면 컵이 칸으로 바로 날아감")]
+    [SerializeField] private CCupCatchCarrier _catchCarrier;
 
     [Header("조준 미리보기")]
     [SerializeField] private bool _showPredictedDrink = true;
@@ -155,7 +157,8 @@ public class CShootingManager : MonoBehaviour
 
     private bool IsSinking => _sinkTimeRemaining >= 0f;
     private bool CanPrepareCup => !IsSinking && (_finishedDrinks == null
-        || (_finishedDrinks.HasFreeSlot && !_finishedDrinks.IsTransferring));
+        || (_finishedDrinks.HasFreeSlot && !_finishedDrinks.IsTransferring))
+        && (_catchCarrier == null || !_catchCarrier.IsBusy);
 
     public bool CanPlaceMachine => _nextPathPoint == 0 && _dragMode == DragMode.None
         && (_finishedDrinks == null || !_finishedDrinks.IsDragging)
@@ -172,6 +175,27 @@ public class CShootingManager : MonoBehaviour
     public void DelayLaunch(float seconds)
     {
         _launchDelay = Mathf.Max(0f, seconds);
+    }
+
+    /// <summary>날아가는 컵이 레일로 돌아오는 길이면 레일 도착 지점과 남은 시간을 알려준다.</summary>
+    public bool TryGetCatchPoint(out Vector3 point, out float secondsLeft)
+    {
+        point = default;
+        secondsLeft = 0f;
+
+        if (!InFlight || _pathResult != ContactResult.BlueRail) return false;
+
+        double distance = -_distanceAlongSegment;
+
+        for (int i = _nextPathPoint; i < _pathPointCount; i++)
+        {
+            distance += Vector3.Distance(_pathPoints[i - 1], _pathPoints[i]);
+        }
+
+        point = _pathPoints[_pathPointCount - 1];
+        secondsLeft = (float)(distance / _activeLaunchSpeed) + _launchDelay;
+
+        return true;
     }
 
     private void Update()
@@ -624,9 +648,15 @@ public class CShootingManager : MonoBehaviour
 
         if (_finishedDrinks != null)
         {
+            bool returnedToRail = _pathResult == ContactResult.BlueRail && _drinkMaker != null;
+
+            // 수달이 아직 받을 자리에 못 왔으면 컵은 레일 앞에서 기다린다.
+            if (returnedToRail && _catchCarrier != null && !_catchCarrier.CanCatchAt(_cup.position)) return;
+
             // 레일에 돌아온 완성 음료만 보관하고, 다음 빈 잔은 발사 자리에서 준비한다.
-            bool stored = _pathResult == ContactResult.BlueRail && _drinkMaker != null
-                && _finishedDrinks.TryStore(_drinkMaker.CurrentDrink, _cup);
+            bool stored = returnedToRail && (_catchCarrier != null
+                ? _catchCarrier.TryCatch(_drinkMaker.CurrentDrink, _cup)
+                : _finishedDrinks.TryStore(_drinkMaker.CurrentDrink, _cup));
             if (!stored) CSoundManager.Instance?.PlaySE(EEffectSound.ShotFailed);
 
             if (_drinkMaker != null) _drinkMaker.ClearIngredients();

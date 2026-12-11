@@ -12,7 +12,8 @@ Material:
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
-  m_InvalidKeywords: []
+  m_InvalidKeywords:
+  - _PAINTED_ON
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
   m_DoubleSidedGI: 0
@@ -23,26 +24,33 @@ Material:
   m_SavedProperties:
     serializedVersion: 3
     m_TexEnvs:
-    - _MaterialMap:
-        m_Texture: {fileID: 2800000, guid: 8cbd900bd2dd4354985a20a8a053f672, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
     - _DetailNormal:
         m_Texture: {fileID: 2800000, guid: 9baab1c2e73c4d04a16b1a254f57f2fe, type: 3}
-        m_Scale: {x: 1, y: 1}
-        m_Offset: {x: 0, y: 0}
-    - _Occlusion:
-        m_Texture: {fileID: 2800000, guid: 9ebcdeae35e74cfda005907d6191b61b, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _MainTex:
         m_Texture: {fileID: 2800000, guid: 8c7e16a258cd4164189d777c6cfbc146, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _Mask:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MaterialMap:
+        m_Texture: {fileID: 2800000, guid: 8cbd900bd2dd4354985a20a8a053f672, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Occlusion:
+        m_Texture: {fileID: 2800000, guid: 9ebcdeae35e74cfda005907d6191b61b, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _Painted: 1
     - _Head: 0
+    - _Painted: 1
+    - _SkyFill: 0.17
     m_Colors:
     - _Color: {r: 1, g: 1, b: 1, a: 1}
+    - _KeyLight: {r: -0.5718, g: 0.689, b: 0.4453, a: 0}
+    - _ShadeColor: {r: 0.63, g: 0.52, b: 0.62, a: 0}
   m_BuildTextureStacks: []
