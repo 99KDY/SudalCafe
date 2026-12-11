@@ -17,6 +17,7 @@ public class CHallOrbitCamera : MonoBehaviour
     [SerializeField, Min(0f)] private float _wallClearance = 0.05f;
     [SerializeField, Min(0.01f)] private float _distanceRecoverySpeed = 5f;
 
+    private CCafeOtter _otter;
     private Vector3 _focus;
     private float _viewDistance;
     private Vector3 _lastDirection;
@@ -24,6 +25,7 @@ public class CHallOrbitCamera : MonoBehaviour
     private void OnEnable()
     {
         GetComponent<Camera>().depthTextureMode |= DepthTextureMode.Depth;
+        _otter = _target.GetComponentInParent<CCafeOtter>();
         _viewDistance = _offset.magnitude;
         _lastDirection = _offset.normalized;
         _focus = _target.position + Vector3.up * _eyeHeight;
@@ -34,7 +36,7 @@ public class CHallOrbitCamera : MonoBehaviour
     {
         Mouse mouse = Mouse.current;
 
-        if (mouse != null)
+        if (mouse != null && (_otter == null || !_otter.IsBusinessMenuOpen))
         {
             Vector2 drag = mouse.leftButton.isPressed || mouse.rightButton.isPressed
                 ? mouse.delta.ReadValue() * _orbitSensitivity : Vector2.zero;

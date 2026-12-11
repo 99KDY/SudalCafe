@@ -69,6 +69,7 @@ public class CCafeOtter : MonoBehaviour
     [SerializeField] private Canvas _titleUiPrefab;
     [SerializeField] private Vector3 _titleCameraOffset = new Vector3(4.5f, 2.4f, -2.1f);
     [SerializeField, Min(0.1f)] private float _titleCameraSize = 2.1f;
+    [SerializeField, Min(0f)] private float _titleStandBack = 0.22f;
     [SerializeField, Min(0.1f)] private float _titleTransitionTime = 1.35f;
 
     private EMode _mode;
@@ -83,6 +84,7 @@ public class CCafeOtter : MonoBehaviour
 
     /// <summary>작업대에서 컵을 다루는 중인지.</summary>
     public bool IsWorking => _mode == EMode.Work;
+    public bool IsBusinessMenuOpen => _businessUI?.Menu?.IsOpen == true;
 
     private void Start()
     {
@@ -138,6 +140,13 @@ public class CCafeOtter : MonoBehaviour
 
         if (_mode == EMode.Hall)
         {
+            if (_businessUI?.Menu?.IsOpen == true)
+            {
+                if (keys != null && keys.escapeKey.wasPressedThisFrame)
+                    CancelBusinessMenu();
+                return;
+            }
+
             if (_useBusinessCycle && pressedF)
             {
                 TryStartBusiness();
@@ -185,8 +194,10 @@ public class CCafeOtter : MonoBehaviour
         _controller.enabled = false;
         Vector3 titlePosition = GetStandPosition(_cup.position);
         titlePosition.y = _floorY;
-        transform.SetPositionAndRotation(titlePosition, _standAnchor.rotation);
         Vector3 focus = titlePosition + new Vector3(0.45f, 0.28f, 0.25f);
+        // 타이틀 구도는 두고, 수조 테두리에 입이 가리지 않게 여울이만 뒤로 뺍니다.
+        Vector3 back = Vector3.ProjectOnPlane(-_standAnchor.forward, Vector3.up).normalized;
+        transform.SetPositionAndRotation(titlePosition + back * _titleStandBack, _standAnchor.rotation);
         Transform cameraTransform = _workCamera.transform;
         _workCameraPose = new Pose(cameraTransform.position, cameraTransform.rotation);
         _workCameraSize = _workCamera.orthographicSize;
@@ -231,11 +242,29 @@ public class CCafeOtter : MonoBehaviour
 
     public void TryStartBusiness()
     {
-        CGameManager manager = CGameManager.Instance;
-        if (!_useBusinessCycle || _mode != EMode.Hall || CAudioSettingsUI.BlocksGameplayInput
-            || manager == null || manager.BusinessState != EBusinessState.Closed) return;
+        if (!CanStartBusiness(CGameManager.Instance)) return;
+        SetMotion(EMotion.Idle);
+        _businessUI?.OpenMenu();
+        if (IsBusinessMenuOpen) _audioSettings?.SetEntryVisible(false);
+    }
 
-        HashSet<CDrinkSO> menu = _businessUI?.Menu?.CopySelection();
+    public void CancelBusinessMenu()
+    {
+        if (!IsBusinessMenuOpen) return;
+        _businessUI.Menu.FinishSelection(false);
+        _audioSettings?.SetEntryVisible(true);
+    }
+
+    private bool CanStartBusiness(CGameManager manager) =>
+        _useBusinessCycle && _mode == EMode.Hall && !CAudioSettingsUI.BlocksGameplayInput
+        && manager != null && manager.BusinessState == EBusinessState.Closed;
+
+    public void ConfirmStartBusiness()
+    {
+        CGameManager manager = CGameManager.Instance;
+        if (!CanStartBusiness(manager) || _businessUI?.Menu?.IsOpen != true) return;
+
+        HashSet<CDrinkSO> menu = _businessUI.Menu.CopySelection();
         if (menu != null)
         {
             if (menu.Count == 0)
@@ -274,6 +303,7 @@ public class CCafeOtter : MonoBehaviour
 
         if (manager != null && manager.TryOpenBusiness(menu))
         {
+            _businessUI?.Menu?.FinishSelection(true);
             _controller.enabled = false;
             _station = GetStandPosition(_cup.position);
             transform.SetPositionAndRotation(_station, _standAnchor.rotation);
@@ -283,6 +313,7 @@ public class CCafeOtter : MonoBehaviour
         }
         else
         {
+            _businessUI?.Menu?.FinishSelection(false);
             ReturnToHall();
         }
 
