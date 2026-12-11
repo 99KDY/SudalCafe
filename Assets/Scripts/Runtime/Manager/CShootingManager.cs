@@ -94,6 +94,7 @@ public class CShootingManager : MonoBehaviour
     private int _pathPointCount;
     private ContactResult _pathResult;
     private int _nextPathPoint;
+    private int _wallPianoBounceIndex;
     private double _distanceAlongSegment;
 
     private void Awake()
@@ -452,6 +453,7 @@ public class CShootingManager : MonoBehaviour
         // 조준이 끝나도 날아가는 동안 쓸 속도는 따로 저장해둠
         _activeLaunchSpeed = _launchSpeed * GetSpeedMultiplier();
         _nextPathPoint = 1;
+        _wallPianoBounceIndex = 0;
         _launchDelay = 0f;
         CSoundManager.Instance?.PlaySE(EEffectSound.CupLaunch);
         Launched?.Invoke();
@@ -640,18 +642,26 @@ public class CShootingManager : MonoBehaviour
             }
 
             remainingTime -= timeToEnd;
+            CIngredientSO ingredient = FindContactIngredient(_pathWalls[_nextPathPoint], end, out bool hitMachine);
             bool addedIngredient = false;
             if (_drinkMaker != null)
             {
                 int previousCount = _drinkMaker.Ingredients.Count;
-                _drinkMaker.AddIngredient(FindContactIngredient(_pathWalls[_nextPathPoint], end));
+                _drinkMaker.AddIngredient(ingredient);
                 addedIngredient = _drinkMaker.Ingredients.Count > previousCount;
             }
             if (!isLastContact)
             {
                 // 접촉 이후 남은 시간은 감속된 속도로 이동한다.
                 _activeLaunchSpeed *= ReflectionSpeedMultiplier;
-                CSoundManager.Instance?.PlaySE(addedIngredient ? EEffectSound.IngredientAdded : EEffectSound.CupWallBounce);
+                var sound = CSoundManager.Instance;
+                int bounceIndex = _wallPianoBounceIndex++;
+                if (sound != null)
+                {
+                    bool playedPiano = sound.TryPlayCupWallPiano(bounceIndex);
+                    if (addedIngredient) sound.PlaySE(EEffectSound.IngredientAdded);
+                    else if (hitMachine || !playedPiano) sound.PlaySE(EEffectSound.CupWallBounce);
+                }
             }
 
             _distanceAlongSegment = 0d;
@@ -713,8 +723,9 @@ public class CShootingManager : MonoBehaviour
         if (_cup.gameObject.activeSelf != showCup) _cup.gameObject.SetActive(showCup);
     }
 
-    private CIngredientSO FindContactIngredient(CPoolReflection.Wall wall, Vector3 point)
+    private CIngredientSO FindContactIngredient(CPoolReflection.Wall wall, Vector3 point, out bool hitMachine)
     {
+        hitMachine = false;
         if ((wall & CPoolReflection.Wall.MinX) != 0)
         {
             return null;
@@ -732,6 +743,7 @@ public class CShootingManager : MonoBehaviour
             }
         }
 
+        hitMachine = nearestSlot != null && nearestSlot.HasMachine;
         CIngredientSO ingredient = nearestSlot != null ? nearestSlot.OutputIngredient : null;
         return _whippedCreamExperiment != null && _whippedCreamExperiment.ReplacesMachineContact(ingredient)
             ? null : ingredient;
@@ -742,7 +754,7 @@ public class CShootingManager : MonoBehaviour
         _predictedIngredients.Clear();
         for (int i = 1; i < _pathPointCount - 1; i++)
         {
-            CIngredientSO ingredient = FindContactIngredient(_pathWalls[i], _pathPoints[i]);
+            CIngredientSO ingredient = FindContactIngredient(_pathWalls[i], _pathPoints[i], out _);
             CDrinkSO.TryCollectIngredient(_predictedIngredients, ingredient);
         }
 
