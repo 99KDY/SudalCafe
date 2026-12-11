@@ -48,6 +48,7 @@ public class CSoundManager : MonoBehaviour
     private const string BgmVolumeKey = "SudalCafe.Audio.BgmVolume";
     private const string SeVolumeKey = "SudalCafe.Audio.SeVolume";
     private const float DefaultVolume = 1f;
+    private static readonly int[] WallPianoSemitones = { 0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24 };
 
     [SerializeField] private List<CBackgroundSound> _backgroundSounds = new List<CBackgroundSound>();
     [SerializeField] private List<CEffectSound> _effectSounds = new List<CEffectSound>();
@@ -58,6 +59,7 @@ public class CSoundManager : MonoBehaviour
 
     private readonly Dictionary<EBackgroundSound, AudioSource> _bgmDict = new Dictionary<EBackgroundSound, AudioSource>();
     private readonly Dictionary<EEffectSound, CEffectSound> _seDict = new Dictionary<EEffectSound, CEffectSound>();
+    private readonly AudioClip[] _wallPianoNotes = new AudioClip[WallPianoSemitones.Length];
     private EBackgroundSound _lastBackGround = EBackgroundSound.None;
     private EBackgroundSound _currentBackGround = EBackgroundSound.None;
 
@@ -81,6 +83,7 @@ public class CSoundManager : MonoBehaviour
         Instance = this;
         DontDestroyOnLoad(gameObject);
         ResetDictionary();
+        BuildWallPianoNotes();
         _bgmLevel = Mathf.Clamp01(PlayerPrefs.GetFloat(BgmVolumeKey, DefaultVolume));
         _seLevel = Mathf.Clamp01(PlayerPrefs.GetFloat(SeVolumeKey, DefaultVolume));
         BindVolumeSliders(_bgmSlider, _seSlider);
@@ -94,6 +97,9 @@ public class CSoundManager : MonoBehaviour
 
         BindVolumeSliders(null, null);
         SaveVolumePreferences();
+        // 0번은 Resources에서 불러온 원본이라 직접 파괴하지 않음.
+        for (int i = 1; i < _wallPianoNotes.Length; i++)
+            if (_wallPianoNotes[i] != null) Destroy(_wallPianoNotes[i]);
         Instance = null;
     }
 
@@ -254,6 +260,45 @@ public class CSoundManager : MonoBehaviour
 
         PlayerPrefs.Save();
         _volumePreferencesDirty = false;
+    }
+
+    private void BuildWallPianoNotes()
+    {
+        AudioClip source = Resources.Load<AudioClip>("Sound/Effect/CupWallPianoC3");
+        if (source == null || source.channels != 1 || source.samples < 2) return;
+
+        float[] original = new float[source.samples];
+        if (!source.GetData(original, 0)) return;
+        _wallPianoNotes[0] = source;
+
+        // 원본 C3에서 음계별 클립을 한 번만 만듦. 공용 AudioSource의 pitch는 바꾸지 않음.
+        for (int i = 1; i < WallPianoSemitones.Length; i++)
+        {
+            float pitch = Mathf.Pow(2f, WallPianoSemitones[i] / 12f);
+            int sampleCount = Mathf.Max(1, Mathf.FloorToInt((original.Length - 1) / pitch));
+            float[] note = new float[sampleCount];
+            for (int sample = 0; sample < note.Length; sample++)
+            {
+                float sourceIndex = sample * pitch;
+                int left = Mathf.FloorToInt(sourceIndex);
+                note[sample] = Mathf.Lerp(original[left], original[left + 1], sourceIndex - left);
+            }
+
+            AudioClip clip = AudioClip.Create("Cup Wall Piano " + WallPianoSemitones[i],
+                note.Length, 1, source.frequency, false);
+            if (clip.SetData(note, 0)) _wallPianoNotes[i] = clip;
+            else Destroy(clip);
+        }
+    }
+
+    public bool TryPlayCupWallPiano(int bounceIndex)
+    {
+        AudioClip clip = _wallPianoNotes[Mathf.Clamp(bounceIndex, 0, _wallPianoNotes.Length - 1)];
+        if (_effectSource == null || clip == null) return false;
+
+        float volume = _seDict.TryGetValue(EEffectSound.CupWallBounce, out var effect) ? effect.volume : 0.55f;
+        _effectSource.PlayOneShot(clip, volume);
+        return true;
     }
 
     public void PlaySE(EEffectSound soundType)
