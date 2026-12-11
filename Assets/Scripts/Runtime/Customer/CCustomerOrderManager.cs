@@ -173,6 +173,8 @@ public class CCustomerOrderManager : MonoBehaviour
         {
             if (candidate.CustomerData.IsSpecialCustomer != special) continue;
 
+            // 카드에 올라간 손님은 주문 상태와 카드가 함께 정리될 때까지 기다림.
+            bool hasActiveOrder = candidate.CurrentOrder != null || System.Array.IndexOf(_orders, candidate) >= 0;
             int menuStart = _eligibleMenuIndices.Count;
             var menus = candidate.CustomerData.Orders;
             for (int menuIndex = 0; menuIndex < menus.Count; menuIndex++)
@@ -182,7 +184,7 @@ public class CCustomerOrderManager : MonoBehaviour
 
                 // 주문 중이어도 만들 수 있는 메뉴가 있으면 이번 특별 손님 차례는 기다림
                 hasCraftableOrder = true;
-                if (candidate.CurrentOrder != null) break;
+                if (hasActiveOrder) break;
                 _eligibleMenuIndices.Add(menuIndex);
             }
 
