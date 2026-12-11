@@ -14,6 +14,8 @@ public class CGameManager : MonoBehaviour
     public const int StartingBalance = 100;
 
     [SerializeField] private EMachineAvailable _availableMachine = EMachineAvailable.None;
+    private HashSet<CDrinkSO> _dailyMenu;
+
     public static CGameManager Instance { get; private set; }
     public EBusinessState BusinessState { get; private set; }
     public int ServedOrders { get; private set; }
@@ -46,9 +48,13 @@ public class CGameManager : MonoBehaviour
         return (_availableMachine & machine) == machine;
     }
 
-    public bool TryOpenBusiness()
+    public bool IsDrinkOnDailyMenu(CDrinkSO drink) => _dailyMenu == null || _dailyMenu.Contains(drink);
+
+    public bool TryOpenBusiness(IReadOnlyCollection<CDrinkSO> menu = null)
     {
-        if (BusinessState == EBusinessState.Open) return false;
+        if (BusinessState == EBusinessState.Open || (menu != null && menu.Count == 0)) return false;
+
+        _dailyMenu = menu != null ? new HashSet<CDrinkSO>(menu) : null;
 
         ServedOrders = 0;
         DailyRevenue = 0;

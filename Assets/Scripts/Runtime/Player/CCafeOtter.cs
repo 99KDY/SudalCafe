@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.InputSystem;
@@ -12,6 +13,7 @@ public class CCafeOtter : MonoBehaviour
         Turn,
         Work,
         Title,
+        EnteringHall,
         EnteringBusiness
     }
 
@@ -26,6 +28,8 @@ public class CCafeOtter : MonoBehaviour
         CupAim = 6,
         CupThrow = 7
     }
+
+    private const float BusinessTransitionTime = 0.5f;
 
     private static readonly int _MOTION_HASH = Animator.StringToHash("Motion");
     private static readonly int _CHARGE_HASH = Animator.StringToHash("Charge");
@@ -117,7 +121,7 @@ public class CCafeOtter : MonoBehaviour
 
     private void Update()
     {
-        if (_mode == EMode.Title || _mode == EMode.EnteringBusiness) return;
+        if (_mode == EMode.Title || _mode == EMode.EnteringHall || _mode == EMode.EnteringBusiness) return;
 
         if (_useBusinessCycle && _mode == EMode.Work && CGameManager.Instance != null
             && CGameManager.Instance.BusinessState == EBusinessState.Closed)
@@ -199,18 +203,101 @@ public class CCafeOtter : MonoBehaviour
     {
         if (_mode != EMode.Title || CAudioSettingsUI.BlocksGameplayInput) return;
 
-        _mode = EMode.EnteringBusiness;
+        _mode = EMode.EnteringHall;
         if (_audioSettings != null) _audioSettings.SetEntryVisible(false);
         _titleUI.gameObject.SetActive(false);
         Destroy(_titleUI.gameObject);
-        StartCoroutine(EnterBusinessFromTitle());
+        StartCoroutine(EnterHallFromTitle());
     }
 
-    private IEnumerator EnterBusinessFromTitle()
+    private IEnumerator EnterHallFromTitle()
+    {
+        Vector3 position = transform.position;
+        position.y = _floorY;
+        transform.position = position;
+
+        // 홀 카메라의 추적 컴포넌트만 먼저 켜서 도착할 구도를 받아옴
+        _hallCamera.enabled = false;
+        _hallCamera.gameObject.SetActive(true);
+        yield return null;
+        Pose hallPose = new Pose(_hallCamera.transform.position, _hallCamera.transform.rotation);
+        Matrix4x4 hallProjection = _hallCamera.projectionMatrix;
+
+        yield return BlendWorkCamera(hallPose, hallProjection, Mathf.Max(0.1f, _titleTransitionTime));
+        ReturnToHall();
+        _hallCamera.enabled = true;
+        _workCamera.transform.SetPositionAndRotation(_workCameraPose.position, _workCameraPose.rotation);
+        _workCamera.orthographicSize = _workCameraSize;
+        _workCamera.ResetProjectionMatrix();
+        SetTransitionUI(true);
+    }
+
+    public void TryStartBusiness()
+    {
+        CGameManager manager = CGameManager.Instance;
+        if (!_useBusinessCycle || _mode != EMode.Hall || CAudioSettingsUI.BlocksGameplayInput
+            || manager == null || manager.BusinessState != EBusinessState.Closed) return;
+
+        HashSet<CDrinkSO> menu = _businessUI?.Menu?.CopySelection();
+        if (menu != null)
+        {
+            if (menu.Count == 0)
+            {
+                _businessUI.Menu.ShowMessage("판매할 음료를 선택해 주세요.");
+                return;
+            }
+
+            var orders = _workUI.GetComponentInChildren<CCustomerOrderManager>(true);
+            if (orders == null || !orders.HasCraftableRegularOrder(menu))
+            {
+                _businessUI.Menu.ShowMessage("지금 기계로 만들 수 있는 일반 주문 메뉴를 선택해 주세요.");
+                return;
+            }
+        }
+
+        _mode = EMode.EnteringBusiness;
+        SetTransitionUI(false);
+        StartCoroutine(EnterBusinessFromHall(manager, menu));
+    }
+
+    private IEnumerator EnterBusinessFromHall(CGameManager manager, HashSet<CDrinkSO> menu)
     {
         Transform cameraTransform = _workCamera.transform;
-        Pose titlePose = new Pose(cameraTransform.position, cameraTransform.rotation);
-        float duration = Mathf.Max(0.1f, _titleTransitionTime);
+        Pose workPose = new Pose(cameraTransform.position, cameraTransform.rotation);
+        Matrix4x4 workProjection = _workCamera.projectionMatrix;
+        cameraTransform.SetPositionAndRotation(_hallCamera.transform.position, _hallCamera.transform.rotation);
+        _workCamera.projectionMatrix = _hallCamera.projectionMatrix;
+        _hallCamera.gameObject.SetActive(false);
+        _workCamera.gameObject.SetActive(true);
+
+        // 이동 중에는 영업 상태가 그대로라서 컵과 주문도 계속 꺼져 있음
+        yield return BlendWorkCamera(workPose, workProjection, BusinessTransitionTime);
+        _workCamera.ResetProjectionMatrix();
+        yield return null;
+
+        if (manager != null && manager.TryOpenBusiness(menu))
+        {
+            _controller.enabled = false;
+            _station = GetStandPosition(_cup.position);
+            transform.SetPositionAndRotation(_station, _standAnchor.rotation);
+            _mode = EMode.Work;
+            SetWorkView(true);
+            SetMotion(EMotion.WorkIdle);
+        }
+        else
+        {
+            ReturnToHall();
+        }
+
+        SetTransitionUI(true);
+    }
+
+    private IEnumerator BlendWorkCamera(Pose target, Matrix4x4 targetProjection, float duration)
+    {
+        Transform cameraTransform = _workCamera.transform;
+        Vector3 startPosition = cameraTransform.position;
+        Quaternion startRotation = cameraTransform.rotation;
+        Matrix4x4 startProjection = _workCamera.projectionMatrix;
         float elapsed = 0f;
         while (elapsed < duration)
         {
@@ -218,42 +305,21 @@ public class CCafeOtter : MonoBehaviour
             elapsed += Time.unscaledDeltaTime;
             float amount = Mathf.SmoothStep(0f, 1f, elapsed / duration);
             cameraTransform.SetPositionAndRotation(
-                Vector3.Lerp(titlePose.position, _workCameraPose.position, amount),
-                Quaternion.Slerp(titlePose.rotation, _workCameraPose.rotation, amount));
-            _workCamera.orthographicSize = Mathf.Lerp(_titleCameraSize, _workCameraSize, amount);
-        }
+                Vector3.Lerp(startPosition, target.position, amount),
+                Quaternion.Slerp(startRotation, target.rotation, amount));
 
-        cameraTransform.SetPositionAndRotation(_workCameraPose.position, _workCameraPose.rotation);
-        _workCamera.orthographicSize = _workCameraSize;
-        // 카메라가 도착한 프레임에도 컵 입력은 꺼두고, 다음 프레임에 영업을 시작함.
-        yield return null;
-        _mode = EMode.Hall;
-        TryStartBusiness();
-        if (_mode == EMode.Hall)
-        {
-            _controller.enabled = true;
-            SetWorkView(false);
+            // 원근 홀 카메라와 직교 작업 카메라도 시야를 같이 보간함
+            Matrix4x4 projection = new Matrix4x4();
+            for (int i = 0; i < 16; i++)
+                projection[i] = Mathf.Lerp(startProjection[i], targetProjection[i], amount);
+            _workCamera.projectionMatrix = projection;
         }
-        if (_businessUI != null) _businessUI.gameObject.SetActive(true);
-        if (_audioSettings != null) _audioSettings.SetEntryVisible(true);
     }
 
-    public void TryStartBusiness()
+    private void SetTransitionUI(bool visible)
     {
-        if (!_useBusinessCycle || _mode != EMode.Hall || CAudioSettingsUI.BlocksGameplayInput
-            || CGameManager.Instance == null
-            || !CGameManager.Instance.TryOpenBusiness())
-        {
-            return;
-        }
-
-        // 홀 어디서 영업을 시작해도 가구를 통과하지 않게 작업 위치로 바로 이동
-        _controller.enabled = false;
-        _station = GetStandPosition(_cup.position);
-        transform.SetPositionAndRotation(_station, _standAnchor.rotation);
-        _mode = EMode.Work;
-        SetWorkView(true);
-        SetMotion(EMotion.WorkIdle);
+        if (_businessUI != null) _businessUI.gameObject.SetActive(visible);
+        if (_audioSettings != null) _audioSettings.SetEntryVisible(visible);
     }
 
     private void ReturnToHall()

@@ -10,6 +10,7 @@ public class CCustomerOrderManager : MonoBehaviour
     private const float CardGap = 16f;
 
     [SerializeField] private CCustomerSO[] _customerCatalog;
+    [SerializeField] private CWhippedCreamExperiment _whippedCreamExperiment;
     [Tooltip("이 플래그 조합으로 설치하거나 강화할 수 있는 기계의 재료만 새 주문에 사용합니다.")]
     [SerializeField] private EMachineAvailable _orderMachineAvailability = EMachineAvailable.None;
     [SerializeField] private Image _orderBackground;
@@ -21,12 +22,14 @@ public class CCustomerOrderManager : MonoBehaviour
     private readonly Image[] _orderCards = new Image[MaxOrders];
     private readonly Text[] _orderLabels = new Text[MaxOrders];
     private readonly HashSet<CIngredientSO> _availableIngredients = new HashSet<CIngredientSO>();
+    private readonly List<(CCustomer Customer, int MenuStart, int MenuCount)> _eligibleCustomers =
+        new List<(CCustomer Customer, int MenuStart, int MenuCount)>();
+    private readonly List<int> _eligibleMenuIndices = new List<int>();
     private Color _normalColor;
     private int _highlightedIndex = -1;
     private float _orderTimer;
     private int _ordersIssuedInCycle;
-    private int _nextNormalCustomer;
-    private int _nextSpecialCustomer;
+    private bool _customersLoaded;
 
     private void Start()
     {
@@ -57,6 +60,14 @@ public class CCustomerOrderManager : MonoBehaviour
             _orderCards[i].gameObject.SetActive(false);
         }
 
+        EnsureCustomersLoaded();
+    }
+
+    private void EnsureCustomersLoaded()
+    {
+        if (_customersLoaded) return;
+        _customersLoaded = true;
+
         // 손님 모델은 아직 띄우지 않고, 주문 상태를 들고 있을 오브젝트만 만듦
         var catalog = _customerCatalog != null && _customerCatalog.Length > 0
             ? _customerCatalog : Resources.LoadAll<CCustomerSO>("SODatas/CustomerSO");
@@ -73,8 +84,25 @@ public class CCustomerOrderManager : MonoBehaviour
             customer.Initialize(data);
             _customers.Add(customer);
         }
+    }
 
-        _customers.Sort((left, right) => left.CustomerData.CustomerID.CompareTo(right.CustomerData.CustomerID));
+    public bool HasCraftableRegularOrder(HashSet<CDrinkSO> menu)
+    {
+        EnsureCustomersLoaded();
+        CMachineSO.CollectAvailableOutputs(_orderMachineAvailability, _availableIngredients);
+
+        // 영업 첫 주문은 일반 손님이라, 특별 손님 메뉴만 골랐으면 첫 주문이 들어오지 않음
+        foreach (CCustomer customer in _customers)
+        {
+            if (customer.CustomerData.IsSpecialCustomer) continue;
+            foreach (CustomerDialogueData order in customer.CustomerData.Orders)
+            {
+                CDrinkSO drink = order?.CustomerOrder;
+                if (menu.Contains(drink) && CanMakeDrink(drink)) return true;
+            }
+        }
+
+        return false;
     }
 
     private void OnEnable()
@@ -123,9 +151,6 @@ public class CCustomerOrderManager : MonoBehaviour
         if (!customer.TryStartOrder(orderIndex)) return;
         CustomerDialogueData order = customer.CurrentOrder;
         _ordersIssuedInCycle = (_ordersIssuedInCycle + 1) % (NormalOrdersPerCycle + 1);
-        int nextCustomer = (_customers.IndexOf(customer) + 1) % _customers.Count;
-        if (customer.CustomerData.IsSpecialCustomer) _nextSpecialCustomer = nextCustomer;
-        else _nextNormalCustomer = nextCustomer;
 
         _orders[emptyIndex] = customer;
         _orderLabels[emptyIndex].text = customer.CustomerData.CustomerName + "\n" + customer.CustomerData.GetOrderSpeech(order);
@@ -141,33 +166,47 @@ public class CCustomerOrderManager : MonoBehaviour
         hasCraftableOrder = false;
         CMachineSO.CollectAvailableOutputs(_orderMachineAvailability, _availableIngredients);
 
-        int start = special ? _nextSpecialCustomer : _nextNormalCustomer;
-        for (int offset = 0; offset < _customers.Count; offset++)
+        _eligibleCustomers.Clear();
+        _eligibleMenuIndices.Clear();
+        CGameManager manager = CGameManager.Instance;
+        foreach (CCustomer candidate in _customers)
         {
-            CCustomer candidate = _customers[(start + offset) % _customers.Count];
             if (candidate.CustomerData.IsSpecialCustomer != special) continue;
 
+            int menuStart = _eligibleMenuIndices.Count;
             var menus = candidate.CustomerData.Orders;
-            for (int menuOffset = 0; menuOffset < menus.Count; menuOffset++)
+            for (int menuIndex = 0; menuIndex < menus.Count; menuIndex++)
             {
-                int menuIndex = (candidate.NextOrderIndex + menuOffset) % menus.Count;
                 CDrinkSO drink = menus[menuIndex]?.CustomerOrder;
-                if (drink == null) continue;
+                if ((manager != null && !manager.IsDrinkOnDailyMenu(drink)) || !CanMakeDrink(drink)) continue;
 
-                int ingredientCount = (drink.Ingredients?.Length ?? 0) + (drink.FinishingIngredients?.Length ?? 0);
-                if (ingredientCount == 0 || !CanMakeWithAvailableIngredients(drink.Ingredients)
-                    || !CanMakeWithAvailableIngredients(drink.FinishingIngredients)) continue;
-
+                // 주문 중이어도 만들 수 있는 메뉴가 있으면 이번 특별 손님 차례는 기다림
                 hasCraftableOrder = true;
                 if (candidate.CurrentOrder != null) break;
-
-                customer = candidate;
-                orderIndex = menuIndex;
-                return true;
+                _eligibleMenuIndices.Add(menuIndex);
             }
+
+            int menuCount = _eligibleMenuIndices.Count - menuStart;
+            if (menuCount > 0) _eligibleCustomers.Add((candidate, menuStart, menuCount));
         }
 
-        return false;
+        if (_eligibleCustomers.Count == 0) return false;
+
+        // 손님부터 뽑고 그 손님의 메뉴 범위에서 하나를 골라야 메뉴가 많은 손님도 확률이 같음
+        var selected = _eligibleCustomers[Random.Range(0, _eligibleCustomers.Count)];
+        customer = selected.Customer;
+        int menu = Random.Range(selected.MenuStart, selected.MenuStart + selected.MenuCount);
+        orderIndex = _eligibleMenuIndices[menu];
+        return true;
+    }
+
+    private bool CanMakeDrink(CDrinkSO drink)
+    {
+        if (drink == null || (_whippedCreamExperiment != null
+            && !_whippedCreamExperiment.CanFinishRecipe(drink, _orderMachineAvailability))) return false;
+        int ingredientCount = (drink.Ingredients?.Length ?? 0) + (drink.FinishingIngredients?.Length ?? 0);
+        return ingredientCount > 0 && CanMakeWithAvailableIngredients(drink.Ingredients)
+            && CanMakeWithAvailableIngredients(drink.FinishingIngredients);
     }
 
     private bool CanMakeWithAvailableIngredients(CIngredientSO[] ingredients)
@@ -184,19 +223,24 @@ public class CCustomerOrderManager : MonoBehaviour
 
     public bool UpdateOrderHighlight(Vector2 screenPosition)
     {
+        int index = FindOrderAt(screenPosition);
+        SetHighlighted(index);
+        return index >= 0;
+    }
+
+    public bool IsOverActiveOrder(Vector2 screenPosition) => FindOrderAt(screenPosition) >= 0;
+
+    private int FindOrderAt(Vector2 screenPosition)
+    {
         // Overlay Canvas라 카메라 없이 마우스 화면 위치로 검사
         for (int i = 0; i < MaxOrders; i++)
         {
             if (_orders[i] != null && _orderCards[i].isActiveAndEnabled
                 && RectTransformUtility.RectangleContainsScreenPoint(_orderCards[i].rectTransform, screenPosition))
-            {
-                SetHighlighted(i);
-                return true;
-            }
+                return i;
         }
 
-        ClearHighlight();
-        return false;
+        return -1;
     }
 
     public bool TryServeOrder(CDrinkSO drink)

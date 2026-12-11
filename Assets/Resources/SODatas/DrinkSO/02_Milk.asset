@@ -10,15 +10,20 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 60510c5be7f13724fb3110f681b4d7a0, type: 3}
-  m_Name: 08_MatchaLatte
+  m_Name: 02_Milk
   m_EditorClassIdentifier: 
-  _id: 8
-  _name: "\uB9D0\uCC28 \uB77C\uB5BC"
-  _sellPrice: 21
+  _id: 2
+  _name: "\uC6B0\uC720"
+  _sellPrice: 6
   _description: 
   _model: {fileID: 0}
-  _icon: {fileID: 21300000, guid: d307d7764b8942a2863a872b0b10ac67, type: 3}
+  _finishedColor:
+    _enabled: 1
+    _deep: {r: 0.91372549, g: 0.85882353, b: 0.76470588, a: 1}
+    _shallow: {r: 1, g: 0.95686275, b: 0.8745098, a: 1}
+    _clarity: 0.13
+    _agitation: 0.55
+  _icon: {fileID: 21300000, guid: 4d86fa6b321848a68b097d5209b2cfc2, type: 3}
   _ingredients:
-  - {fileID: 11400000, guid: 383335bb904b87d4c89c272496ab18c8, type: 2}
   - {fileID: 11400000, guid: 38062c3a19ceb6f47b0280794206150a, type: 2}
   _finishingIngredients: []

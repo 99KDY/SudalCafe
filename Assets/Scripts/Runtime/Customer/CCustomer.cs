@@ -18,7 +18,6 @@ public class CCustomer : MonoBehaviour
 
     public CCustomerSO CustomerData => _customerData;
     public CustomerDialogueData CurrentOrder => _currentOrder;
-    public int NextOrderIndex { get; private set; }
     public int Affinity => CCustomerProgressStore.GetAffinity(_customerData != null ? _customerData.CustomerID : 0);
     public bool VisitedToday => _visitedToday;
     public bool HasSeenFirstAfterHoursDialogue => _customerData != null
@@ -47,8 +46,6 @@ public class CCustomer : MonoBehaviour
         if (orderIndex < 0 || orderIndex >= orders.Count) return false;
         CustomerDialogueData order = orders[orderIndex];
         if (order?.CustomerOrder == null) return false;
-
-        NextOrderIndex = (orderIndex + 1) % orders.Count;
 
         _visitedToday = true;
         _currentOrder = order;

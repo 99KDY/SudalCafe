@@ -18,6 +18,7 @@ public class CFinishedDrinkTray : MonoBehaviour
     [SerializeField] private Camera _viewCamera;
     [SerializeField] private BoxCollider _counter;
     [SerializeField] private CCustomerOrderManager _customer;
+    [SerializeField] private bool _showStoredDrinkIcons;
 
     private readonly CDrinkSO[] _drinks = new CDrinkSO[SlotCount];
     private readonly Image[] _slots = new Image[SlotCount];
@@ -30,6 +31,7 @@ public class CFinishedDrinkTray : MonoBehaviour
     private MaterialPropertyBlock _cupProperties;
     private MeshRenderer[] _sourceMeshes;
     private CCupLiquidFinish _sourceLiquid;
+    private Transform _sourceCup;
     private RectTransform _canvas;
     private Image _discard;
     private Font _font;
@@ -134,6 +136,7 @@ public class CFinishedDrinkTray : MonoBehaviour
         int index = System.Array.IndexOf(_drinks, null);
         if (index < 0) return false;
 
+        _sourceCup = sourceCup;
         PrepareCupModel(index, drink.Model, sourceCup);
         _drinks[index] = drink;
         _transferSlot = index;
@@ -178,7 +181,7 @@ public class CFinishedDrinkTray : MonoBehaviour
         CSoundManager.Instance?.PlaySE(EEffectSound.CupCatch);
     }
 
-    private void PrepareCupModel(int index, CDrink prefab, Transform sourceCup)
+    private void PrepareCupModel(int index, CDrink prefab, Transform sourceCup, CDrinkSO handFinished = null)
     {
         if (_cupModels[index] == null || _modelPrefabs[index] != prefab)
         {
@@ -235,7 +238,8 @@ public class CFinishedDrinkTray : MonoBehaviour
             MeshRenderer display = _cupMeshes[index][i];
             if (_sourceLiquid != null && source.transform == sourceCup)
             {
-                _sourceLiquid.CopySettledAppearance(display);
+                if (handFinished == null) _sourceLiquid.CopySettledAppearance(display);
+                else _sourceLiquid.CopyFinishedRecipeAppearance(display, handFinished);
             }
             else
             {
@@ -274,6 +278,45 @@ public class CFinishedDrinkTray : MonoBehaviour
     {
         _cupModels[index].position = position + Vector3.up * _cupBottomOffsets[index];
     }
+
+    public void HighlightHandToppingSlots(CDrinkSO baseDrink, Vector2 point)
+    {
+        for (int i = 0; i < SlotCount; i++)
+        {
+            _slots[i].color = CanTopSlot(i, baseDrink)
+                ? new Color32(255, 205, 118, Contains(_slots[i], point) ? (byte)128 : (byte)58)
+                : Color.clear;
+        }
+    }
+
+    public void ClearHandToppingHighlight()
+    {
+        foreach (Image slot in _slots)
+            if (slot != null) slot.color = Color.clear;
+    }
+
+    public bool TryApplyHandTopping(Vector2 point, CDrinkSO baseDrink, CDrinkSO finishedDrink)
+    {
+        if (!isActiveAndEnabled || !CanUseTray || IsDragging || baseDrink == null || finishedDrink == null
+            || baseDrink == finishedDrink || !new Rect(0f, 0f, Screen.width, Screen.height).Contains(point)
+            || (_customer != null && _customer.IsOverActiveOrder(point))) return false;
+
+        for (int i = 0; i < SlotCount; i++)
+        {
+            if (!CanTopSlot(i, baseDrink) || !Contains(_slots[i], point)) continue;
+
+            PrepareCupModel(i, finishedDrink.Model, _sourceCup, finishedDrink);
+            _drinks[i] = finishedDrink;
+            PlaceCupModel(i, GetSlotPosition(i));
+            RefreshSlot(i);
+            return true;
+        }
+
+        return false;
+    }
+
+    private bool CanTopSlot(int index, CDrinkSO baseDrink) => baseDrink != null && _sourceCup != null
+        && _drinks[index] == baseDrink && index != _transferSlot && _cupModels[index] != null;
 
     public bool TryBeginDrag(Vector2 point)
     {
@@ -389,7 +432,12 @@ public class CFinishedDrinkTray : MonoBehaviour
         bool occupied = drink != null;
         if (_cupModels[index] != null) _cupModels[index].gameObject.SetActive(occupied);
 
-        _icons[index].gameObject.SetActive(!occupied && _emptyIcon != null);
+        Image icon = _icons[index];
+        bool showDrink = occupied && _showStoredDrinkIcons;
+        icon.sprite = showDrink ? drink.Icon : _emptyIcon;
+        icon.rectTransform.sizeDelta = Vector2.one * (showDrink ? 36f : 54f);
+        icon.rectTransform.anchoredPosition = showDrink ? Vector2.right * 60f : Vector2.zero;
+        icon.gameObject.SetActive(icon.sprite != null && (showDrink || !occupied));
         _names[index].enabled = _transferSlot != index && (_dragIndex != index || !_dragStarted);
         _names[index].text = occupied ? drink.DisplayName : "빈자리";
     }

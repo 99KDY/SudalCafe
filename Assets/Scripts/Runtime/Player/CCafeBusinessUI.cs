@@ -20,6 +20,8 @@ public class CCafeBusinessUI : MonoBehaviour
     private static readonly Color FilledCup = new Color32(255, 205, 118, 255);
     private static readonly Color EmptyCup = new Color32(221, 213, 189, 104);
 
+    public CCafeMenuUI Menu { get; private set; }
+
     private Text _balanceText;
     private int _displayedBalance = -1;
     private int _displayedCount = -1;
@@ -31,6 +33,7 @@ public class CCafeBusinessUI : MonoBehaviour
     public void Bind(CCafeOtter otter, CShootingManager shooting)
     {
         EnsureBalanceDisplay();
+        Menu = new CCafeMenuUI(_mobileSafeArea != null ? _mobileSafeArea : (RectTransform)transform, _progressText.font);
         _startButton.onClick.AddListener(PlayClick);
         _startButton.onClick.AddListener(otter.TryStartBusiness);
         _resetCupButton.onClick.AddListener(PlayClick);
@@ -84,6 +87,7 @@ public class CCafeBusinessUI : MonoBehaviour
         bool open = _displayedState == EBusinessState.Open;
         _openPanel.SetActive(open);
         _closedPanel.SetActive(!open);
+        Menu?.SetVisible(!open);
         _keyboardKeycap.SetActive(!mobile);
         if (_hallSticks.activeSelf && (!mobile || open)) ResetMoveStick();
         _hallSticks.SetActive(mobile && !open);
