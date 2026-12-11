@@ -181,11 +181,12 @@ public class CCafeOtter : MonoBehaviour
         _mode = EMode.Title;
         if (_businessUI != null) _businessUI.gameObject.SetActive(false);
 
-        // 작업대에 있는 여울이를 낮은 각도로 보여줌. 영업용 카메라 위치는 따로 기억해둠.
+        // 작업대 앞 홀 바닥에 세우면 타이틀에서 홀로 갈 때 여울이가 내려가지 않음.
         _controller.enabled = false;
-        Vector3 station = GetStandPosition(_cup.position);
-        transform.SetPositionAndRotation(station, _standAnchor.rotation);
-        Vector3 focus = station + new Vector3(0.45f, 0.28f, 0.25f);
+        Vector3 titlePosition = GetStandPosition(_cup.position);
+        titlePosition.y = _floorY;
+        transform.SetPositionAndRotation(titlePosition, _standAnchor.rotation);
+        Vector3 focus = titlePosition + new Vector3(0.45f, 0.28f, 0.25f);
         Transform cameraTransform = _workCamera.transform;
         _workCameraPose = new Pose(cameraTransform.position, cameraTransform.rotation);
         _workCameraSize = _workCamera.orthographicSize;
@@ -212,10 +213,6 @@ public class CCafeOtter : MonoBehaviour
 
     private IEnumerator EnterHallFromTitle()
     {
-        Vector3 position = transform.position;
-        position.y = _floorY;
-        transform.position = position;
-
         // 홀 카메라의 추적 컴포넌트만 먼저 켜서 도착할 구도를 받아옴
         _hallCamera.enabled = false;
         _hallCamera.gameObject.SetActive(true);

@@ -10,12 +10,16 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 7035cdaf7e1373f4bbc87388d19fa13c, type: 3}
-  m_Name: 10_Gureum
+  m_Name: 54_Gureum
   m_EditorClassIdentifier:
-  _customerID: 11
+  _customerID: 54
   _customerName: "\uad6c\ub984"
   _customerPrefab: {fileID: 0}
   _isSpecialCustomer: 1
   _customerLists:
   - _customerDialogue: "\ucee4\ud53c\ub294 \ube7c\uace0, \uace0\uc18c\ud558\uace0 \ud558\uc580 \uac78 \ucc28\uac11\uac8c \ud55c \uc794 \uc8fc\uc138\uc694."
     _customerOrder: {fileID: 11400000, guid: 60170cf575da41dab20051efacd1b133, type: 2}
+  - _customerDialogue: "\ubaa9\uc774 \ub9c8\ub974\ub124\uc694. \ud1a1 \uc3d8\uc9c0 \uc54a\ub294 \ub9d1\uc740 \ubb3c \ud55c \uc794 \uc8fc\uc138\uc694."
+    _customerOrder: {fileID: 11400000, guid: 072064bf6ce595f459e17c352c86d24e, type: 2}
+  - _customerDialogue: "\ucee4\ud53c\ub294 \ub9d0\uace0, \uae30\ud3ec\uac00 \ud1a1\ud1a1 \ud130\uc9c0\ub294 \ubb3c\ub9cc \ud55c \uc794 \uc8fc\uc138\uc694."
+    _customerOrder: {fileID: 11400000, guid: 18b8546863364091af394cbe0cfbe738, type: 2}
