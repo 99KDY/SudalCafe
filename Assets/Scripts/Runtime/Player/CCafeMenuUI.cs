@@ -8,59 +8,83 @@ public sealed class CCafeMenuUI
     private static readonly Color PanelColor = new Color32(48, 43, 34, 238);
     private static readonly Color TextColor = new Color32(255, 239, 207, 255);
     private static readonly Color SelectedColor = new Color32(255, 205, 118, 255);
+    private const float SidePadding = 16f;
+    private const float ListTop = 53f;
+    private const float ListBottom = 112f;
+    private const float CellHeight = 34f;
+    private const float CellGap = 5f;
 
     private readonly HashSet<CDrinkSO> _selected = new HashSet<CDrinkSO>();
+    private readonly Dictionary<CDrinkSO, Toggle> _toggles = new Dictionary<CDrinkSO, Toggle>();
+    private readonly RectTransform _overlay;
     private readonly RectTransform _panel;
     private readonly Text _message;
+    private readonly ScrollRect _scroll;
+    private readonly GridLayoutGroup _grid;
+    private Vector2 _lastLayoutSize;
+    private HashSet<CDrinkSO> _previousSelection;
 
-    public CCafeMenuUI(RectTransform parent, Font font)
+    public bool IsOpen => _overlay.gameObject.activeInHierarchy;
+
+    public CCafeMenuUI(RectTransform parent, Font font, Action confirm, Action cancel)
     {
-        _panel = CreateRect("Daily Menu", parent);
-        _panel.anchorMin = new Vector2(0f, 0.14f);
-        _panel.anchorMax = new Vector2(0f, 0.86f);
-        _panel.pivot = new Vector2(0f, 0.5f);
-        _panel.anchoredPosition = new Vector2(28f, 0f);
-        _panel.sizeDelta = new Vector2(345f, 0f);
+        _overlay = CreateRect("Daily Menu Overlay", parent);
+        Stretch(_overlay, Vector2.zero, Vector2.zero);
+        _overlay.gameObject.AddComponent<Image>().color = new Color32(21, 16, 12, 128);
+
+        _panel = CreateRect("Daily Menu", _overlay);
+        _panel.anchorMin = _panel.anchorMax = new Vector2(0.5f, 0.5f);
+        _panel.anchoredPosition = Vector2.zero;
         _panel.gameObject.AddComponent<Image>().color = PanelColor;
 
         Text title = CreateText("Title", _panel, font, "오늘의 메뉴", 27);
         title.fontStyle = FontStyle.Bold;
         title.rectTransform.anchorMin = new Vector2(0f, 1f);
         title.rectTransform.anchorMax = Vector2.one;
-        title.rectTransform.offsetMin = new Vector2(18f, -54f);
-        title.rectTransform.offsetMax = new Vector2(-18f, -12f);
+        title.rectTransform.offsetMin = new Vector2(SidePadding, -45f);
+        title.rectTransform.offsetMax = new Vector2(-SidePadding, -8f);
 
         _message = CreateText("Menu Status", _panel, font, string.Empty, 18);
         _message.color = SelectedColor;
         _message.rectTransform.anchorMin = Vector2.zero;
         _message.rectTransform.anchorMax = Vector2.right;
-        _message.rectTransform.offsetMin = new Vector2(18f, 10f);
-        _message.rectTransform.offsetMax = new Vector2(-18f, 66f);
+        _message.rectTransform.offsetMin = new Vector2(SidePadding, 83f);
+        _message.rectTransform.offsetMax = new Vector2(-SidePadding, 108f);
+        _message.resizeTextForBestFit = true;
+        _message.resizeTextMinSize = 12;
+        _message.resizeTextMaxSize = 18;
+
+        Text notice = CreateText("Test Menu Notice", _panel, font,
+            "테스트를 위해 메뉴를 한정합니다. 정식판은 해금된 모든 메뉴를 만들어야 합니다", 16);
+        notice.alignment = TextAnchor.MiddleCenter;
+        notice.color = new Color32(226, 210, 180, 255);
+        notice.resizeTextForBestFit = true;
+        notice.resizeTextMinSize = 11;
+        notice.resizeTextMaxSize = 16;
+        notice.rectTransform.anchorMin = Vector2.zero;
+        notice.rectTransform.anchorMax = Vector2.right;
+        notice.rectTransform.offsetMin = new Vector2(SidePadding, 48f);
+        notice.rectTransform.offsetMax = new Vector2(-SidePadding, 82f);
 
         RectTransform viewport = CreateRect("Menu List", _panel);
-        Stretch(viewport, new Vector2(14f, 72f), new Vector2(-14f, -62f));
+        Stretch(viewport, new Vector2(SidePadding, ListBottom), new Vector2(-SidePadding, -ListTop));
         viewport.gameObject.AddComponent<RectMask2D>();
-        var scroll = _panel.gameObject.AddComponent<ScrollRect>();
-        scroll.viewport = viewport;
-        scroll.horizontal = false;
-        scroll.vertical = true;
-        scroll.movementType = ScrollRect.MovementType.Clamped;
-        scroll.scrollSensitivity = 32f;
+        viewport.gameObject.AddComponent<Image>().color = Color.clear;
+        _scroll = viewport.gameObject.AddComponent<ScrollRect>();
+        _scroll.viewport = viewport;
+        _scroll.horizontal = false;
+        _scroll.movementType = ScrollRect.MovementType.Clamped;
+        _scroll.scrollSensitivity = 32f;
 
         RectTransform list = CreateRect("Drinks", viewport);
         list.anchorMin = new Vector2(0f, 1f);
         list.anchorMax = Vector2.one;
         list.pivot = new Vector2(0.5f, 1f);
         list.sizeDelta = Vector2.zero;
-        var layout = list.gameObject.AddComponent<VerticalLayoutGroup>();
-        layout.spacing = 4f;
-        layout.childControlWidth = true;
-        layout.childControlHeight = true;
-        layout.childForceExpandWidth = true;
-        layout.childForceExpandHeight = false;
-        var fitter = list.gameObject.AddComponent<ContentSizeFitter>();
-        fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-        scroll.content = list;
+        _grid = list.gameObject.AddComponent<GridLayoutGroup>();
+        _grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+        _grid.spacing = new Vector2(8f, CellGap);
+        _scroll.content = list;
 
         CDrinkSO[] drinks = Resources.LoadAll<CDrinkSO>("SODatas/DrinkSO");
         Array.Sort(drinks, (a, b) => a.Id.CompareTo(b.Id));
@@ -69,11 +93,87 @@ public sealed class CCafeMenuUI
             if (drink.SellPrice > 0) AddDrinkToggle(list, drink, font);
         }
 
-        ShowMessage(string.Empty);
+        AddButton(_panel, font, "Cancel Menu", "취소", false, cancel);
+        AddButton(_panel, font, "Confirm Menu", "확인", true, confirm);
+        _overlay.gameObject.SetActive(false);
     }
 
     public HashSet<CDrinkSO> CopySelection() => new HashSet<CDrinkSO>(_selected);
-    public void SetVisible(bool visible) => _panel.gameObject.SetActive(visible);
+
+    public void BeginSelection()
+    {
+        if (IsOpen) return;
+        _previousSelection = CopySelection();
+        _overlay.SetAsLastSibling();
+        if (UnityEngine.EventSystems.EventSystem.current != null)
+            UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(null);
+        _overlay.gameObject.SetActive(true);
+        _lastLayoutSize = Vector2.zero;
+        RefreshLayout();
+        _scroll.verticalNormalizedPosition = 1f;
+        ShowMessage(string.Empty);
+    }
+
+    public void RefreshLayout()
+    {
+        if (!IsOpen) return;
+
+        Vector2 available = _overlay.rect.size;
+        if (available.x <= 32f || available.y <= ListTop + ListBottom || available == _lastLayoutSize) return;
+        _lastLayoutSize = available;
+
+        // Canvas와 모바일 안전 영역 크기를 기준으로 열과 패널 크기를 정합니다.
+        bool wide = available.x >= 610f && available.x >= available.y * 1.15f;
+        int columns = wide ? 2 : 1;
+        int rows = Mathf.CeilToInt((float)_toggles.Count / columns);
+        float contentHeight = rows * CellHeight + Mathf.Max(0, rows - 1) * CellGap;
+        float width = Mathf.Min(wide ? 578f : 350f, available.x - 32f);
+        float heightLimit = Mathf.Min(wide ? 440f : 480f, available.y * (wide ? 0.72f : 0.82f));
+        float height = Mathf.Min(contentHeight + ListTop + ListBottom, heightLimit);
+
+        _panel.sizeDelta = new Vector2(width, height);
+        _grid.constraintCount = columns;
+        _grid.cellSize = new Vector2((width - SidePadding * 2f - _grid.spacing.x * (columns - 1)) / columns, CellHeight);
+        _scroll.content.sizeDelta = new Vector2(0f, contentHeight);
+        _scroll.vertical = contentHeight > height - ListTop - ListBottom + 0.5f;
+        if (!_scroll.vertical)
+        {
+            _scroll.StopMovement();
+            _scroll.content.anchoredPosition = Vector2.zero;
+        }
+    }
+
+    public void FinishSelection(bool accepted)
+    {
+        if (!accepted && _previousSelection != null)
+        {
+            _selected.Clear();
+            _selected.UnionWith(_previousSelection);
+            foreach (var entry in _toggles)
+                entry.Value.SetIsOnWithoutNotify(_selected.Contains(entry.Key));
+        }
+
+        _previousSelection = null;
+        _overlay.gameObject.SetActive(false);
+    }
+
+    private static void AddButton(RectTransform panel, Font font, string name, string caption, bool primary, Action click)
+    {
+        RectTransform rect = CreateRect(name, panel);
+        rect.anchorMin = new Vector2(primary ? 0.5f : 0f, 0f);
+        rect.anchorMax = new Vector2(primary ? 1f : 0.5f, 0f);
+        rect.offsetMin = new Vector2(primary ? 4f : SidePadding, 10f);
+        rect.offsetMax = new Vector2(primary ? -SidePadding : -4f, 44f);
+        Image background = rect.gameObject.AddComponent<Image>();
+        background.color = primary ? SelectedColor : new Color32(81, 66, 48, 255);
+        Button button = rect.gameObject.AddComponent<Button>();
+        button.targetGraphic = background;
+        button.onClick.AddListener(() => click?.Invoke());
+        Text label = CreateText("Label", rect, font, caption, 22);
+        label.alignment = TextAnchor.MiddleCenter;
+        if (primary) label.color = PanelColor;
+        Stretch(label.rectTransform, Vector2.zero, Vector2.zero);
+    }
 
     public void ShowMessage(string message)
     {
@@ -85,11 +185,11 @@ public sealed class CCafeMenuUI
     private void AddDrinkToggle(RectTransform list, CDrinkSO drink, Font font)
     {
         RectTransform row = CreateRect(drink.name, list);
-        row.gameObject.AddComponent<LayoutElement>().preferredHeight = 37f;
         Image background = row.gameObject.AddComponent<Image>();
         background.color = new Color32(81, 66, 48, 255);
         Toggle toggle = row.gameObject.AddComponent<Toggle>();
         toggle.targetGraphic = background;
+        _toggles.Add(drink, toggle);
 
         RectTransform box = CreateRect("Checkbox", row);
         box.anchorMin = box.anchorMax = new Vector2(0f, 0.5f);
@@ -106,7 +206,10 @@ public sealed class CCafeMenuUI
         mark.raycastTarget = false;
         toggle.graphic = mark;
 
-        Text label = CreateText("Drink Name", row, font, drink.DisplayName, 21);
+        Text label = CreateText("Drink Name", row, font, drink.DisplayName, 20);
+        label.resizeTextForBestFit = true;
+        label.resizeTextMinSize = 12;
+        label.resizeTextMaxSize = 20;
         Stretch(label.rectTransform, new Vector2(42f, 0f), new Vector2(-8f, 0f));
 
         // DrinkSO 1, 3, 4는 에스프레소, 아메리카노, 카페라떼

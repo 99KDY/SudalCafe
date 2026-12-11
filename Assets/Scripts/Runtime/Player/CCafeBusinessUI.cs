@@ -33,7 +33,16 @@ public class CCafeBusinessUI : MonoBehaviour
     public void Bind(CCafeOtter otter, CShootingManager shooting)
     {
         EnsureBalanceDisplay();
-        Menu = new CCafeMenuUI(_mobileSafeArea != null ? _mobileSafeArea : (RectTransform)transform, _progressText.font);
+        Menu = new CCafeMenuUI(_mobileSafeArea != null ? _mobileSafeArea : (RectTransform)transform,
+            _progressText.font, () =>
+            {
+                PlayClick();
+                otter.ConfirmStartBusiness();
+            }, () =>
+            {
+                PlayClick();
+                otter.CancelBusinessMenu();
+            });
         _startButton.onClick.AddListener(PlayClick);
         _startButton.onClick.AddListener(otter.TryStartBusiness);
         _resetCupButton.onClick.AddListener(PlayClick);
@@ -44,6 +53,12 @@ public class CCafeBusinessUI : MonoBehaviour
             _debugCloseButton.onClick.AddListener(() => DebugCloseBusiness(shooting));
         }
         Refresh();
+    }
+
+    public void OpenMenu()
+    {
+        if (_hallSticks.activeSelf) ResetMoveStick();
+        Menu?.BeginSelection();
     }
 
     private static void PlayClick() => CSoundManager.Instance?.PlaySE(EEffectSound.UIClick);
@@ -72,6 +87,7 @@ public class CCafeBusinessUI : MonoBehaviour
             FitMobileSafeArea(UnityEngine.Device.Screen.safeArea,
                 new Vector2(UnityEngine.Device.Screen.width, UnityEngine.Device.Screen.height));
         }
+        Menu?.RefreshLayout();
         if (_balanceText != null && _displayedBalance != manager.Balance)
         {
             _displayedBalance = manager.Balance;
@@ -87,7 +103,6 @@ public class CCafeBusinessUI : MonoBehaviour
         bool open = _displayedState == EBusinessState.Open;
         _openPanel.SetActive(open);
         _closedPanel.SetActive(!open);
-        Menu?.SetVisible(!open);
         _keyboardKeycap.SetActive(!mobile);
         if (_hallSticks.activeSelf && (!mobile || open)) ResetMoveStick();
         _hallSticks.SetActive(mobile && !open);
