@@ -1,0 +1,224 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+[ExecuteAlways]
+public class COtterFurLighting : MonoBehaviour
+{
+    private const int _DEPTH_SIZE = 2048;
+    private const int _TAIL_POINTS = 6;
+
+    private static readonly int _KEY_LIGHT_ID = Shader.PropertyToID("_KeyLight");
+    private static readonly int _CAPTURE_ID = Shader.PropertyToID("_OtterKeyCapture");
+    private static readonly int _DEPTH_ID = Shader.PropertyToID("_OtterKeyDepth");
+    private static readonly int _MATRIX_ID = Shader.PropertyToID("_OtterKeyMatrix");
+    private static readonly int _PARAMS_ID = Shader.PropertyToID("_OtterKeyParams");
+    private static readonly int _TAIL_ID = Shader.PropertyToID("_OtterTail");
+    private static readonly int _TAIL_READY_ID = Shader.PropertyToID("_OtterTailReady");
+
+    [SerializeField] private Shader _depthShader;
+    [SerializeField, Min(0f)] private float _padding = 0.1f;
+    [SerializeField, Min(0f)] private float _depthBias = 0.006f;
+    [SerializeField] private string _tailBonePrefix = "tail_0";
+    [SerializeField, Min(0f)] private float _tailTipExtend = 1f;
+
+    private readonly List<SkinnedMeshRenderer> _children = new List<SkinnedMeshRenderer>();
+    private readonly List<Renderer> _casters = new List<Renderer>();
+    private RenderTexture _depth;
+    private Material _depthMaterial;
+    private CommandBuffer _commands;
+    private readonly List<Transform> _tailBones = new List<Transform>();
+    private readonly Vector4[] _tailPoints = new Vector4[_TAIL_POINTS];
+
+    private void OnEnable()
+    {
+        FindTailBones();
+        PushTail();
+        RenderKeyDepth();
+    }
+
+    private void LateUpdate()
+    {
+        PushTail();
+        RenderKeyDepth();
+    }
+
+    private void OnDisable()
+    {
+        Shader.SetGlobalVector(_PARAMS_ID, Vector4.zero);
+        Shader.SetGlobalFloat(_TAIL_READY_ID, 0f);
+
+        if (_depth != null)
+        {
+            _depth.Release();
+            ReleaseObject(_depth);
+            _depth = null;
+        }
+
+        if (_depthMaterial != null)
+        {
+            ReleaseObject(_depthMaterial);
+            _depthMaterial = null;
+        }
+
+        _commands?.Release();
+        _commands = null;
+    }
+
+    private void RenderKeyDepth()
+    {
+        if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) return;
+
+        Material material = GetDepthMaterial();
+
+        if (material == null || !CollectCasters(out Vector3 toLight)) return;
+
+        Bounds bounds = _casters[0].bounds;
+
+        foreach (Renderer caster in _casters)
+        {
+            bounds.Encapsulate(caster.bounds);
+        }
+
+        bounds.Expand(_padding);
+        Matrix4x4 capture = BuildKeyMatrix(bounds, -toLight, out float depthRange);
+        EnsureDepthTarget();
+
+        _commands ??= new CommandBuffer { name = "Otter Key Depth" };
+        _commands.Clear();
+        _commands.SetRenderTarget(_depth);
+        _commands.ClearRenderTarget(true, true, Color.white);
+        _commands.SetGlobalMatrix(_CAPTURE_ID, capture);
+
+        foreach (Renderer caster in _casters)
+        {
+            int submeshCount = caster is SkinnedMeshRenderer skinned && skinned.sharedMesh != null
+                ? skinned.sharedMesh.subMeshCount
+                : 0;
+
+            for (int submesh = 0; submesh < submeshCount; submesh++)
+            {
+                _commands.DrawRenderer(caster, material, submesh, 0);
+            }
+        }
+
+        Graphics.ExecuteCommandBuffer(_commands);
+        Shader.SetGlobalTexture(_DEPTH_ID, _depth);
+        Shader.SetGlobalMatrix(_MATRIX_ID, capture);
+        Shader.SetGlobalVector(_PARAMS_ID, new Vector4(1f, _depthBias / depthRange, 1f / _DEPTH_SIZE, 0f));
+    }
+
+    private void FindTailBones()
+    {
+        _tailBones.Clear();
+
+        foreach (Transform bone in GetComponentsInChildren<Transform>(true))
+        {
+            if (bone.name.StartsWith(_tailBonePrefix)) _tailBones.Add(bone);
+        }
+
+        _tailBones.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
+    }
+
+    // 뼈 위치 다섯 + 끝(마지막 뼈를 한 마디 더 늘인 자리). 셰이더가 이 줄에서 가장 가까운 점 → 둥근 노멀.
+    private void PushTail()
+    {
+        if (_tailBones.Count != _TAIL_POINTS - 1 || _tailBones.Exists(bone => bone == null))
+        {
+            Shader.SetGlobalFloat(_TAIL_READY_ID, 0f);
+
+            return;
+        }
+
+        for (int i = 0; i < _tailBones.Count; i++)
+        {
+            _tailPoints[i] = _tailBones[i].position;
+        }
+
+        Vector3 last = _tailBones[_tailBones.Count - 1].position;
+        Vector3 before = _tailBones[_tailBones.Count - 2].position;
+        _tailPoints[_TAIL_POINTS - 1] = last + (last - before) * _tailTipExtend;
+        Shader.SetGlobalVectorArray(_TAIL_ID, _tailPoints);
+        Shader.SetGlobalFloat(_TAIL_READY_ID, 1f);
+    }
+
+    private bool CollectCasters(out Vector3 toLight)
+    {
+        toLight = Vector3.up;
+        _casters.Clear();
+        GetComponentsInChildren(false, _children);
+
+        foreach (SkinnedMeshRenderer child in _children)
+        {
+            Material shared = child.sharedMaterial;
+
+            if (shared == null || !shared.HasProperty(_KEY_LIGHT_ID)) continue;
+
+            if (_casters.Count == 0) toLight = ((Vector3)shared.GetVector(_KEY_LIGHT_ID)).normalized;
+
+            _casters.Add(child);
+        }
+
+        return _casters.Count > 0 && toLight.sqrMagnitude > 0f;
+    }
+
+    // 월드 → 빛 쪽에서 본 상자: xy = 깊이 지도 uv, z = 빛에서 멀어지는 깊이(0~1).
+    private static Matrix4x4 BuildKeyMatrix(Bounds bounds, Vector3 lightForward, out float depthRange)
+    {
+        Vector3 up = Mathf.Abs(lightForward.y) > 0.99f ? Vector3.forward : Vector3.up;
+        Matrix4x4 toLight = Matrix4x4.Rotate(Quaternion.Inverse(Quaternion.LookRotation(lightForward, up)));
+        Vector3 min = Vector3.positiveInfinity;
+        Vector3 max = Vector3.negativeInfinity;
+
+        for (int i = 0; i < 8; i++)
+        {
+            Vector3 corner = bounds.center + Vector3.Scale(bounds.extents,
+                new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f));
+            Vector3 local = toLight.MultiplyPoint3x4(corner);
+            min = Vector3.Min(min, local);
+            max = Vector3.Max(max, local);
+        }
+
+        Vector3 size = Vector3.Max(max - min, Vector3.one * 0.001f);
+        Vector3 scale = new Vector3(1f / size.x, 1f / size.y, 1f / size.z);
+        depthRange = size.z;
+
+        return Matrix4x4.TRS(Vector3.Scale(-min, scale), Quaternion.identity, scale) * toLight;
+    }
+
+    private void EnsureDepthTarget()
+    {
+        if (_depth != null) return;
+
+        RenderTextureFormat format = SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.RFloat)
+            ? RenderTextureFormat.RFloat
+            : RenderTextureFormat.RHalf;
+        _depth = new RenderTexture(_DEPTH_SIZE, _DEPTH_SIZE, 24, format, RenderTextureReadWrite.Linear)
+        {
+            name = "Otter Key Depth",
+            filterMode = FilterMode.Point,
+            wrapMode = TextureWrapMode.Clamp,
+            hideFlags = HideFlags.HideAndDontSave
+        };
+        _depth.Create();
+    }
+
+    private Material GetDepthMaterial()
+    {
+        if (_depthMaterial != null) return _depthMaterial;
+
+        Shader shader = _depthShader != null ? _depthShader : Shader.Find("Hidden/SudalCafe/Otter Key Depth");
+
+        if (shader == null) return null;
+
+        _depthMaterial = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
+
+        return _depthMaterial;
+    }
+
+    private static void ReleaseObject(Object target)
+    {
+        if (Application.isPlaying) Destroy(target);
+        else DestroyImmediate(target);
+    }
+}

@@ -40,6 +40,7 @@ public class CFinishedDrinkTray : MonoBehaviour
     private int _transferSlot = -1;
     private Vector3 _transferStart;
     private float _transferTime;
+    private bool _handCarry;
 
     public bool IsDragging => _dragIndex >= 0;
     public bool IsTransferring => _transferSlot >= 0;
@@ -78,7 +79,7 @@ public class CFinishedDrinkTray : MonoBehaviour
     private void LateUpdate()
     {
         PositionSlots();
-        if (IsTransferring) AdvanceTransfer(Time.deltaTime);
+        if (IsTransferring && !_handCarry) AdvanceTransfer(Time.deltaTime);
     }
 
     private void AdvanceTransfer(float deltaTime)
@@ -141,6 +142,40 @@ public class CFinishedDrinkTray : MonoBehaviour
         _cupModels[index].position = _transferStart;
         RefreshSlot(index);
         return true;
+    }
+
+    /// <summary>완성 음료를 빈 칸에 등록하고, 수달이 손으로 옮길 복사 컵을 넘긴다.</summary>
+    /// <param name="cupModel">칸에 놓일 복사 컵. 지금은 레일 위 컵 자리에 있다.</param>
+    /// <param name="slotPosition">컵 바닥이 닿을 칸 윗면 위치</param>
+    /// <param name="bottomOffset">복사 컵 원점이 컵 바닥보다 높은 거리</param>
+    public bool TryStoreByHand(CDrinkSO drink, Transform sourceCup, out Transform cupModel, out Vector3 slotPosition,
+        out float bottomOffset)
+    {
+        cupModel = null;
+        slotPosition = default;
+        bottomOffset = 0f;
+
+        if (!TryStore(drink, sourceCup)) return false;
+
+        _handCarry = true;
+        cupModel = _cupModels[_transferSlot];
+        slotPosition = GetSlotPosition(_transferSlot);
+        bottomOffset = _cupBottomOffsets[_transferSlot];
+
+        return true;
+    }
+
+    /// <summary>수달이 손에서 놓은 컵을 칸에 앉히고 보관을 마친다.</summary>
+    public void FinishHandStore()
+    {
+        if (!_handCarry || !IsTransferring) return;
+
+        int index = _transferSlot;
+        _handCarry = false;
+        _transferSlot = -1;
+        PlaceCupModel(index, GetSlotPosition(index));
+        RefreshSlot(index);
+        CSoundManager.Instance?.PlaySE(EEffectSound.CupCatch);
     }
 
     private void PrepareCupModel(int index, CDrink prefab, Transform sourceCup)
@@ -332,6 +367,7 @@ public class CFinishedDrinkTray : MonoBehaviour
     {
         CancelDrag();
         _transferSlot = -1;
+        _handCarry = false;
         System.Array.Clear(_drinks, 0, _drinks.Length);
         for (int i = 0; i < SlotCount; i++)
         {

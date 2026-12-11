@@ -52,6 +52,15 @@ public class CCafeOtter : MonoBehaviour
     [SerializeField, Range(0f, 1f)] private float _aimTurnScale = 0.3f;
     [SerializeField, Range(0f, 1f)] private float _throwSkipRatio = 0.6f;
 
+    [Header("컵 받으러 가기")]
+    [SerializeField] private CCupCatchCarrier _catchCarrier;
+    [Tooltip("던지고 이 시간이 지나면 던지기 마무리 동작을 끊고 컵이 돌아올 자리로 걸어감")]
+    [SerializeField, Min(0f)] private float _catchStartTime = 0.35f;
+    [Tooltip("컵이 레일에 닿기 이만큼 전에 받을 자리에 도착하게 걸음 속도를 맞춤")]
+    [SerializeField, Min(0f)] private float _catchLeadTime = 0.12f;
+    [Tooltip("받으러 갈 때 걸음 속도의 최소·최대(m/s)")]
+    [SerializeField] private Vector2 _catchSpeedRange = new Vector2(0.96f, 2.56f);
+
     [Header("타이틀")]
     [SerializeField] private Canvas _titleUiPrefab;
     [SerializeField] private Vector3 _titleCameraOffset = new Vector3(4.5f, 2.4f, -2.1f);
@@ -67,6 +76,9 @@ public class CCafeOtter : MonoBehaviour
     private CAudioSettingsUI _audioSettings;
     private Pose _workCameraPose;
     private float _workCameraSize;
+
+    /// <summary>작업대에서 컵을 다루는 중인지.</summary>
+    public bool IsWorking => _mode == EMode.Work;
 
     private void Start()
     {
@@ -131,7 +143,7 @@ public class CCafeOtter : MonoBehaviour
             if (pressedF && _entryArea.bounds.Contains(transform.position + Vector3.up * 0.1f))
             {
                 _controller.enabled = false;
-                _station = GetStandPosition();
+                _station = GetStandPosition(_cup.position);
                 transform.position = new Vector3(transform.position.x, _station.y, transform.position.z);
                 _mode = EMode.Approach;
 
@@ -167,7 +179,7 @@ public class CCafeOtter : MonoBehaviour
 
         // 작업대에 있는 여울이를 낮은 각도로 보여줌. 영업용 카메라 위치는 따로 기억해둠.
         _controller.enabled = false;
-        Vector3 station = GetStandPosition();
+        Vector3 station = GetStandPosition(_cup.position);
         transform.SetPositionAndRotation(station, _standAnchor.rotation);
         Vector3 focus = station + new Vector3(0.45f, 0.28f, 0.25f);
         Transform cameraTransform = _workCamera.transform;
@@ -237,7 +249,7 @@ public class CCafeOtter : MonoBehaviour
 
         // 홀 어디서 영업을 시작해도 가구를 통과하지 않게 작업 위치로 바로 이동
         _controller.enabled = false;
-        _station = GetStandPosition();
+        _station = GetStandPosition(_cup.position);
         transform.SetPositionAndRotation(_station, _standAnchor.rotation);
         _mode = EMode.Work;
         SetWorkView(true);
@@ -281,11 +293,26 @@ public class CCafeOtter : MonoBehaviour
         SetMotion(moving ? movement : EMotion.Idle);
     }
 
-    private Vector3 GetStandPosition()
+    private Vector3 GetStandPosition(Vector3 cupPosition)
     {
         Vector3 axis = _standAnchor.right;
 
-        return _standAnchor.position + axis * (Vector3.Dot(_cup.position, axis) - _cupOrigin);
+        return _standAnchor.position + axis * (Vector3.Dot(cupPosition, axis) - _cupOrigin);
+    }
+
+    /// <summary>지금 컵 앞 작업 자리와 작업대를 보는 방향을 돌려준다.</summary>
+    public Pose GetWorkPose()
+    {
+        return new Pose(GetStandPosition(_cup.position), _standAnchor.rotation);
+    }
+
+    /// <summary>그 자리에 온 컵을 받을 수 있게 작업 자리에 서 있는지 확인한다.</summary>
+    public bool IsStandingFor(Vector3 cupPosition)
+    {
+        Vector3 offset = GetStandPosition(cupPosition) - transform.position;
+        offset.y = 0f;
+
+        return _mode == EMode.Work && offset.sqrMagnitude < 0.0001f;
     }
 
     private void MoveAtStation()
@@ -318,17 +345,37 @@ public class CCafeOtter : MonoBehaviour
             return;
         }
 
+        if (_catchCarrier != null && _catchCarrier.IsBusy) return;
+
+        Vector3 catchPoint = default;
+        float secondsLeft = 0f;
+        bool catching = _catchCarrier != null && _shooting.TryGetCatchPoint(out catchPoint, out secondsLeft);
+
         if (_animator.GetInteger(_MOTION_HASH) == (int)EMotion.CupThrow)
         {
             AnimatorStateInfo state = _animator.GetCurrentAnimatorStateInfo(0);
+            float endTime = catching ? _catchStartTime / Mathf.Max(state.length, 0.01f) : 1f;
 
-            if (state.fullPathHash != _THROW_STATE_HASH || state.normalizedTime < 1f) return;
+            if (state.fullPathHash != _THROW_STATE_HASH || state.normalizedTime < endTime) return;
         }
 
-        if (!_shooting.InFlight) _station = GetStandPosition();
+        float speed = _railSpeed;
+
+        if (catching)
+        {
+            // 컵이 레일에 닿기 조금 전에 도착할 만큼만 걸어 마중 나간다.
+            _station = GetStandPosition(catchPoint);
+            float distance = Vector3.Distance(transform.position, _station);
+            float timeLeft = Mathf.Max(secondsLeft - _catchLeadTime, 0.05f);
+            speed = Mathf.Clamp(distance / timeLeft, _catchSpeedRange.x, _catchSpeedRange.y);
+        }
+        else if (!_shooting.InFlight)
+        {
+            _station = GetStandPosition(_cup.position);
+        }
 
         float side = Vector3.Dot(_station - transform.position, _standAnchor.right);
-        transform.position = Vector3.MoveTowards(transform.position, _station, _railSpeed * Time.deltaTime);
+        transform.position = Vector3.MoveTowards(transform.position, _station, speed * Time.deltaTime);
 
         if (_shooting.IsAiming)
         {
