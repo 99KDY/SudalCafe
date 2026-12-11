@@ -6,47 +6,52 @@ using UnityEngine.Rendering;
 public class COtterFurLighting : MonoBehaviour
 {
     private const int _DEPTH_SIZE = 2048;
-    private const int _TAIL_POINTS = 6;
 
     private static readonly int _KEY_LIGHT_ID = Shader.PropertyToID("_KeyLight");
     private static readonly int _CAPTURE_ID = Shader.PropertyToID("_OtterKeyCapture");
     private static readonly int _DEPTH_ID = Shader.PropertyToID("_OtterKeyDepth");
     private static readonly int _MATRIX_ID = Shader.PropertyToID("_OtterKeyMatrix");
     private static readonly int _PARAMS_ID = Shader.PropertyToID("_OtterKeyParams");
-    private static readonly int _TAIL_ID = Shader.PropertyToID("_OtterTail");
-    private static readonly int _TAIL_READY_ID = Shader.PropertyToID("_OtterTailReady");
+    private static readonly int _VIEW_DEPTH_ID = Shader.PropertyToID("_OtterViewDepth");
+    private static readonly int _VIEW_READY_ID = Shader.PropertyToID("_OtterViewReady");
 
     [SerializeField] private Shader _depthShader;
     [SerializeField, Min(0f)] private float _padding = 0.1f;
     [SerializeField, Min(0f)] private float _depthBias = 0.006f;
-    [SerializeField] private string _tailBonePrefix = "tail_0";
-    [SerializeField, Min(0f)] private float _tailTipExtend = 1f;
 
     private readonly List<SkinnedMeshRenderer> _children = new List<SkinnedMeshRenderer>();
     private readonly List<Renderer> _casters = new List<Renderer>();
     private RenderTexture _depth;
     private Material _depthMaterial;
     private CommandBuffer _commands;
-    private readonly List<Transform> _tailBones = new List<Transform>();
-    private readonly Vector4[] _tailPoints = new Vector4[_TAIL_POINTS];
+    private readonly HashSet<Camera> _viewCameras = new HashSet<Camera>();
+    private CommandBuffer _viewCommands;
 
     private void OnEnable()
     {
-        FindTailBones();
-        PushTail();
+        Camera.onPreCull += AttachViewDepth;
         RenderKeyDepth();
     }
 
     private void LateUpdate()
     {
-        PushTail();
         RenderKeyDepth();
     }
 
     private void OnDisable()
     {
         Shader.SetGlobalVector(_PARAMS_ID, Vector4.zero);
-        Shader.SetGlobalFloat(_TAIL_READY_ID, 0f);
+        Shader.SetGlobalFloat(_VIEW_READY_ID, 0f);
+        Camera.onPreCull -= AttachViewDepth;
+
+        foreach (Camera target in _viewCameras)
+        {
+            if (target != null) target.RemoveCommandBuffer(CameraEvent.BeforeForwardOpaque, _viewCommands);
+        }
+
+        _viewCameras.Clear();
+        _viewCommands?.Release();
+        _viewCommands = null;
 
         if (_depth != null)
         {
@@ -106,40 +111,42 @@ public class COtterFurLighting : MonoBehaviour
         Shader.SetGlobalTexture(_DEPTH_ID, _depth);
         Shader.SetGlobalMatrix(_MATRIX_ID, capture);
         Shader.SetGlobalVector(_PARAMS_ID, new Vector4(1f, _depthBias / depthRange, 1f / _DEPTH_SIZE, 0f));
+        RecordViewDepth(material);
     }
 
-    private void FindTailBones()
+    private void RecordViewDepth(Material material)
     {
-        _tailBones.Clear();
+        _viewCommands ??= new CommandBuffer { name = "Otter View Depth" };
+        _viewCommands.Clear();
+        _viewCommands.GetTemporaryRT(_VIEW_DEPTH_ID, -1, -1, 24, FilterMode.Point, RenderTextureFormat.RFloat,
+            RenderTextureReadWrite.Linear);
+        _viewCommands.SetRenderTarget(_VIEW_DEPTH_ID);
+        _viewCommands.ClearRenderTarget(true, true, Color.clear);
 
-        foreach (Transform bone in GetComponentsInChildren<Transform>(true))
+        foreach (Renderer caster in _casters)
         {
-            if (bone.name.StartsWith(_tailBonePrefix)) _tailBones.Add(bone);
+            int submeshCount = caster is SkinnedMeshRenderer skinned && skinned.sharedMesh != null
+                ? skinned.sharedMesh.subMeshCount
+                : 0;
+
+            for (int submesh = 0; submesh < submeshCount; submesh++)
+            {
+                _viewCommands.DrawRenderer(caster, material, submesh, 1);
+            }
         }
 
-        _tailBones.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
+        _viewCommands.SetRenderTarget(BuiltinRenderTextureType.CameraTarget);
+        Shader.SetGlobalFloat(_VIEW_READY_ID, 1f);
     }
 
-    // 뼈 위치 다섯 + 끝(마지막 뼈를 한 마디 더 늘인 자리). 셰이더가 이 줄에서 가장 가까운 점 → 둥근 노멀.
-    private void PushTail()
+    private void AttachViewDepth(Camera target)
     {
-        if (_tailBones.Count != _TAIL_POINTS - 1 || _tailBones.Exists(bone => bone == null))
-        {
-            Shader.SetGlobalFloat(_TAIL_READY_ID, 0f);
+        if (_viewCommands == null || _viewCameras.Contains(target)) return;
 
-            return;
-        }
+        if (target.cameraType != CameraType.Game && target.cameraType != CameraType.SceneView) return;
 
-        for (int i = 0; i < _tailBones.Count; i++)
-        {
-            _tailPoints[i] = _tailBones[i].position;
-        }
-
-        Vector3 last = _tailBones[_tailBones.Count - 1].position;
-        Vector3 before = _tailBones[_tailBones.Count - 2].position;
-        _tailPoints[_TAIL_POINTS - 1] = last + (last - before) * _tailTipExtend;
-        Shader.SetGlobalVectorArray(_TAIL_ID, _tailPoints);
-        Shader.SetGlobalFloat(_TAIL_READY_ID, 1f);
+        target.AddCommandBuffer(CameraEvent.BeforeForwardOpaque, _viewCommands);
+        _viewCameras.Add(target);
     }
 
     private bool CollectCasters(out Vector3 toLight)

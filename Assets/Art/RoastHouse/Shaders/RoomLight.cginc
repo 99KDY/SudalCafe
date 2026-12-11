@@ -34,6 +34,9 @@ float4 _RoomCut;
 sampler2D _RoomSunDepth;
 float4x4 _RoomSunMatrix;
 float _RoomSunDepthReady;
+float _RoomSunDepthSize;
+sampler2D _RoomMoverDepth;
+float _RoomMoverReady;
 
 float RoomLuma(float3 c)
 {
@@ -67,6 +70,89 @@ float RoomSunVisibility(float3 world, float bias)
     }
 
     return step(c.z - bias, tex2Dlod(_RoomSunDepth, float4(c.xy, 0, 0)).r);
+}
+
+float RoomSunDepthAt(float2 uv)
+{
+    float d = tex2Dlod(_RoomSunDepth, float4(uv, 0, 0)).r;
+
+    return _RoomMoverReady > .5 ? min(d, tex2Dlod(_RoomMoverDepth, float4(uv, 0, 0)).r) : d;
+}
+
+float RoomSunCompare(float2 uv, float z)
+{
+    float2 p = uv * _RoomSunDepthSize - .5;
+    float2 f = frac(p);
+    float2 b = (floor(p) + .5) / _RoomSunDepthSize;
+    float t = 1. / _RoomSunDepthSize;
+    float a = step(z, RoomSunDepthAt(b));
+    float c = step(z, RoomSunDepthAt(b + float2(t, 0)));
+    float d = step(z, RoomSunDepthAt(b + float2(0, t)));
+    float e = step(z, RoomSunDepthAt(b + t));
+
+    return lerp(lerp(a, c, f.x), lerp(d, e, f.x), f.y);
+}
+
+float RoomSunSoft(float3 world, float3 n)
+{
+    float uvPerMeter = length(_RoomSunMatrix[0].xyz);
+    float depthPerMeter = length(_RoomSunMatrix[2].xyz);
+    float texel = 1 / (uvPerMeter * _RoomSunDepthSize);
+    float3 c = mul(_RoomSunMatrix, float4(world + n * (.02 + texel * 2), 1)).xyz;
+
+    if (c.x < 0 || c.y < 0 || c.x > 1 || c.y > 1 || c.z > 1)
+    {
+        return 1;
+    }
+
+    float z = c.z - (.006 + texel * 2) * depthPerMeter;
+    float search = .42 * uvPerMeter;
+    float sum = 0, count = 0;
+
+    float2x2 turn = float2x2(.921, -.389, .389, .921);
+
+    for (int y = 0; y < 6; y++)
+    {
+        for (int x = 0; x < 6; x++)
+        {
+            float d = RoomSunDepthAt(c.xy + mul(turn, (float2(x, y) - 2.5) / 2.5) * search);
+
+            if (d < z)
+            {
+                sum += d;
+                count += 1;
+            }
+        }
+    }
+
+    if (count < .5)
+    {
+        return 1;
+    }
+
+    float gap = (z - sum / count) / depthPerMeter;
+    float pen = clamp(gap * .0279 * uvPerMeter, 1.2 / _RoomSunDepthSize, search * 1.3);
+    float lit = 0;
+
+    for (int v = 0; v < 7; v++)
+    {
+        for (int u = 0; u < 7; u++)
+        {
+            lit += RoomSunCompare(c.xy + mul(turn, (float2(u, v) - 3) / 3) * pen, z);
+        }
+    }
+
+    return lit / 49;
+}
+
+float RoomSunShadow(float3 world, float3 n, float unityShadow)
+{
+    if (_RoomSunDepthReady < .5 || _RoomMoverReady < .5)
+    {
+        return unityShadow;
+    }
+
+    return RoomSunSoft(world, n);
 }
 
 // Water ripple light thrown up onto the faces above the bench tank.

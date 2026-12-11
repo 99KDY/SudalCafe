@@ -24,18 +24,22 @@ Shader "SudalCafe/Heyseong/Interior"
         ZWrite [_HallWallZWrite]
         Pass
         {
+            Tags { "LightMode"="ForwardBase" }
             CGPROGRAM
-            #pragma target 3.0
+            #pragma target 3.5
             #pragma vertex vert
             #pragma fragment frag
+            #pragma multi_compile_fwdbase nolightmap nodynlightmap novertexlight
             #include "UnityCG.cginc"
-            float _HeyseongDepthInkActive;
+            #include "AutoLight.cginc"
+            #include "../../RoastHouse/Shaders/RoomLight.cginc"
+            float _HeyseongDepthInkActive, _RoomLightActive;
             sampler2D _MainTex, _Contact;
             float4 _Pigment, _Plaster, _Finish;
             float _Joint, _FloorLift, _FloorJoint, _HallWallOpacity;
             struct Vertex
             {
-                float4 pos : POSITION;
+                float4 vertex : POSITION;
                 float3 n : NORMAL;
                 float2 uv : TEXCOORD0;
                 float4 edges : TEXCOORD1;
@@ -47,15 +51,17 @@ Shader "SudalCafe/Heyseong/Interior"
                 float3 n : TEXCOORD1;
                 float2 uv : TEXCOORD2;
                 float4 edges : TEXCOORD3;
+                SHADOW_COORDS(4)
             };
             Varyings vert(Vertex v)
             {
                 Varyings o;
-                o.pos = UnityObjectToClipPos(v.pos);
-                o.world = mul(unity_ObjectToWorld, v.pos).xyz;
+                o.pos = UnityObjectToClipPos(v.vertex);
+                o.world = mul(unity_ObjectToWorld, v.vertex).xyz;
                 o.n = UnityObjectToWorldNormal(v.n);
                 o.uv = v.uv;
                 o.edges = v.edges;
+                TRANSFER_SHADOW(o);
 
                 return o;
             }
@@ -84,7 +90,50 @@ Shader "SudalCafe/Heyseong/Interior"
 
                 return pane.w / (pane.w + .23 * d2) * (.1 + .9 * max(0, dot(n, d * rsqrt(d2))));
             }
-            float4 frag(Varyings i) : SV_Target
+            float3 roomLit(Varyings i, float3 albedo, float3 n)
+            {
+                float3 p = ToPaintSpace(i.world);
+                float3 v = normalize(_WorldSpaceCameraPos - i.world);
+                float rough = saturate((_Finish.z - .3) / .5);
+                float spec = lerp(1, .1, rough), gloss = lerp(.985, .965, rough);
+                float metal = saturate((_Finish.y - .3) * 4);
+                float edgeSheen = .22 * (1 - saturate((_Finish.z - .35) / .15));
+                float3 sunDir = _RoomSunDir.xyz, sunColor = _RoomSunColor.rgb;
+                float nl = dot(n, sunDir);
+                float shadow = nl > 0 ? RoomSunShadow(i.world, n, SHADOW_ATTENUATION(i)) : 0;
+                float lit = smoothstep(.015, .11, nl) * smoothstep(.28, .72, shadow);
+                float form = lerp(.72, 1, smoothstep(.06, .62, nl));
+                float3 indirectLight = RoomIndirect(p, n);
+                float luminance = max(RoomLuma(indirectLight), 1e-4);
+                float logLuminance = log2(luminance) * 2;
+                float bandedLogLuminance = floor(logLuminance) + smoothstep(.3, .7, frac(logLuminance));
+                indirectLight *= lerp(1, exp2((bandedLogLuminance - logLuminance) * .5), _RoomBand * .72);
+                indirectLight *= lerp(lerp(float3(1, 1, 1), float3(.86, .85, 1.05), _RoomShadowCool),
+                    float3(1.03, 1, .95), smoothstep(.06, .55, luminance));
+                float3 s = sunColor * lit * form;
+                float3 col = albedo * (indirectLight + s);
+                float edge = lit * (1 - lit) * 4;
+                col += albedo * albedo * sunColor * edge * .32;
+                float3 h = normalize(sunDir + v);
+                float g = smoothstep(gloss - .012, gloss + .012, max(dot(n, h), 0));
+                col += lerp(float3(1, .95, .86), albedo * 1.7 + .08, metal) * sunColor * g * lit * spec;
+                float3 r = reflect(-v, n);
+
+                if (metal > 0)
+                {
+                    float3 env = RoomEnv(r, p);
+                    float lv = max(RoomLuma(env), 1e-4);
+                    float lvq = floor(lv * 4) / 4 + smoothstep(.35, .65, frac(lv * 4)) / 4;
+                    env *= lerp(1, lvq / lv, .6);
+                    col = lerp(col, albedo * (env * 1.15 + indirectLight * .35 + s * .55), metal);
+                }
+
+                col += RoomEnv(r, p) * pow(1 - max(dot(n, v), 0), 4) * edgeSheen;
+                col += albedo * (_RoomSkyColor.rgb * .55 + sunColor * .25) * RoomPoolShimmer(p, n);
+
+                return col;
+            }
+            float4 frag(Varyings i, float facing : VFACE) : SV_Target
             {
 
                 float3 p = (i.world - float3(.0095, .7935 + _FloorLift, .00325)) *
@@ -118,6 +167,11 @@ Shader "SudalCafe/Heyseong/Interior"
                 float3 inked = pigment * shade * (.97 + .10 * sky + .05 * above) +
                                float3(1, .85, .63) * smoothstep(.79, .91, sheen) * (.018 + .21 * _Finish.y);
                 painted = lerp(painted, inked, .88);
+
+                if (_RoomLightActive > .5)
+                {
+                    painted = roomLit(i, color, normalize(i.n) * (facing > 0 ? 1 : -1));
+                }
 
                 if (_Plaster.w > .5)
                 {
