@@ -54,6 +54,7 @@ public class CShootingManager : MonoBehaviour
     [SerializeField] private CFinishedDrinkTray _finishedDrinks;
     [Tooltip("레일로 돌아온 완성 컵을 수달이 받아 보관대 칸에 놓게 함. 비우면 컵이 칸으로 바로 날아감")]
     [SerializeField] private CCupCatchCarrier _catchCarrier;
+    [SerializeField] private CWhippedCreamExperiment _whippedCreamExperiment;
 
     [Header("조준 미리보기")]
     [SerializeField] private bool _showPredictedDrink = true;
@@ -162,7 +163,8 @@ public class CShootingManager : MonoBehaviour
 
     public bool CanPlaceMachine => _nextPathPoint == 0 && _dragMode == DragMode.None
         && (_finishedDrinks == null || !_finishedDrinks.IsDragging)
-        && (_machineManageUI == null || !_machineManageUI.IsHolding);
+        && (_machineManageUI == null || !_machineManageUI.IsHolding)
+        && (_whippedCreamExperiment == null || !_whippedCreamExperiment.IsDragging);
 
     public event System.Action Launched;
     public bool InFlight => _nextPathPoint > 0;
@@ -238,6 +240,12 @@ public class CShootingManager : MonoBehaviour
 
         if (settingsBlockInput) return;
 
+        if (_whippedCreamExperiment != null && _whippedCreamExperiment.IsDragging)
+        {
+            if (keys != null && keys.escapeKey.wasPressedThisFrame) _whippedCreamExperiment.CancelDrag();
+            return;
+        }
+
         if (_machinePlacementUI != null)
         {
             if (keys != null && keys.escapeKey.wasPressedThisFrame) _machinePlacementUI.Close();
@@ -254,7 +262,8 @@ public class CShootingManager : MonoBehaviour
             return;
         }
 
-        if (pressed && CAudioSettingsUI.IsOverEntry(pointer)) return;
+        if (pressed && (CAudioSettingsUI.IsOverEntry(pointer)
+            || (_whippedCreamExperiment != null && _whippedCreamExperiment.IsOverSource(pointer)))) return;
 
         if (_machineManageUI != null && _machineManageUI.IsHolding)
         {
@@ -549,6 +558,7 @@ public class CShootingManager : MonoBehaviour
         _activeTouchId = null;
         CancelDrag();
         if (_finishedDrinks != null) _finishedDrinks.CancelDrag();
+        if (_whippedCreamExperiment != null) _whippedCreamExperiment.CancelDrag();
         if (_machineManageUI != null) _machineManageUI.CancelHold();
     }
 
@@ -722,7 +732,9 @@ public class CShootingManager : MonoBehaviour
             }
         }
 
-        return nearestSlot != null ? nearestSlot.OutputIngredient : null;
+        CIngredientSO ingredient = nearestSlot != null ? nearestSlot.OutputIngredient : null;
+        return _whippedCreamExperiment != null && _whippedCreamExperiment.ReplacesMachineContact(ingredient)
+            ? null : ingredient;
     }
 
     private void UpdatePredictedDrink()

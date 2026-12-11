@@ -10,15 +10,15 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 60510c5be7f13724fb3110f681b4d7a0, type: 3}
-  m_Name: 09_CoffeeSoda
+  m_Name: 09_MatchaLatte
   m_EditorClassIdentifier: 
   _id: 9
-  _name: "\uCEE4\uD53C \uC18C\uB2E4"
-  _sellPrice: 15
+  _name: "\uB9D0\uCC28 \uB77C\uB5BC"
+  _sellPrice: 21
   _description: 
   _model: {fileID: 0}
-  _icon: {fileID: 21300000, guid: 5d25cfb113f0475a8440a71fb7116d32, type: 3}
+  _icon: {fileID: 21300000, guid: d307d7764b8942a2863a872b0b10ac67, type: 3}
   _ingredients:
-  - {fileID: 11400000, guid: e121a023c4076984aae8f664130336b3, type: 2}
-  - {fileID: 11400000, guid: d3da69b294507c047913d7552fe951ca, type: 2}
+  - {fileID: 11400000, guid: 383335bb904b87d4c89c272496ab18c8, type: 2}
+  - {fileID: 11400000, guid: 38062c3a19ceb6f47b0280794206150a, type: 2}
   _finishingIngredients: []

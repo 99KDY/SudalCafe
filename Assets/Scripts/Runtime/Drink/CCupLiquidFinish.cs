@@ -78,22 +78,9 @@ public class CCupLiquidFinish : MonoBehaviour
         {
             SetIngredientAppearance(last.Color.linear, 1f);
         }
-        else if (drink.FinishedColor.Enabled)
-        {
-            SFinishedDrinkColor color = drink.FinishedColor;
-            _deep = color.Deep.linear;
-            _shallow = color.Shallow.linear;
-            _clarity = color.Clarity;
-            _agitation = color.Agitation;
-        }
         else
         {
-            // 레시피의 재료색만 사용하여 컵이 재료를 받은 순서에 영향을 받지 않습니다.
-            Color total = Color.clear;
-            int colorCount = 0;
-            AddRecipeColors(drink.Ingredients, ref total, ref colorCount);
-            AddRecipeColors(drink.FinishingIngredients, ref total, ref colorCount);
-            SetIngredientAppearance(total, colorCount);
+            GetFinishedRecipeColors(drink, out _deep, out _shallow, out _clarity, out _agitation);
         }
 
         if (count == 1)
@@ -106,6 +93,29 @@ public class CCupLiquidFinish : MonoBehaviour
         }
 
         Impact(transform.position - _lastPosition);
+    }
+
+    private static void GetFinishedRecipeColors(CDrinkSO drink, out Color deep, out Color shallow,
+        out float clarity, out float agitation)
+    {
+        SFinishedDrinkColor color = drink.FinishedColor;
+        if (color.Enabled)
+        {
+            deep = color.Deep.linear;
+            shallow = color.Shallow.linear;
+            clarity = color.Clarity;
+            agitation = color.Agitation;
+            return;
+        }
+
+        Color total = Color.clear;
+        int count = 0;
+        AddRecipeColors(drink.Ingredients, ref total, ref count);
+        AddRecipeColors(drink.FinishingIngredients, ref total, ref count);
+        deep = count > 0 ? total / count : Color.white;
+        shallow = Color.Lerp(deep, Color.white, 0.25f);
+        clarity = 0.3f;
+        agitation = 0.6f;
     }
 
     private static void AddRecipeColors(CIngredientSO[] ingredients, ref Color total, ref int count)
@@ -172,6 +182,19 @@ public class CCupLiquidFinish : MonoBehaviour
         _surface.GetPropertyBlock(_properties);
         _properties.SetFloat(LayerCountId, _maker.Ingredients.Count);
         SetAppearance(_targetFill, 10f);
+        display.SetPropertyBlock(_properties);
+    }
+
+    public void CopyFinishedRecipeAppearance(MeshRenderer display, CDrinkSO drink)
+    {
+        display.GetPropertyBlock(_properties);
+        GetFinishedRecipeColors(drink, out Color deep, out Color shallow, out float clarity, out float agitation);
+        int count = (drink.Ingredients?.Length ?? 0) + (drink.FinishingIngredients?.Length ?? 0);
+        _properties.SetFloat(LayerCountId, count);
+        _properties.SetVector(DrinkDeepId, deep);
+        _properties.SetVector(DrinkShallowId, shallow);
+        _properties.SetVector(DrinkStateId, new Vector4(Mathf.Min(0.95f, 0.89f + (count - 2) * 0.04f), 10f, clarity, agitation));
+        _properties.SetFloat(WaveClockId, CWorkstationFinish.CurrentWaveClock);
         display.SetPropertyBlock(_properties);
     }
 

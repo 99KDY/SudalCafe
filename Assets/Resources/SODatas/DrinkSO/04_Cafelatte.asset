@@ -10,21 +10,21 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 60510c5be7f13724fb3110f681b4d7a0, type: 3}
-  m_Name: 04_Cappuchino
+  m_Name: 04_Cafelatte
   m_EditorClassIdentifier: 
   _id: 4
-  _name: "\uCE74\uD478\uCE58\uB178"
-  _sellPrice: 19
+  _name: "\uCE74\uD398\uB77C\uB5BC"
+  _sellPrice: 16
   _description: 
   _model: {fileID: 0}
   _finishedColor:
     _enabled: 1
-    _deep: {r: 0.65882353, g: 0.44313725, b: 0.30980392, a: 1}
-    _shallow: {r: 0.96078431, g: 0.89411765, b: 0.79215686, a: 1}
+    _deep: {r: 0.71764706, g: 0.49803922, b: 0.34117647, a: 1}
+    _shallow: {r: 0.85490196, g: 0.76078431, b: 0.62745098, a: 1}
     _clarity: 0.29
     _agitation: 0.55
-  _icon: {fileID: 21300000, guid: 98398a9372ae40f1a3998ad85e64d271, type: 3}
+  _icon: {fileID: 21300000, guid: 63015a0d41344220ba1f23198d62e679, type: 3}
   _ingredients:
   - {fileID: 11400000, guid: e121a023c4076984aae8f664130336b3, type: 2}
-  - {fileID: 11400000, guid: 700adbbd9f88c004e94a39b70176033b, type: 2}
+  - {fileID: 11400000, guid: 38062c3a19ceb6f47b0280794206150a, type: 2}
   _finishingIngredients: []

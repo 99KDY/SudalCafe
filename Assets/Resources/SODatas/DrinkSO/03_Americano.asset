@@ -10,21 +10,21 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 60510c5be7f13724fb3110f681b4d7a0, type: 3}
-  m_Name: 03_Cafelatte
+  m_Name: 03_Americano
   m_EditorClassIdentifier: 
   _id: 3
-  _name: "\uCE74\uD398\uB77C\uB5BC"
-  _sellPrice: 16
+  _name: "\uC544\uBA54\uB9AC\uCE74\uB178"
+  _sellPrice: 12
   _description: 
   _model: {fileID: 0}
   _finishedColor:
     _enabled: 1
-    _deep: {r: 0.71764706, g: 0.49803922, b: 0.34117647, a: 1}
-    _shallow: {r: 0.85490196, g: 0.76078431, b: 0.62745098, a: 1}
-    _clarity: 0.29
-    _agitation: 0.55
-  _icon: {fileID: 21300000, guid: 63015a0d41344220ba1f23198d62e679, type: 3}
+    _deep: {r: 0.41960784, g: 0.2, b: 0.12941176, a: 1}
+    _shallow: {r: 0.68627451, g: 0.39607843, b: 0.23921569, a: 1}
+    _clarity: 0.77
+    _agitation: 1.0
+  _icon: {fileID: 21300000, guid: 16402d15d8424904809b5baba19a1fb9, type: 3}
   _ingredients:
   - {fileID: 11400000, guid: e121a023c4076984aae8f664130336b3, type: 2}
-  - {fileID: 11400000, guid: 38062c3a19ceb6f47b0280794206150a, type: 2}
+  - {fileID: 11400000, guid: b456214b0b90075428cede52d9b02c35, type: 2}
   _finishingIngredients: []
