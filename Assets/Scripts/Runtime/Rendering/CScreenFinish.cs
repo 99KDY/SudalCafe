@@ -177,7 +177,7 @@ public class CScreenFinish : MonoBehaviour
     }
 
     /// <summary>씬에 새로 생기거나 재질이 바뀐 물체를 외곽선·접촉 그늘 대상에 다시 모은다.</summary>
-    public void RefreshRenderers()
+    private void RefreshRenderers()
     {
         _inkDraws.Clear();
         AddInkDraws(FindObjectsOfType<MeshRenderer>(true));

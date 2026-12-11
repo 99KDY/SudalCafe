@@ -155,12 +155,6 @@ public class CRoomLighting : MonoBehaviour
         }
     }
 
-    /// <summary>방 물체나 해 방향이 바뀐 뒤 햇빛 그림자 지도를 다시 그린다.</summary>
-    public void RefreshSunDepth()
-    {
-        RenderSunDepth();
-    }
-
     private void PushGlobals()
     {
         Vector3 toSun = _sun != null ? -_sun.transform.forward : Vector3.up;

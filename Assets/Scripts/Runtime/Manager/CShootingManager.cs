@@ -185,15 +185,17 @@ public class CShootingManager : MonoBehaviour
 
         if (!InFlight || _pathResult != ContactResult.BlueRail) return false;
 
-        double distance = -_distanceAlongSegment;
+        float speed = _activeLaunchSpeed;
+        double remainingTime = _launchDelay - _distanceAlongSegment / speed;
 
         for (int i = _nextPathPoint; i < _pathPointCount; i++)
         {
-            distance += Vector3.Distance(_pathPoints[i - 1], _pathPoints[i]);
+            remainingTime += (double)Vector3.Distance(_pathPoints[i - 1], _pathPoints[i]) / speed;
+            speed *= ReflectionSpeedMultiplier;
         }
 
         point = _pathPoints[_pathPointCount - 1];
-        secondsLeft = (float)(distance / _activeLaunchSpeed) + _launchDelay;
+        secondsLeft = (float)remainingTime;
 
         return true;
     }

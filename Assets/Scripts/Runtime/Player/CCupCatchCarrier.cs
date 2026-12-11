@@ -286,8 +286,8 @@ public class CCupCatchCarrier : MonoBehaviour
         // 멀면 가는 쪽을 보고, .35 m 안에서부터 마지막 방향으로 섞어 도착 전에 돌기 시작한다.
         float lookAhead = Mathf.Clamp01((distance - 0.05f) / 0.3f);
         float error = WrapAngle(endYaw + WrapAngle(goYaw - endYaw) * lookAhead - yaw);
-        float wantedTurn = Mathf.Sign(error) * Mathf.Min(_turnSpeed,
-            Mathf.Sqrt(2f * _turnAcceleration * Mathf.Abs(error)), Mathf.Max(14f * Mathf.Abs(error), 0.25f));
+        float wantedTurn = Mathf.Sign(error) * Mathf.Min(Mathf.Min(_turnSpeed,
+            Mathf.Sqrt(2f * _turnAcceleration * Mathf.Abs(error))), Mathf.Max(14f * Mathf.Abs(error), 0.25f));
         bool braking = Mathf.Abs(wantedTurn) < Mathf.Abs(_turnRate) || wantedTurn * _turnRate < 0f;
         float turnStep = _turnAcceleration * deltaTime * (braking ? 2f : 1f);
         _turnRate += Mathf.Clamp(wantedTurn - _turnRate, -turnStep, turnStep);
@@ -303,7 +303,7 @@ public class CCupCatchCarrier : MonoBehaviour
 
         float offAngle = Mathf.Abs(WrapAngle(goYaw - yaw));
         float facing = distance > 0.05f ? Mathf.Max(0f, Mathf.Cos(Mathf.Min(offAngle * 1.1f, Mathf.PI * 0.5f))) : 1f;
-        float wantedSpeed = Mathf.Min(_walkSpeed * facing, Mathf.Sqrt(2f * _walkAcceleration * distance),
+        float wantedSpeed = Mathf.Min(Mathf.Min(_walkSpeed * facing, Mathf.Sqrt(2f * _walkAcceleration * distance)),
             Mathf.Max(12f * distance, 0.15f));
         _speed += Mathf.Clamp(wantedSpeed - _speed, -_walkAcceleration * 1.5f * deltaTime,
             _walkAcceleration * deltaTime);
