@@ -12,10 +12,20 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7035cdaf7e1373f4bbc87388d19fa13c, type: 3}
   m_Name: 06_Dal
   m_EditorClassIdentifier:
-  _customerID: -7
+  _customerID: 7
   _customerName: "\ub2ec\uc774"
   _customerPrefab: {fileID: 0}
   _isSpecialCustomer: 0
   _customerLists:
   - _customerDialogue: "\uc6b0\uc720 \uc11e\uc740 \ucee4\ud53c\uc5d0 \ucd08\ucf5c\ub9bf\ub3c4 \uc870\uae08 \ub123\uc5b4 \uc8fc\uc138\uc694."
     _customerOrder: {fileID: 11400000, guid: 2e012efef173fb946953d3d1fd5a91ac, type: 2}
+  - _customerDialogue:
+    _customerOrder: {fileID: 11400000, guid: 072064bf6ce595f459e17c352c86d24e, type: 2}
+  - _customerDialogue:
+    _customerOrder: {fileID: 11400000, guid: 60170cf575da41dab20051efacd1b133, type: 2}
+  - _customerDialogue:
+    _customerOrder: {fileID: 11400000, guid: fdaf54d7d7e2d1c4e9e0115e787f78bb, type: 2}
+  - _customerDialogue:
+    _customerOrder: {fileID: 11400000, guid: 8a21725d329376a49b0f7b2cd585ddf1, type: 2}
+  - _customerDialogue:
+    _customerOrder: {fileID: 11400000, guid: 3132e06352284e0783a47c3dc2d8351b, type: 2}

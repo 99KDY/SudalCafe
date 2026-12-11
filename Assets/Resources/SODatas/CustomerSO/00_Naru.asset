@@ -23,3 +23,7 @@ MonoBehaviour:
     _customerOrder: {fileID: 11400000, guid: 18b8546863364091af394cbe0cfbe738, type: 2}
   - _customerDialogue: "\uc309\uc2f8\ub984\ud55c \ucd08\ub85d\ube5b \ub9d0\ucc28\uc5d0 \uc6b0\uc720\ub97c \uc11e\uc5b4 \uc8fc\uc138\uc694."
     _customerOrder: {fileID: 11400000, guid: 814192925021e264cb929b4cd2aa98fa, type: 2}
+  - _customerDialogue:
+    _customerOrder: {fileID: 11400000, guid: 60170cf575da41dab20051efacd1b133, type: 2}
+  - _customerDialogue:
+    _customerOrder: {fileID: 11400000, guid: 8a21725d329376a49b0f7b2cd585ddf1, type: 2}

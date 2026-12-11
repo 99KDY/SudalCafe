@@ -12,10 +12,20 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7035cdaf7e1373f4bbc87388d19fa13c, type: 3}
   m_Name: 08_Nokdu
   m_EditorClassIdentifier:
-  _customerID: -9
+  _customerID: 9
   _customerName: "\ub179\ub450"
   _customerPrefab: {fileID: 0}
   _isSpecialCustomer: 0
   _customerLists:
   - _customerDialogue: "\uc309\uc2f8\ub984\ud55c \ucd08\ub85d\ube5b \ub9d0\ucc28\uc5d0 \uc6b0\uc720\ub97c \uc11e\uc5b4 \uc8fc\uc138\uc694."
     _customerOrder: {fileID: 11400000, guid: 814192925021e264cb929b4cd2aa98fa, type: 2}
+  - _customerDialogue:
+    _customerOrder: {fileID: 11400000, guid: 6b3d39b6d7bd01844b872c7d752bd581, type: 2}
+  - _customerDialogue:
+    _customerOrder: {fileID: 11400000, guid: 772fc9978b57c5d4981a492af9559f3d, type: 2}
+  - _customerDialogue:
+    _customerOrder: {fileID: 11400000, guid: 8a21725d329376a49b0f7b2cd585ddf1, type: 2}
+  - _customerDialogue:
+    _customerOrder: {fileID: 11400000, guid: 49ef0d19e066f74418ee2660117f4148, type: 2}
+  - _customerDialogue:
+    _customerOrder: {fileID: 11400000, guid: 3132e06352284e0783a47c3dc2d8351b, type: 2}
