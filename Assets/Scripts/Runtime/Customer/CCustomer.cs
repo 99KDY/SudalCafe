@@ -73,9 +73,12 @@ public class CCustomer : MonoBehaviour
     /// <summary>영업이 끝난 직후 홀에 남을 손님인지 판단합니다.</summary>
     public bool CanStayAfterClosing(CRegularCustomerSettingsSO settings)
     {
-        // TODO: 손님 SO와 공통 설정이 있는지 확인해 주세요. 오늘 방문한 특별 손님의 Affinity가 RequiredAffinity 이상이면 true를 반환해 주세요.
+        // TODO: 손님 SO와 공통 설정이 있는지 확인해 주세요. 오늘 방문한 특별 손님의 Affinity가 RequiredAffinity(호감도 기준) 이상이면 true를 반환해 주세요.
         // 호출부에서는 마감할 때 이 결과를 사용하고, BeginBusinessDay는 다음 영업을 시작할 때 호출해 주세요.
-        return false;
+        if (_customerData == null || settings == null) return false;    // 손님 SO나 공통 설정이 없으면 홀에 남을 수 없음
+        if (!_customerData.IsSpecialCustomer || !_visitedToday) return false;   // 특별 손님이 아니거나 오늘 방문하지 않은 손님은 홀에 남을 수 없음
+
+        return Affinity >= settings.RequiredAffinity;       // 호감도가 기준 이상이면 홀에 남을 수 있음
     }
 
     /// <summary>마감 후 손님과 상호작용할 때 보여 줄 대사를 선택합니다.</summary>
@@ -83,8 +86,24 @@ public class CCustomer : MonoBehaviour
     {
         // TODO: 홀에 남은 손님인지 확인한 뒤, 첫 대화 완료 여부에 따라 SO의 첫 대사나 반복 대사를 골라 주세요.
         // 보여 줄 대사가 비어 있으면 false를 반환해 주세요. 대사를 조회할 때는 완료 여부를 변경하지 마세요.
+
         dialogue = null;
-        return false;
+        if (!CanStayAfterClosing(settings)) return false;   // 홀에 남을 수 없는 손님이면 대사 없음
+
+        string dialoguechoice;
+        if (HasSeenFirstAfterHoursDialogue)
+        {
+            dialoguechoice = _customerData.RepeatAfterHoursDialogue;
+        }
+        else
+        {
+            dialoguechoice = _customerData.FirstAfterHoursDialogue;
+        }
+        
+        if (string.IsNullOrWhiteSpace(dialoguechoice)) return false;
+
+        dialogue = dialoguechoice;
+        return true;
     }
 
     /// <summary>플레이어가 마감 후 첫 대화를 끝까지 봤을 때 대화 UI에서 호출해 주세요.</summary>
