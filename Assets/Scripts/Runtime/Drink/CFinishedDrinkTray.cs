@@ -51,6 +51,27 @@ public class CFinishedDrinkTray : MonoBehaviour
     public int Capacity => CGameManager.Instance?.TrayCapacity ?? 3;
     public bool HasFreeSlot => FindFreeSlot() >= 0;
 
+    public bool TryGetTutorialDrinkPoint(int drinkId, out Vector2 point)
+    {
+        if (_viewCamera != null && !IsDragging)
+        {
+            for (int i = 0; i < Capacity; i++)
+            {
+                if (_drinks[i]?.Id != drinkId || i == _transferSlot || _cupModels[i] == null) continue;
+
+                Vector3 projected = _viewCamera.WorldToScreenPoint(_cupModels[i].position);
+                if (projected.z > 0f && _viewCamera.pixelRect.Contains(projected))
+                {
+                    point = projected;
+                    return true;
+                }
+            }
+        }
+
+        point = default;
+        return false;
+    }
+
     private int FindFreeSlot() => System.Array.IndexOf(_drinks, null, 0, Capacity);
 
     private static bool CanUseTray => CGameManager.Instance == null

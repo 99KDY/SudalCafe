@@ -1438,79 +1438,6 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 1.6759084, y: 1.05, z: 0.5123796}
   m_Center: {x: 0, y: 0, z: 0}
---- !u!1001 &464772801
-PrefabInstance:
-  m_ObjectHideFlags: 0
-  serializedVersion: 2
-  m_Modification:
-    serializedVersion: 3
-    m_TransformParent: {fileID: 2029324250}
-    m_Modifications:
-    - target: {fileID: 2029365368121251753, guid: 9f430e057973fb345916545fc4442cda, type: 3}
-      propertyPath: m_LocalPosition.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 2029365368121251753, guid: 9f430e057973fb345916545fc4442cda, type: 3}
-      propertyPath: m_LocalPosition.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 2029365368121251753, guid: 9f430e057973fb345916545fc4442cda, type: 3}
-      propertyPath: m_LocalPosition.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 2029365368121251753, guid: 9f430e057973fb345916545fc4442cda, type: 3}
-      propertyPath: m_LocalRotation.w
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 2029365368121251753, guid: 9f430e057973fb345916545fc4442cda, type: 3}
-      propertyPath: m_LocalRotation.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 2029365368121251753, guid: 9f430e057973fb345916545fc4442cda, type: 3}
-      propertyPath: m_LocalRotation.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 2029365368121251753, guid: 9f430e057973fb345916545fc4442cda, type: 3}
-      propertyPath: m_LocalRotation.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 2029365368121251753, guid: 9f430e057973fb345916545fc4442cda, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 2029365368121251753, guid: 9f430e057973fb345916545fc4442cda, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 2029365368121251753, guid: 9f430e057973fb345916545fc4442cda, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 8794259592252744541, guid: 9f430e057973fb345916545fc4442cda, type: 3}
-      propertyPath: m_Name
-      value: Machine_Milk
-      objectReference: {fileID: 0}
-    m_RemovedComponents: []
-    m_RemovedGameObjects: []
-    m_AddedGameObjects: []
-    m_AddedComponents: []
-  m_SourcePrefab: {fileID: 100100000, guid: 9f430e057973fb345916545fc4442cda, type: 3}
---- !u!4 &464772802 stripped
-Transform:
-  m_CorrespondingSourceObject: {fileID: 2029365368121251753, guid: 9f430e057973fb345916545fc4442cda, type: 3}
-  m_PrefabInstance: {fileID: 464772801}
-  m_PrefabAsset: {fileID: 0}
---- !u!114 &464772803 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 7363865755091103079, guid: 9f430e057973fb345916545fc4442cda, type: 3}
-  m_PrefabInstance: {fileID: 464772801}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 464325db7e210064e8d0e2ae3b4b905c, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
 --- !u!1 &470682296
 GameObject:
   m_ObjectHideFlags: 0
@@ -2377,7 +2304,7 @@ PrefabInstance:
   serializedVersion: 2
   m_Modification:
     serializedVersion: 3
-    m_TransformParent: {fileID: 2050859614}
+    m_TransformParent: {fileID: 1875738424}
     m_Modifications:
     - target: {fileID: 3639408276296282510, guid: fd21b6a27121b5142a0bb0b7d2b4c5ed, type: 3}
       propertyPath: m_LocalPosition.x
@@ -3727,8 +3654,7 @@ Transform:
   m_LocalPosition: {x: 1.8899999, y: 0.79349995, z: -1.05}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
-  m_Children:
-  - {fileID: 997253565}
+  m_Children: []
   m_Father: {fileID: 2060944682}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &790812807
@@ -4607,79 +4533,6 @@ Transform:
   m_Children: []
   m_Father: {fileID: 2060944676}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1001 &997253564
-PrefabInstance:
-  m_ObjectHideFlags: 0
-  serializedVersion: 2
-  m_Modification:
-    serializedVersion: 3
-    m_TransformParent: {fileID: 779852023}
-    m_Modifications:
-    - target: {fileID: 449009597824285763, guid: 194fc48557c45b943bad7547b5916cd3, type: 3}
-      propertyPath: m_LocalPosition.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 449009597824285763, guid: 194fc48557c45b943bad7547b5916cd3, type: 3}
-      propertyPath: m_LocalPosition.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 449009597824285763, guid: 194fc48557c45b943bad7547b5916cd3, type: 3}
-      propertyPath: m_LocalPosition.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 449009597824285763, guid: 194fc48557c45b943bad7547b5916cd3, type: 3}
-      propertyPath: m_LocalRotation.w
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 449009597824285763, guid: 194fc48557c45b943bad7547b5916cd3, type: 3}
-      propertyPath: m_LocalRotation.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 449009597824285763, guid: 194fc48557c45b943bad7547b5916cd3, type: 3}
-      propertyPath: m_LocalRotation.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 449009597824285763, guid: 194fc48557c45b943bad7547b5916cd3, type: 3}
-      propertyPath: m_LocalRotation.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 449009597824285763, guid: 194fc48557c45b943bad7547b5916cd3, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 449009597824285763, guid: 194fc48557c45b943bad7547b5916cd3, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 449009597824285763, guid: 194fc48557c45b943bad7547b5916cd3, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 1762486802815741912, guid: 194fc48557c45b943bad7547b5916cd3, type: 3}
-      propertyPath: m_Name
-      value: Machine_Water
-      objectReference: {fileID: 0}
-    m_RemovedComponents: []
-    m_RemovedGameObjects: []
-    m_AddedGameObjects: []
-    m_AddedComponents: []
-  m_SourcePrefab: {fileID: 100100000, guid: 194fc48557c45b943bad7547b5916cd3, type: 3}
---- !u!4 &997253565 stripped
-Transform:
-  m_CorrespondingSourceObject: {fileID: 449009597824285763, guid: 194fc48557c45b943bad7547b5916cd3, type: 3}
-  m_PrefabInstance: {fileID: 997253564}
-  m_PrefabAsset: {fileID: 0}
---- !u!114 &997253566 stripped
-MonoBehaviour:
-  m_CorrespondingSourceObject: {fileID: 6098385187802109166, guid: 194fc48557c45b943bad7547b5916cd3, type: 3}
-  m_PrefabInstance: {fileID: 997253564}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 464325db7e210064e8d0e2ae3b4b905c, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
 --- !u!1 &1053278502
 GameObject:
   m_ObjectHideFlags: 0
@@ -6153,8 +6006,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   _machineAnchor: {fileID: 2050859614}
-  _installedMachine: {fileID: 519928024}
-  _machineData: {fileID: 11400000, guid: dcd83b3151a4dc64c8bace2c93a0344f, type: 2}
+  _installedMachine: {fileID: 0}
+  _machineData: {fileID: 0}
   _contactWall: 8
   _poolBoundsSource: {fileID: 2076140263}
 --- !u!1 &1569628412
@@ -6486,8 +6339,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   _machineAnchor: {fileID: 779852023}
-  _installedMachine: {fileID: 997253566}
-  _machineData: {fileID: 11400000, guid: 5dc0026ac5f005b4c98fc48856777506, type: 2}
+  _installedMachine: {fileID: 0}
+  _machineData: {fileID: 0}
   _contactWall: 2
   _poolBoundsSource: {fileID: 2076140263}
 --- !u!1 &1602796293
@@ -7774,7 +7627,8 @@ Transform:
   m_LocalPosition: {x: 1.8899999, y: 0.79349995, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
-  m_Children: []
+  m_Children:
+  - {fileID: 519928023}
   m_Father: {fileID: 2060944684}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &1977565764
@@ -7894,8 +7748,7 @@ Transform:
   m_LocalPosition: {x: 1.8899999, y: 0.79349995, z: 1.05}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
-  m_Children:
-  - {fileID: 464772802}
+  m_Children: []
   m_Father: {fileID: 2060944686}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &2050859613
@@ -7926,8 +7779,7 @@ Transform:
   m_LocalPosition: {x: 0.00000008940697, y: 0.79349995, z: 1.8899999}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
-  m_Children:
-  - {fileID: 519928023}
+  m_Children: []
   m_Father: {fileID: 2060944678}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &2056748193
@@ -8449,8 +8301,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   _machineAnchor: {fileID: 1875738424}
-  _installedMachine: {fileID: 0}
-  _machineData: {fileID: 0}
+  _installedMachine: {fileID: 519928024}
+  _machineData: {fileID: 11400000, guid: dcd83b3151a4dc64c8bace2c93a0344f, type: 2}
   _contactWall: 2
   _poolBoundsSource: {fileID: 2076140263}
 --- !u!114 &2060944691
@@ -8466,8 +8318,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   _machineAnchor: {fileID: 2029324250}
-  _installedMachine: {fileID: 464772803}
-  _machineData: {fileID: 11400000, guid: e892565c7255724448d9f5157bc862fb, type: 2}
+  _installedMachine: {fileID: 0}
+  _machineData: {fileID: 0}
   _contactWall: 2
   _poolBoundsSource: {fileID: 2076140263}
 --- !u!65 &2060944692
@@ -8558,6 +8410,9 @@ MonoBehaviour:
   - {fileID: 1977565764}
   _showCupContents: 1
   _machinePlacementUI: {fileID: 2090000001}
+  _openingCoffeeSlot: {fileID: 2060944690}
+  _openingWaterUpperSlot: {fileID: 1559792144}
+  _openingWaterLowerSlot: {fileID: 118605857}
   _machineManageUI: {fileID: 2090000003}
   _finishedDrinks: {fileID: 2100887610}
   _whippedCreamExperiment: {fileID: 3100810002}
@@ -9331,6 +9186,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   _availableMachine: 0
+  _useOpeningTutorial: 1
 --- !u!1 &3100810000
 GameObject:
   m_ObjectHideFlags: 0

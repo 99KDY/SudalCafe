@@ -101,9 +101,24 @@ public sealed class CCafeMenuUI
 
     public HashSet<CDrinkSO> CopySelection() => new HashSet<CDrinkSO>(_selected);
 
-    public void BeginSelection()
+    public void BeginSelection(CCustomerOrderManager orders = null)
     {
         if (IsOpen) return;
+        var manager = CGameManager.Instance;
+        bool isOpeningNight = manager?.IsOpeningNight == true;
+        HashSet<CDrinkSO> craftable = manager?.UsesStoryProgression == true && orders != null
+            ? orders.GetCraftableMenu(_toggles.Keys) : null;
+        foreach (var entry in _toggles)
+        {
+            bool visible = (!isOpeningNight || CGameManager.IsOpeningDrink(entry.Key))
+                && (craftable == null || craftable.Contains(entry.Key));
+            entry.Value.gameObject.SetActive(visible);
+            if (visible) continue;
+
+            _selected.Remove(entry.Key);
+            entry.Value.SetIsOnWithoutNotify(false);
+        }
+
         _previousSelection = CopySelection();
         _overlay.SetAsLastSibling();
         if (UnityEngine.EventSystems.EventSystem.current != null)
@@ -126,7 +141,10 @@ public sealed class CCafeMenuUI
         // Canvas와 모바일 안전 영역 크기를 기준으로 열과 패널 크기를 정합니다.
         bool wide = available.x >= 610f && available.x >= available.y * 1.15f;
         int columns = wide ? 2 : 1;
-        int rows = Mathf.CeilToInt((float)_toggles.Count / columns);
+        int visibleCount = 0;
+        foreach (Toggle toggle in _toggles.Values)
+            if (toggle.gameObject.activeSelf) visibleCount++;
+        int rows = Mathf.CeilToInt((float)visibleCount / columns);
         float contentHeight = rows * CellHeight + Mathf.Max(0, rows - 1) * CellGap;
         float width = Mathf.Min(wide ? 578f : 350f, available.x - 32f);
         float heightLimit = Mathf.Min(wide ? 440f : 480f, available.y * (wide ? 0.72f : 0.82f));

@@ -40,12 +40,7 @@ public class CMachineManageUI : MonoBehaviour
         SceneManager.MoveGameObjectToScene(_menu.gameObject, gameObject.scene);
     }
 
-    private void OnDisable()
-    {
-        CancelHold();
-        _feedbackUntil = 0f;
-        if (_menu != null) _menu.Hide();
-    }
+    private void OnDisable() => Close();
 
     private void OnDestroy()
     {
@@ -126,6 +121,13 @@ public class CMachineManageUI : MonoBehaviour
             ApplyAction();
             CancelHold();
         }
+    }
+
+    public void Close()
+    {
+        CancelHold();
+        _feedbackUntil = 0f;
+        if (_menu != null) _menu.Hide();
     }
 
     public void CancelHold()

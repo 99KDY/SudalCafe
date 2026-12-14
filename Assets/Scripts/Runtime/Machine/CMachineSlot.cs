@@ -22,7 +22,7 @@ public class CMachineSlot : MonoBehaviour
     public bool HasUpgrade => _machineData != null && _machineData.UpgradeAvailable;
     public bool CanUpgrade => HasMachine && !_isUpgraded && _machineAnchor != null
         && HasUpgrade && _machineData.EnhancedOutput != null
-        && CGameManager.Instance != null
+        && CGameManager.Instance?.AreUpgradesUnlocked == true
         && CGameManager.Instance.IsMachineAvailable(_machineData.EnhancedCondition);
 
     public CIngredientSO OutputIngredient

@@ -16,6 +16,8 @@ public sealed class CWhippedCreamExperiment : MonoBehaviour, IBeginDragHandler, 
     private int? _pointerId;
 
     public bool IsDragging => _pointerId.HasValue;
+    public bool CanUseHandWhip => CanUseWhip;
+    public CIngredientSO HandWhipIngredient => Whip;
     private CIngredientSO Whip => _whipMachine != null ? _whipMachine.BasicOutput : null;
 
     private bool CanUseWhip => enabled && Whip != null && _espresso != null && _conPanna != null

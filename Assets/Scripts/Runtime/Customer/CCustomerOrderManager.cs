@@ -35,6 +35,35 @@ public class CCustomerOrderManager : MonoBehaviour
     private int _ordersIssuedInCycle;
     private bool _customersLoaded;
 
+    private CShootingManager _shooting;
+
+    public void BindShooting(CShootingManager shooting) => _shooting = shooting;
+
+    private EMachineAvailable RefreshAvailableIngredients(CGameManager manager)
+    {
+        if (manager?.UsesStoryProgression == true && _shooting != null)
+        {
+            _shooting.CollectInstalledIngredients(_availableIngredients);
+            return manager.AvailableMachines;
+        }
+
+        EMachineAvailable available = manager?.UsesStoryProgression == true
+            ? manager.AvailableMachines : _orderMachineAvailability;
+        CMachineSO.CollectAvailableOutputs(available, _availableIngredients);
+        return available;
+    }
+
+    public HashSet<CDrinkSO> GetCraftableMenu(IEnumerable<CDrinkSO> drinks)
+    {
+        EMachineAvailable available = RefreshAvailableIngredients(CGameManager.Instance);
+        var result = new HashSet<CDrinkSO>();
+        foreach (CDrinkSO drink in drinks)
+        {
+            if (CanMakeDrink(drink, available)) result.Add(drink);
+        }
+        return result;
+    }
+
     private void Start()
     {
         if (_orderBackground == null || _orderLabel == null)
@@ -100,8 +129,8 @@ public class CCustomerOrderManager : MonoBehaviour
     public bool HasCraftableRegularOrder(HashSet<CDrinkSO> menu)
     {
         EnsureCustomersLoaded();
-        EMachineAvailable available = _orderMachineAvailability;
-        CMachineSO.CollectAvailableOutputs(available, _availableIngredients);
+        CGameManager manager = CGameManager.Instance;
+        EMachineAvailable available = RefreshAvailableIngredients(manager);
 
         // 영업 첫 주문은 일반 손님이라, 특별 손님 메뉴만 골랐으면 첫 주문이 들어오지 않음
         foreach (CCustomer customer in _customers)
@@ -110,7 +139,8 @@ public class CCustomerOrderManager : MonoBehaviour
             foreach (CustomerDialogueData order in customer.CustomerData.Orders)
             {
                 CDrinkSO drink = order?.CustomerOrder;
-                if (menu.Contains(drink) && CanMakeDrink(drink, available)) return true;
+                if (menu.Contains(drink) && CanMakeDrink(drink, available)
+                    && (manager?.IsOpeningNight != true || CGameManager.IsOpeningDrink(drink))) return true;
             }
         }
 
@@ -135,6 +165,8 @@ public class CCustomerOrderManager : MonoBehaviour
         int capacity = CGameManager.Instance != null ? CGameManager.Instance.CustomerCapacity : _activeOrderLimit;
         int emptyIndex = System.Array.IndexOf(_orders, null, 0, Mathf.Clamp(capacity, 1, MaxOrders));
         if (emptyIndex < 0) return;
+        int tutorialDrinkId = manager?.TutorialDrinkId ?? -1;
+        if (tutorialDrinkId >= 0 && System.Array.Exists(_orders, order => order != null)) return;
 
         // 빈칸이 있을 때만 시간을 재고 3초 지나면 위쪽 빈칸부터 채움
         _orderTimer += Time.deltaTime;
@@ -145,10 +177,13 @@ public class CCustomerOrderManager : MonoBehaviour
 
         _orderTimer = 0f;
         bool specialTurn = _ordersIssuedInCycle == NormalOrdersPerCycle;
-        if (!TryPickOrder(specialTurn, out CCustomer customer, out int orderIndex, out bool hasCraftableOrder))
+        CCustomer customer;
+        int orderIndex;
+        bool tutorialOrder = tutorialDrinkId >= 0;
+        if (!TryPickOrder(specialTurn && !tutorialOrder, out customer, out orderIndex,
+            out bool hasCraftableOrder, tutorialDrinkId))
         {
-            // Fall back only if no special recipe can be made, not if the special customer is busy.
-            if (!specialTurn || hasCraftableOrder
+            if (tutorialOrder || !specialTurn || hasCraftableOrder
                 || !TryPickOrder(false, out customer, out orderIndex, out _)) return;
         }
 
@@ -174,17 +209,16 @@ public class CCustomerOrderManager : MonoBehaviour
     }
 
     private bool TryPickOrder(bool special, out CCustomer customer, out int orderIndex,
-        out bool hasCraftableOrder)
+        out bool hasCraftableOrder, int preferredDrinkId = -1)
     {
         customer = null;
         orderIndex = -1;
         hasCraftableOrder = false;
-        EMachineAvailable available = _orderMachineAvailability;
-        CMachineSO.CollectAvailableOutputs(available, _availableIngredients);
+        CGameManager manager = CGameManager.Instance;
+        EMachineAvailable available = RefreshAvailableIngredients(manager);
 
         _eligibleCustomers.Clear();
         _eligibleMenuIndices.Clear();
-        CGameManager manager = CGameManager.Instance;
         foreach (CCustomer candidate in _customers)
         {
             if (candidate.CustomerData.IsSpecialCustomer != special) continue;
@@ -196,7 +230,8 @@ public class CCustomerOrderManager : MonoBehaviour
             for (int menuIndex = 0; menuIndex < menus.Count; menuIndex++)
             {
                 CDrinkSO drink = menus[menuIndex]?.CustomerOrder;
-                if ((manager != null && !manager.IsDrinkOnDailyMenu(drink)) || !CanMakeDrink(drink, available)) continue;
+                if ((preferredDrinkId >= 0 && (drink == null || drink.Id != preferredDrinkId))
+                    || (manager != null && !manager.IsDrinkOnDailyMenu(drink)) || !CanMakeDrink(drink, available)) continue;
 
                 // 주문 중이어도 만들 수 있는 메뉴가 있으면 이번 특별 손님 차례는 기다림
                 hasCraftableOrder = true;
@@ -237,6 +272,21 @@ public class CCustomerOrderManager : MonoBehaviour
         }
 
         return true;
+    }
+
+    public bool TryGetTutorialOrderPoint(int drinkId, out Vector2 point)
+    {
+        for (int i = 0; i < _orders.Length; i++)
+        {
+            if (_orders[i]?.CurrentOrder?.CustomerOrder?.Id != drinkId || !_orderCards[i].isActiveAndEnabled) continue;
+
+            RectTransform card = _orderCards[i].rectTransform;
+            point = RectTransformUtility.WorldToScreenPoint(null, card.TransformPoint(card.rect.center));
+            return true;
+        }
+
+        point = default;
+        return false;
     }
 
     public bool UpdateOrderHighlight(Vector2 screenPosition)
@@ -283,7 +333,7 @@ public class CCustomerOrderManager : MonoBehaviour
         _orders[servedIndex] = null;
         _orderCards[servedIndex].gameObject.SetActive(false);
         CSoundManager.Instance?.PlaySE(EEffectSound.ServeSuccess);
-        if (manager != null) manager.RecordServedOrder(drink.SellPrice);
+        if (manager != null) manager.RecordServedOrder(drink.SellPrice, drink.Id);
         return true;
     }
 
