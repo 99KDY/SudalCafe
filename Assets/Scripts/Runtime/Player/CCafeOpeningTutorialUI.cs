@@ -249,14 +249,15 @@ public sealed class CCafeOpeningTutorialUI
         bool placing = step == PlaceWater || step == PlaceMilk || step == PlaceMilkFree;
         _hallDialogue = speech || (top && !placing);
         if (!_hallDialogue) _panel.gameObject.SetActive(true);
-        bool side = mobile && placing;
+        // 기계 설치 중에는 위쪽 슬롯과 안내 표시가 가려지지 않게 왼쪽 여백을 씁니다.
+        bool side = placing;
         float rootWidth = _parent.rect.width;
         float rootHeight = _parent.rect.height;
         float widthLimit = speech ? rootWidth - 32f
-            : side ? rootWidth * 0.42f - 20f
+            : side ? rootWidth * 0.31f - 20f
             : top && mobile ? rootWidth * 0.66f - 24f : rootWidth * 0.78f - 24f;
         float height = speech ? 60f : _hallDialogue ? 84f : Height;
-        float targetWidth = speech ? 320f : side ? 460f : 688f;
+        float targetWidth = speech ? 320f : side ? 290f : 688f;
         float width = Mathf.Clamp(widthLimit / StoryScale, 1f, targetWidth);
         float scale = Mathf.Clamp(Mathf.Min(widthLimit / width, (rootHeight - 32f) / height),
             0.15f, StoryScale);
@@ -266,7 +267,7 @@ public sealed class CCafeOpeningTutorialUI
         if (!_hallDialogue)
         {
             float x = side ? 18f + width * scale * 0.5f : 0f;
-            float y = top ? -height * scale - (side ? 104f : 20f) : (mobile ? 28f : 18f);
+            float y = top ? -height * scale - 20f : (mobile ? 28f : 18f);
             _panel.anchoredPosition = new Vector2(x, y);
         }
         if (!stepChanged) return;

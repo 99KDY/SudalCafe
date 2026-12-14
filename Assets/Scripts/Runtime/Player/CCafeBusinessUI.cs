@@ -19,9 +19,13 @@ public class CCafeBusinessUI : MonoBehaviour
     [SerializeField] private Button _debugCloseButton;
 
     private const float HudScale = 1.33f;
+    private const float ClockCardHeight = 72f;
+    private const float BusinessCardWidth = 224f;
+    private const float FeverCardWidth = 210f;
+    private const float ClockCardGap = 10f;
     private static readonly Color HUDInk = new Color32(77, 46, 30, 255);
-    private static readonly Color FeverReadyColor = new Color32(52, 124, 109, 255);
-    private static readonly Color FeverActiveColor = new Color32(177, 91, 31, 255);
+    private static readonly Color FeverReadyColor = new Color32(26, 105, 89, 255);
+    private static readonly Color FeverActiveColor = new Color32(141, 66, 21, 255);
     private static readonly Color FeverSparkColor = new Color32(255, 205, 118, 255);
 
     public CCafeMenuUI Menu { get; private set; }
@@ -44,6 +48,8 @@ public class CCafeBusinessUI : MonoBehaviour
 
     private TextMeshProUGUI _balanceText;
     private TextMeshProUGUI _feverText;
+    private RectTransform _businessClockCard;
+    private RectTransform _feverClockCard;
     private CClockGauge _businessClock;
     private CClockGauge _feverClock;
     private readonly Image[] _feverSparks = new Image[6];
@@ -174,6 +180,7 @@ public class CCafeBusinessUI : MonoBehaviour
         bool preparingMilk = _otter != null && _otter.IsPreparingMilk;
         RefreshInstallationButton(manager, installing, hallModal);
         LayoutHud(mobile, installing);
+        LayoutClockCards(mobile);
         _openingTutorial?.Refresh(manager, hallModal || (installing && !preparingWater && !preparingMilk)
             || CAudioSettingsUI.BlocksGameplayInput, preparingWater, _otter != null && _otter.CanStartSecondDay,
             mobile, preparingMilk, preparingMilk && _shooting.GetOpeningMilkSlot() != null);
@@ -364,8 +371,8 @@ public class CCafeBusinessUI : MonoBehaviour
         _businessClock.SetValue(manager.BusinessProgress, closing ? FeverActiveColor : FeverReadyColor);
 
         bool feverUnlocked = manager.IsFeverUnlocked;
-        if (_feverClock.gameObject.activeSelf != feverUnlocked) _feverClock.gameObject.SetActive(feverUnlocked);
-        if (_feverText.gameObject.activeSelf != feverUnlocked) _feverText.gameObject.SetActive(feverUnlocked);
+        if (_feverClockCard.gameObject.activeSelf != feverUnlocked)
+            _feverClockCard.gameObject.SetActive(feverUnlocked);
         if (!feverUnlocked) return;
 
         int combo = manager.FeverCombo;
@@ -387,33 +394,85 @@ public class CCafeBusinessUI : MonoBehaviour
 
     private void CreateClockDisplays()
     {
-        Image background = _openPanel.GetComponent<Image>();
-        Sprite sprite = Resources.Load<Sprite>("Images/Settings/Panel");
-        if (background != null && sprite != null)
-        {
-            background.sprite = sprite;
-            background.type = sprite.border != Vector4.zero ? Image.Type.Sliced : Image.Type.Simple;
-            background.pixelsPerUnitMultiplier = 2.8f;
-            background.color = Color.white;
-            background.raycastTarget = false;
-            _clockText.color = HUDInk;
-            _progressText.color = HUDInk;
-        }
+        var root = (RectTransform)_openPanel.transform;
+        root.SetParent(_mobileSafeArea != null ? _mobileSafeArea : (RectTransform)transform, false);
+        AnchorClockCard(root);
+        root.sizeDelta = Vector2.zero;
+        _openPanel.GetComponent<Image>().enabled = false;
 
-        _businessClock = CreateClock("Business Gauge", new Vector2(-238f, 0f));
-        _feverClock = CreateClock("Fever Gauge", new Vector2(24f, 0f));
-        CreateFeverSparks();
+        _businessClockCard = CreateClockCard(root, "Business Clock Card", BusinessCardWidth);
+        _feverClockCard = CreateClockCard(root, "Fever Clock Card", FeverCardWidth);
+        _businessClock = CreateClock(_businessClockCard, "Business Gauge");
+        _feverClock = CreateClock(_feverClockCard, "Fever Gauge");
 
-        PlaceFeverElement(_clockText.rectTransform, new Vector2(-124f, 17f), new Vector2(166f, 40f));
-        PlaceFeverElement(_progressText.rectTransform, new Vector2(-124f, -20f), new Vector2(166f, 34f));
-
+        StyleClockText(_clockText, _businessClockCard, 25f, 9f);
+        _clockText.fontSizeMin = 21f;
+        _clockText.fontSizeMax = 25f;
+        _clockText.enableAutoSizing = true;
+        StyleClockText(_progressText, _businessClockCard, 20f, -16f);
         _feverText = new GameObject("Fever Status", typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
         _feverText.font = _progressText.font;
-        _feverText.fontSize = 25;
-        _feverText.alignment = TextAlignmentOptions.Center;
-        _feverText.raycastTarget = false;
-        PlaceFeverElement(_feverText.rectTransform, new Vector2(166f, 0f), new Vector2(214f, 70f));
+        StyleClockText(_feverText, _feverClockCard, 23f, 0f);
+        CreateFeverSparks();
     }
+
+    private void LayoutClockCards(bool mobile)
+    {
+        var root = (RectTransform)_openPanel.transform;
+        var safe = (RectTransform)root.parent;
+        float edge = mobile ? 26f : 24f;
+        float settingsWidth = CCafeSecondaryButton.Size.x * HudScale;
+        float x = edge + settingsWidth + 14f;
+        float y = -edge;
+        // 좁은 화면에서는 위쪽 기계 쪽으로 늘리지 않고 세로로 놓습니다.
+        bool stack = safe.rect.width < 1180f || safe.rect.width < safe.rect.height * 1.45f;
+        if (x + FeverCardWidth + edge > safe.rect.width)
+        {
+            x = edge;
+            y -= CCafeSecondaryButton.Size.y * HudScale + ClockCardGap;
+            stack = true;
+        }
+
+        root.anchoredPosition = new Vector2(x, y);
+        _feverClockCard.anchoredPosition = stack
+            ? new Vector2(0f, -ClockCardHeight - ClockCardGap)
+            : new Vector2(BusinessCardWidth + ClockCardGap, 0f);
+    }
+
+    private static RectTransform CreateClockCard(RectTransform parent, string name, float width)
+    {
+        var background = new GameObject(name, typeof(UnityEngine.UI.Image)).GetComponent<UnityEngine.UI.Image>();
+        var rect = background.rectTransform;
+        rect.SetParent(parent, false);
+        AnchorClockCard(rect);
+        rect.anchoredPosition = Vector2.zero;
+        rect.sizeDelta = new Vector2(width, ClockCardHeight);
+        CCafeSecondaryButton.ApplySurface(background);
+        background.pixelsPerUnitMultiplier = 2.8f;
+        background.raycastTarget = false;
+        return rect;
+    }
+
+    private static void AnchorClockCard(RectTransform rect)
+    {
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 1f);
+    }
+
+    private static void StyleClockText(TextMeshProUGUI label, RectTransform card, float size, float y)
+    {
+        var rect = label.rectTransform;
+        rect.SetParent(card, false);
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 0.5f);
+        rect.anchoredPosition = new Vector2(65f, y);
+        rect.sizeDelta = new Vector2(card.rect.width - 77f, y == 0f ? 52f : 27f);
+        label.fontSize = size;
+        label.enableAutoSizing = false;
+        label.enableWordWrapping = false;
+        label.alignment = TextAlignmentOptions.MidlineLeft;
+        label.color = HUDInk;
+        label.raycastTarget = false;
+    }
+
 
     private void CreateFeverSparks()
     {
@@ -451,21 +510,18 @@ public class CCafeBusinessUI : MonoBehaviour
         }
     }
 
-    private CClockGauge CreateClock(string objectName, Vector2 position)
+    private static CClockGauge CreateClock(RectTransform card, string objectName)
     {
         var gauge = new GameObject(objectName, typeof(CClockGauge)).GetComponent<CClockGauge>();
         gauge.raycastTarget = false;
-        PlaceFeverElement(gauge.rectTransform, position, new Vector2(60f, 60f));
+        var rect = gauge.rectTransform;
+        rect.SetParent(card, false);
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 0.5f);
+        rect.anchoredPosition = new Vector2(12f, 0f);
+        rect.sizeDelta = Vector2.one * 44f;
         return gauge;
     }
 
-    private void PlaceFeverElement(RectTransform rect, Vector2 position, Vector2 size)
-    {
-        rect.SetParent(_openPanel.transform, false);
-        rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
-        rect.anchoredPosition = position;
-        rect.sizeDelta = size;
-    }
 
     private void CreateDayLabel(RectTransform parent)
     {

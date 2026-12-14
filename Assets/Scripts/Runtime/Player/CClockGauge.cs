@@ -6,7 +6,7 @@ using UnityEngine.UI;
 public sealed class CClockGauge : MaskableGraphic
 {
     private const int Segments = 64;
-    private static readonly Color32 TrackColor = new Color32(219, 195, 159, 255);
+    private static readonly Color32 TrackColor = new Color32(175, 137, 94, 255);
     private float _fraction;
 
     public void SetValue(float fraction, Color tint)

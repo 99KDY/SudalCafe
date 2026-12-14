@@ -12,6 +12,7 @@ public sealed class CWhippedCreamExperiment : MonoBehaviour, IBeginDragHandler, 
     [SerializeField] private CDrinkSO _conPanna;
 
     private RawImage _source;
+    private TextMeshProUGUI _sourceLabel;
     private RawImage _ghost;
     private int? _pointerId;
 
@@ -20,8 +21,16 @@ public sealed class CWhippedCreamExperiment : MonoBehaviour, IBeginDragHandler, 
     public CIngredientSO HandWhipIngredient => Whip;
     private CIngredientSO Whip => _whipMachine != null ? _whipMachine.BasicOutput : null;
 
-    private bool CanUseWhip => enabled && Whip != null && _espresso != null && _conPanna != null
-        && CGameManager.Instance != null && CGameManager.Instance.IsMachineAvailable(_whipMachine.InstallationCondition);
+    private bool CanUseWhip
+    {
+        get
+        {
+            CGameManager manager = CGameManager.Instance;
+            return enabled && Whip != null && _espresso != null && _conPanna != null
+                && manager != null && manager.AreUpgradesUnlocked
+                && manager.IsMachineAvailable(_whipMachine.InstallationCondition);
+        }
+    }
 
     public bool ReplacesMachineContact(CIngredientSO ingredient) => enabled && ingredient != null && ingredient == Whip;
 
@@ -63,12 +72,29 @@ public sealed class CWhippedCreamExperiment : MonoBehaviour, IBeginDragHandler, 
         label.text = "휘핑";
         label.outlineColor = new Color32(54, 36, 23, 230);
         label.outlineWidth = 0.15f;
+        _sourceLabel = label;
         _ghost = AddImage("Whipped Cream Drag", (RectTransform)transform.parent, texture, false);
         _ghost.rectTransform.sizeDelta = new Vector2(68f, 68f);
         _ghost.gameObject.SetActive(false);
+        RefreshSourceVisibility();
     }
 
-    public bool IsOverSource(Vector2 point) => isActiveAndEnabled && _source != null
+    private void OnEnable() => RefreshSourceVisibility();
+
+    private void Update() => RefreshSourceVisibility();
+
+    private void RefreshSourceVisibility()
+    {
+        if (_source == null || _sourceLabel == null) return;
+
+        bool show = CanUseWhip && CGameManager.Instance.BusinessState == EBusinessState.Open;
+        if (!show && IsDragging) CancelDrag();
+        if (_source.gameObject.activeSelf != show) _source.gameObject.SetActive(show);
+        if (_sourceLabel.gameObject.activeSelf != show) _sourceLabel.gameObject.SetActive(show);
+    }
+
+    public bool IsOverSource(Vector2 point) => isActiveAndEnabled && CanUseWhip
+        && _source != null && _source.gameObject.activeInHierarchy
         && RectTransformUtility.RectangleContainsScreenPoint(_source.rectTransform, point);
 
     public void OnBeginDrag(PointerEventData e)

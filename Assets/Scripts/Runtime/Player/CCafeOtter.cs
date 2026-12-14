@@ -290,7 +290,8 @@ public class CCafeOtter : MonoBehaviour
             || (manager.IsPreparingSecondDay && !CanStartSecondDay) || manager.NeedsOpeningMilkSetup) return;
 
         SetMotion(EMotion.Idle);
-        if (manager.IsOpeningNight || manager.IsPreparingSecondDay || (manager.UsesStoryProgression && !_showDebugMenuBoard))
+        bool useStoryMenu = manager.UsesStoryProgression && manager.CurrentDay < 3 && !_showDebugMenuBoard;
+        if (manager.IsOpeningNight || manager.IsPreparingSecondDay || useStoryMenu)
         {
             StartBusinessTransition(manager, null);
             return;
