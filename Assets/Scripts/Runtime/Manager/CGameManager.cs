@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -10,17 +10,65 @@ public enum EBusinessState
 
 public class CGameManager : MonoBehaviour
 {
-    public const int OrderGoal = 10;
+    public const int FeverGoal = 3;
     public const int StartingBalance = 100;
 
     [SerializeField] private EMachineAvailable _availableMachine = EMachineAvailable.None;
+    [Header("영업 시간")]
+    [SerializeField, Min(1f)] private float _businessDuration = 180f;
+    [SerializeField, Min(0f)] private float _closingDuration = 15f;
+
+    [Header("피버")]
+    [SerializeField, Min(1f)] private float _feverChargeGrace = 15f;
+    [SerializeField, Min(1f)] private float _feverChargeDecayInterval = 5f;
+    [SerializeField, Min(1f)] private float _initialFeverWindow = 20f;
+    [SerializeField] private int[] _feverTips = { 3, 4, 5, 7, 9, 11, 15 };
+    [SerializeField, Min(0.01f)] private float _feverDrainStep = 0.25f;
+    [SerializeField, Min(1f)] private float _feverWindowFloor = 10f;
+
     private HashSet<CDrinkSO> _dailyMenu;
+    private double _orderDeadline;
+    private double _closeDeadline;
+    private double _feverFirstDecayAt;
+    private double _feverDeadline;
+    private int _feverStreak;
+    private int _feverServed;
 
     public static CGameManager Instance { get; private set; }
     public EBusinessState BusinessState { get; private set; }
     public int ServedOrders { get; private set; }
     public int DailyRevenue { get; private set; }
     public int Balance { get; private set; } = StartingBalance;
+
+    public bool IsTakingOrders => BusinessState == EBusinessState.Open && Time.timeAsDouble < _orderDeadline;
+    public bool CanServeOrders => BusinessState == EBusinessState.Open && Time.timeAsDouble < _closeDeadline;
+    public bool IsClosing => BusinessState == EBusinessState.Open && !IsTakingOrders;
+    public float BusinessTimeLeft => TimeLeft(IsClosing ? _closeDeadline : _orderDeadline);
+    public float FeverTimeLeft => TimeLeft(_feverDeadline);
+    public double FeverStartedAt { get; private set; }
+    public int FeverCombo => FeverTimeLeft > 0f ? FeverGoal + _feverServed : 0;
+    public int FeverStreak => IsTakingOrders ? GetFeverCharge(Time.timeAsDouble) : 0;
+    public float BusinessProgress => Mathf.Clamp01(BusinessTimeLeft /
+        (IsClosing ? Mathf.Max(0.01f, _closingDuration) : Mathf.Max(1f, _businessDuration)));
+    public float FeverProgress => FeverTimeLeft > 0f
+        ? Mathf.Clamp01(FeverTimeLeft / FeverWindow)
+        : FeverStreak / (float)FeverGoal;
+    public int FeverTip => _feverTips != null && _feverTips.Length > 0
+        ? Mathf.Max(0, _feverTips[Mathf.Min(_feverServed, _feverTips.Length - 1)])
+        : 0;
+
+    // 같은 크기의 게이지를 더 빠르게 소모하도록, 리필할 때마다 실제 제한 시간을 줄임.
+    private float FeverWindow
+    {
+        get
+        {
+            float duration = Mathf.Max(1f, _initialFeverWindow);
+            float minimum = Mathf.Clamp(_feverWindowFloor, 1f, duration);
+            return Mathf.Max(minimum, duration / (1f + _feverServed * Mathf.Max(0.01f, _feverDrainStep)));
+        }
+    }
+
+    private static float TimeLeft(double deadline) => Mathf.Max(0f, (float)(deadline - Time.timeAsDouble));
 
     private void Awake()
     {
@@ -36,7 +84,7 @@ public class CGameManager : MonoBehaviour
     }
     private void Start()
     {
-        // 테스트용이라 시작할 때 기본 기계랑 업그레이드 플래그를 전부 켜둠
+        // 업그레이드 상점이 붙기 전까지 기계와 강화 조건을 모두 열어둠.
         _availableMachine = EMachineAvailable.Coffee | EMachineAvailable.Water | EMachineAvailable.Milk
             | EMachineAvailable.Chocolate | EMachineAvailable.WhippedCream | EMachineAvailable.Matcha
             | EMachineAvailable.Tea | EMachineAvailable.Syrup
@@ -58,24 +106,87 @@ public class CGameManager : MonoBehaviour
 
         ServedOrders = 0;
         DailyRevenue = 0;
+        ResetFeverChain();
+        _feverDeadline = 0d;
+        _feverServed = 0;
+        _orderDeadline = Time.timeAsDouble + Mathf.Max(1f, _businessDuration);
+        _closeDeadline = _orderDeadline + Mathf.Max(0f, _closingDuration);
         BusinessState = EBusinessState.Open;
         return true;
     }
 
+    private void Update()
+    {
+        if (BusinessState == EBusinessState.Open && !CanServeOrders) CloseBusiness();
+    }
+
     public void RecordServedOrder(int sellPrice)
     {
-        if (BusinessState != EBusinessState.Open) return;
+        if (!CanServeOrders) return;
 
-        int reward = Mathf.Max(0, sellPrice);
+        // 세 번째 잔은 피버를 켜는 잔이라, 팁은 다음 잔부터 붙음
+        bool feverActive = FeverTimeLeft > 0f;
+        int reward = Mathf.Max(0, sellPrice) + (feverActive ? FeverTip : 0);
         DailyRevenue += reward;
         Balance += reward;
         ServedOrders++;
-        if (ServedOrders >= OrderGoal) CloseBusiness();
+
+        double now = Time.timeAsDouble;
+        if (feverActive)
+        {
+            _feverServed++;
+            _feverDeadline = now + FeverWindow;
+            return;
+        }
+
+        if (!IsTakingOrders) return;
+        _feverStreak = GetFeverCharge(now) + 1;
+        _feverFirstDecayAt = now + Mathf.Max(1f, _feverChargeGrace);
+        if (_feverStreak < FeverGoal) return;
+
+        _feverServed = 0;
+        FeverStartedAt = now;
+        _feverDeadline = now + FeverWindow;
+        ResetFeverChain();
+        CSoundManager.Instance?.PlaySE(EEffectSound.FeverStart);
+    }
+
+    private int GetFeverCharge(double now)
+    {
+        if (_feverStreak == 0 || now < _feverFirstDecayAt) return _feverStreak;
+
+        // 첫 감소 시점부터 지났던 5초 구간을 더해, 화면과 서빙 판정이 같은 값을 사용.
+        double elapsed = now - _feverFirstDecayAt;
+        int lostCharges = 1 + (int)(elapsed / Mathf.Max(1f, _feverChargeDecayInterval));
+        return Mathf.Max(0, _feverStreak - lostCharges);
+    }
+
+    public void RecordIncorrectServe()
+    {
+        if (!CanServeOrders) return;
+
+        ResetFeverChain();
+        double now = Time.timeAsDouble;
+        if (now < _feverDeadline)
+            _feverDeadline = System.Math.Max(now, _feverDeadline - FeverWindow * 0.5d);
+    }
+
+    private void ResetFeverChain()
+    {
+        _feverStreak = 0;
+        _feverFirstDecayAt = 0d;
     }
 
     public void CloseBusiness()
     {
+        if (BusinessState == EBusinessState.Closed) return;
+
         BusinessState = EBusinessState.Closed;
+        _orderDeadline = 0d;
+        _closeDeadline = 0d;
+        _feverDeadline = 0d;
+        _feverServed = 0;
+        ResetFeverChain();
     }
 
     private void OnDestroy()

@@ -100,7 +100,8 @@ public class CCustomerOrderManager : MonoBehaviour
     public bool HasCraftableRegularOrder(HashSet<CDrinkSO> menu)
     {
         EnsureCustomersLoaded();
-        CMachineSO.CollectAvailableOutputs(_orderMachineAvailability, _availableIngredients);
+        EMachineAvailable available = _orderMachineAvailability;
+        CMachineSO.CollectAvailableOutputs(available, _availableIngredients);
 
         // 영업 첫 주문은 일반 손님이라, 특별 손님 메뉴만 골랐으면 첫 주문이 들어오지 않음
         foreach (CCustomer customer in _customers)
@@ -109,7 +110,7 @@ public class CCustomerOrderManager : MonoBehaviour
             foreach (CustomerDialogueData order in customer.CustomerData.Orders)
             {
                 CDrinkSO drink = order?.CustomerOrder;
-                if (menu.Contains(drink) && CanMakeDrink(drink)) return true;
+                if (menu.Contains(drink) && CanMakeDrink(drink, available)) return true;
             }
         }
 
@@ -124,24 +125,15 @@ public class CCustomerOrderManager : MonoBehaviour
     private void Update()
     {
         CGameManager manager = CGameManager.Instance;
-        if (manager != null && manager.BusinessState != EBusinessState.Open) return;
-
-        int emptyIndex = System.Array.IndexOf(_orders, null, 0, Mathf.Clamp(_activeOrderLimit, 1, MaxOrders));
-        if (emptyIndex < 0)
+        if (manager != null && !manager.IsTakingOrders)
         {
+            if (manager.IsClosing && System.Array.TrueForAll(_orders, order => order == null))
+                manager.CloseBusiness();
             return;
         }
 
-        if (manager != null)
-        {
-            // 마지막 잔을 넘겨서 주문이 더 들어오지 않게, 이미 떠 있는 주문도 같이 셈
-            int totalOrders = manager.ServedOrders;
-            for (int i = 0; i < MaxOrders; i++)
-            {
-                if (_orders[i] != null) totalOrders++;
-            }
-            if (totalOrders >= CGameManager.OrderGoal) return;
-        }
+        int emptyIndex = System.Array.IndexOf(_orders, null, 0, Mathf.Clamp(_activeOrderLimit, 1, MaxOrders));
+        if (emptyIndex < 0) return;
 
         // 빈칸이 있을 때만 시간을 재고 3초 지나면 위쪽 빈칸부터 채움
         _orderTimer += Time.deltaTime;
@@ -186,7 +178,8 @@ public class CCustomerOrderManager : MonoBehaviour
         customer = null;
         orderIndex = -1;
         hasCraftableOrder = false;
-        CMachineSO.CollectAvailableOutputs(_orderMachineAvailability, _availableIngredients);
+        EMachineAvailable available = _orderMachineAvailability;
+        CMachineSO.CollectAvailableOutputs(available, _availableIngredients);
 
         _eligibleCustomers.Clear();
         _eligibleMenuIndices.Clear();
@@ -202,7 +195,7 @@ public class CCustomerOrderManager : MonoBehaviour
             for (int menuIndex = 0; menuIndex < menus.Count; menuIndex++)
             {
                 CDrinkSO drink = menus[menuIndex]?.CustomerOrder;
-                if ((manager != null && !manager.IsDrinkOnDailyMenu(drink)) || !CanMakeDrink(drink)) continue;
+                if ((manager != null && !manager.IsDrinkOnDailyMenu(drink)) || !CanMakeDrink(drink, available)) continue;
 
                 // 주문 중이어도 만들 수 있는 메뉴가 있으면 이번 특별 손님 차례는 기다림
                 hasCraftableOrder = true;
@@ -224,10 +217,10 @@ public class CCustomerOrderManager : MonoBehaviour
         return true;
     }
 
-    private bool CanMakeDrink(CDrinkSO drink)
+    private bool CanMakeDrink(CDrinkSO drink, EMachineAvailable available)
     {
         if (drink == null || (_whippedCreamExperiment != null
-            && !_whippedCreamExperiment.CanFinishRecipe(drink, _orderMachineAvailability))) return false;
+            && !_whippedCreamExperiment.CanFinishRecipe(drink, available))) return false;
         int ingredientCount = (drink.Ingredients?.Length ?? 0) + (drink.FinishingIngredients?.Length ?? 0);
         return ingredientCount > 0 && CanMakeWithAvailableIngredients(drink.Ingredients)
             && CanMakeWithAvailableIngredients(drink.FinishingIngredients);
@@ -270,7 +263,7 @@ public class CCustomerOrderManager : MonoBehaviour
     public bool TryServeOrder(CDrinkSO drink)
     {
         CGameManager manager = CGameManager.Instance;
-        if (_highlightedIndex < 0 || (manager != null && manager.BusinessState != EBusinessState.Open))
+        if (_highlightedIndex < 0 || (manager != null && !manager.CanServeOrders))
         {
             return false;
         }
@@ -280,6 +273,7 @@ public class CCustomerOrderManager : MonoBehaviour
         if (customer == null || customer.CurrentOrder == null || drink == null) return false;
         if (!customer.TryServe(drink))
         {
+            manager?.RecordIncorrectServe();
             CSoundManager.Instance?.PlaySE(EEffectSound.ServeRejected);
             return false;
         }

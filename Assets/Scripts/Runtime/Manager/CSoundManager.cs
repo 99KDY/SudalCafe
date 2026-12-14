@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Audio;
@@ -23,6 +23,7 @@ public enum EEffectSound
     ServeRejected,
     DrinkDiscard,
     UIClick,
+    FeverStart,
 }
 
 [Serializable]
@@ -83,6 +84,16 @@ public class CSoundManager : MonoBehaviour
         Instance = this;
         DontDestroyOnLoad(gameObject);
         ResetDictionary();
+        if (!_seDict.TryGetValue(EEffectSound.FeverStart, out var fever) || fever.audioClip == null)
+        {
+            AudioClip chime = Resources.Load<AudioClip>("Sound/Effect/FeverStart");
+            if (chime != null) _seDict[EEffectSound.FeverStart] = new CEffectSound
+            {
+                soundType = EEffectSound.FeverStart,
+                audioClip = chime,
+                volume = fever == null ? 0.8f : fever.volume,
+            };
+        }
         BuildWallPianoNotes();
         _bgmLevel = Mathf.Clamp01(PlayerPrefs.GetFloat(BgmVolumeKey, DefaultVolume));
         _seLevel = Mathf.Clamp01(PlayerPrefs.GetFloat(SeVolumeKey, DefaultVolume));
