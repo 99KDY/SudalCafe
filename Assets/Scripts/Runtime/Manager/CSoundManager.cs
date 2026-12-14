@@ -30,8 +30,8 @@ public enum EEffectSound
 class CBackgroundSound
 {
     public EBackgroundSound soundType;
-    public AudioSource audioClip;
-    public float volume = 1.0f;
+    public AudioClip audioClip;
+    [Range(0f, 1f)] public float volume = 1.0f;
     public bool loop = true;
 }
 
@@ -53,12 +53,13 @@ public class CSoundManager : MonoBehaviour
 
     [SerializeField] private List<CBackgroundSound> _backgroundSounds = new List<CBackgroundSound>();
     [SerializeField] private List<CEffectSound> _effectSounds = new List<CEffectSound>();
+    [SerializeField] private AudioSource _bgmSource;
     [SerializeField] private AudioSource _effectSource;
     [SerializeField] private AudioMixer _audioMixer;
     [SerializeField] private Slider _bgmSlider;
     [SerializeField] private Slider _seSlider;
 
-    private readonly Dictionary<EBackgroundSound, AudioSource> _bgmDict = new Dictionary<EBackgroundSound, AudioSource>();
+    private readonly Dictionary<EBackgroundSound, CBackgroundSound> _bgmDict = new Dictionary<EBackgroundSound, CBackgroundSound>();
     private readonly Dictionary<EEffectSound, CEffectSound> _seDict = new Dictionary<EEffectSound, CEffectSound>();
     private readonly AudioClip[] _wallPianoNotes = new AudioClip[WallPianoSemitones.Length];
     private EBackgroundSound _lastBackGround = EBackgroundSound.None;
@@ -127,7 +128,7 @@ public class CSoundManager : MonoBehaviour
         {
             _fadeFactor = 1.0f;
             _lastBackGround = _currentBackGround;
-            _bgmDict[_currentBackGround].Play();
+            StartBackgroundTrack(_currentBackGround);
         }
         else if (_lastBackGround != _currentBackGround)
         {
@@ -139,8 +140,7 @@ public class CSoundManager : MonoBehaviour
             {
                 _fadeFactor = 0.0f;
                 _lastBackGround = _currentBackGround;
-                StopBGMInternal();
-                if (_currentBackGround != EBackgroundSound.None) _bgmDict[_currentBackGround].Play();
+                StartBackgroundTrack(_currentBackGround);
             }
         }
         else
@@ -161,13 +161,11 @@ public class CSoundManager : MonoBehaviour
     {
         foreach (var bgm in _backgroundSounds)
         {
-            if (bgm == null || bgm.audioClip == null) continue;
+            if (bgm == null || bgm.soundType == EBackgroundSound.None || bgm.audioClip == null) continue;
 
             if (!_bgmDict.ContainsKey(bgm.soundType))
             {
-                _bgmDict.Add(bgm.soundType, bgm.audioClip);
-                _bgmDict[bgm.soundType].volume = bgm.volume;
-                _bgmDict[bgm.soundType].loop = bgm.loop;
+                _bgmDict.Add(bgm.soundType, bgm);
             }
             else
             {
@@ -187,6 +185,23 @@ public class CSoundManager : MonoBehaviour
                 CLogger.Error($"중복된 사운드 있음 - {se.soundType}");
             }
         }
+    }
+
+    private void StartBackgroundTrack(EBackgroundSound soundType)
+    {
+        if (_bgmSource == null) return;
+
+        _bgmSource.Stop();
+        if (!_bgmDict.TryGetValue(soundType, out var bgm))
+        {
+            _bgmSource.clip = null;
+            return;
+        }
+
+        _bgmSource.clip = bgm.audioClip;
+        _bgmSource.volume = Mathf.Clamp01(bgm.volume);
+        _bgmSource.loop = bgm.loop;
+        _bgmSource.Play();
     }
 
     private void SetVolume()
@@ -330,7 +345,7 @@ public class CSoundManager : MonoBehaviour
         {
             _currentBackGround = EBackgroundSound.None;
         }
-        else if (_bgmDict.ContainsKey(soundType))
+        else if (_bgmSource != null && _bgmDict.ContainsKey(soundType))
         {
             _currentBackGround = soundType;
         }
@@ -344,14 +359,8 @@ public class CSoundManager : MonoBehaviour
     {
         _fadeFactor = 0.0f;
         _currentBackGround = EBackgroundSound.None;
-        StopBGMInternal();
-    }
-
-    private void StopBGMInternal()
-    {
-        foreach (var audioSource in _bgmDict.Values)
-        {
-            audioSource.Stop();
-        }
+        _lastBackGround = EBackgroundSound.None;
+        StartBackgroundTrack(EBackgroundSound.None);
+        SetVolume();
     }
 }

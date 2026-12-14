@@ -112,6 +112,7 @@ public class CCafeOtter : MonoBehaviour
             }
 
             if (_titleUiPrefab != null) ShowTitle();
+            else CSoundManager.Instance?.PlayBGM(EBackgroundSound.CafeClosed);
         }
     }
 
@@ -188,6 +189,7 @@ public class CCafeOtter : MonoBehaviour
     private void ShowTitle()
     {
         _mode = EMode.Title;
+        CSoundManager.Instance?.PlayBGM(EBackgroundSound.Title);
         if (_businessUI != null) _businessUI.gameObject.SetActive(false);
 
         // 작업대 앞 홀 바닥에 세우면 타이틀에서 홀로 갈 때 여울이가 내려가지 않음.
@@ -308,6 +310,7 @@ public class CCafeOtter : MonoBehaviour
             _station = GetStandPosition(_cup.position);
             transform.SetPositionAndRotation(_station, _standAnchor.rotation);
             _mode = EMode.Work;
+            CSoundManager.Instance?.PlayBGM(EBackgroundSound.CafeOpen);
             SetWorkView(true);
             SetMotion(EMotion.WorkIdle);
         }
@@ -357,6 +360,7 @@ public class CCafeOtter : MonoBehaviour
         transform.position = position;
         _controller.enabled = true;
         _mode = EMode.Hall;
+        if (_useBusinessCycle) CSoundManager.Instance?.PlayBGM(EBackgroundSound.CafeClosed);
         SetWorkView(false);
         SetMotion(EMotion.Idle);
     }
