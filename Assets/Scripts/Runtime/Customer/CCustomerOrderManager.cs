@@ -1,26 +1,28 @@
+using TMPro;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
 public class CCustomerOrderManager : MonoBehaviour
 {
-    private const int MaxOrders = 3;
+    private const int MaxOrders = 6;
     private const int NormalOrdersPerCycle = 3;
     private const float OrderDelay = 3f;
-    private const float CardGap = 16f;
+    private const float CardGap = 12f;
 
     [SerializeField] private CCustomerSO[] _customerCatalog;
     [SerializeField] private CWhippedCreamExperiment _whippedCreamExperiment;
     [Tooltip("이 플래그 조합으로 설치하거나 강화할 수 있는 기계의 재료만 새 주문에 사용합니다.")]
     [SerializeField] private EMachineAvailable _orderMachineAvailability = EMachineAvailable.None;
+    [SerializeField, Range(1, MaxOrders)] private int _activeOrderLimit = 3;
     [SerializeField] private Image _orderBackground;
-    [SerializeField] private Text _orderLabel;
+    [SerializeField] private TextMeshProUGUI _orderLabel;
     [SerializeField] private Color _highlightColor = new Color(0.46f, 0.25f, 0.07f, 1f);
 
     private readonly CCustomer[] _orders = new CCustomer[MaxOrders];
     private readonly List<CCustomer> _customers = new List<CCustomer>();
     private readonly Image[] _orderCards = new Image[MaxOrders];
-    private readonly Text[] _orderLabels = new Text[MaxOrders];
+    private readonly TextMeshProUGUI[] _orderLabels = new TextMeshProUGUI[MaxOrders];
     private readonly HashSet<CIngredientSO> _availableIngredients = new HashSet<CIngredientSO>();
     private readonly List<(CCustomer Customer, int MenuStart, int MenuCount)> _eligibleCustomers =
         new List<(CCustomer Customer, int MenuStart, int MenuCount)>();
@@ -52,7 +54,7 @@ public class CCustomerOrderManager : MonoBehaviour
             Image card = Instantiate(_orderBackground, firstCard.parent, false);
             card.rectTransform.anchoredPosition = firstCard.anchoredPosition + Vector2.down * (spacing * i);
             _orderCards[i] = card;
-            _orderLabels[i] = card.GetComponentInChildren<Text>(true);
+            _orderLabels[i] = card.GetComponentInChildren<TextMeshProUGUI>(true);
         }
 
         for (int i = 0; i < MaxOrders; i++)
@@ -115,7 +117,7 @@ public class CCustomerOrderManager : MonoBehaviour
         CGameManager manager = CGameManager.Instance;
         if (manager != null && manager.BusinessState != EBusinessState.Open) return;
 
-        int emptyIndex = System.Array.IndexOf(_orders, null);
+        int emptyIndex = System.Array.IndexOf(_orders, null, 0, Mathf.Clamp(_activeOrderLimit, 1, MaxOrders));
         if (emptyIndex < 0)
         {
             return;

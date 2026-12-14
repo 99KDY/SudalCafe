@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -9,7 +10,7 @@ public class CMachinePlacementUI : MonoBehaviour
     [SerializeField] private RectTransform _toggle;
     [SerializeField] private RectTransform _panel;
     [SerializeField] private RectTransform _preview;
-    [SerializeField] private Text _previewName;
+    [SerializeField] private TextMeshProUGUI _previewName;
     [SerializeField] private RawImage _previewIcon;
     [SerializeField] private RectTransform _slotHighlight;
 
@@ -20,7 +21,7 @@ public class CMachinePlacementUI : MonoBehaviour
     private CanvasGroup _panelGroup;
     private float _panelAlpha;
     private bool _panelBlocksRaycasts;
-    private Text _toggleLabel;
+    private TextMeshProUGUI _toggleLabel;
     private bool _panelOpen;
     private float _openProgress;
 
@@ -36,8 +37,8 @@ public class CMachinePlacementUI : MonoBehaviour
         _panelAlpha = _panelGroup.alpha;
         _panelBlocksRaycasts = _panelGroup.blocksRaycasts;
 
-        _toggleLabel = _toggle.GetComponentInChildren<Text>();
-        _toggleLabel.text = "◀";
+        _toggleLabel = _toggle.GetComponentInChildren<TextMeshProUGUI>();
+        _toggleLabel.text = "◄";
         _panel.gameObject.SetActive(false);
         UpdateDrawerPosition();
     }
@@ -69,7 +70,7 @@ public class CMachinePlacementUI : MonoBehaviour
         else
         {
             _panelOpen = true;
-            _toggleLabel.text = "▶";
+            _toggleLabel.text = "►";
             _panel.gameObject.SetActive(true);
         }
     }
@@ -173,7 +174,7 @@ public class CMachinePlacementUI : MonoBehaviour
     {
         CancelPlacement();
         _panelOpen = false;
-        _toggleLabel.text = "◀";
+        _toggleLabel.text = "◄";
         if (_openProgress == 0f)
         {
             _panel.gameObject.SetActive(false);

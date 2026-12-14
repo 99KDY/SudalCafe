@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -6,11 +7,11 @@ public class CMachineManageMenu : MonoBehaviour
     [SerializeField] private RectTransform _panel;
     [SerializeField] private GameObject _actions;
     [SerializeField] private GameObject _feedbackPanel;
-    [SerializeField] private Text _feedback;
+    [SerializeField] private TextMeshProUGUI _feedback;
     [SerializeField] private Image _sellBackground;
     [SerializeField] private Image _upgradeBackground;
     [SerializeField] private Image _upgradeIcon;
-    [SerializeField] private Text _upgradeLabel;
+    [SerializeField] private TextMeshProUGUI _upgradeLabel;
 
     private static readonly Color NormalColor = new Color32(32, 57, 61, 248);
     private static readonly Color SelectedColor = new Color32(127, 84, 43, 255);

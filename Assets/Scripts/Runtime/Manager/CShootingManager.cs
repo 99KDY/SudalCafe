@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Text;
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -60,8 +61,11 @@ public class CShootingManager : MonoBehaviour
     [SerializeField] private bool _showPredictedDrink = true;
     [SerializeField, Range(0, MaxWallContacts)] private int _maxPreviewBounces = 10;
 
-    private readonly GUIContent _cupContentsLabel = new GUIContent();
-    private readonly GUIContent _predictedDrinkLabel = new GUIContent();
+    private RectTransform _cupHud;
+    private TextMeshProUGUI _cupContentsLabel;
+    private TextMeshProUGUI _predictedDrinkLabel;
+    private Image _predictionIcon;
+    private string _predictedDrinkText;
     private Sprite _predictedDrinkIcon;
     private readonly List<CIngredientSO> _predictedIngredients = new List<CIngredientSO>(MaxWallContacts);
     private readonly StringBuilder _predictionText = new StringBuilder();
@@ -70,7 +74,6 @@ public class CShootingManager : MonoBehaviour
     private EventSystem _touchEventSystem;
     private int? _activeTouchId;
     private bool _touchInputEnabled;
-    private GUIStyle _cupContentsStyle;
     private Vector2 _previewDirection;
     private Transform _cup;
     private Rect _centerBounds;
@@ -545,6 +548,7 @@ public class CShootingManager : MonoBehaviour
 
     private void OnDisable()
     {
+        if (_cupHud != null) _cupHud.gameObject.SetActive(false);
         SetTouchInput(false);
         CancelPointerInput();
         if (_cup != null && (_finishedDrinks != null || IsSinking))
@@ -763,13 +767,13 @@ public class CShootingManager : MonoBehaviour
         if (drink != null)
         {
             string drinkName = drink.DisplayName;
-            _predictedDrinkLabel.text = "예상: " + drinkName;
+            _predictedDrinkText = "예상: " + drinkName;
             return;
         }
 
         if (_predictedIngredients.Count == 0)
         {
-            _predictedDrinkLabel.text = "예상: 빈 컵";
+            _predictedDrinkText = "예상: 빈 컵";
             return;
         }
 
@@ -781,76 +785,113 @@ public class CShootingManager : MonoBehaviour
             CIngredientSO ingredient = _predictedIngredients[i];
             _predictionText.Append(string.IsNullOrWhiteSpace(ingredient.Name) ? ingredient.name : ingredient.Name);
         }
-        _predictedDrinkLabel.text = _predictionText.ToString();
+        _predictedDrinkText = _predictionText.ToString();
     }
 
-    private void OnGUI()
+    private void LateUpdate()
     {
         bool showPrediction = _showPredictedDrink && _dragMode == DragMode.Aim && _pathPointCount > 1;
         if ((!_showCupContents && !showPrediction) || _viewCamera == null || _cup == null
             || !_cup.gameObject.activeInHierarchy || _drinkMaker == null)
         {
+            if (_cupHud != null) _cupHud.gameObject.SetActive(false);
             return;
         }
 
-        Vector3 screenPoint = _viewCamera.WorldToScreenPoint(_cup.position + Vector3.up * 0.35f);
-        if (screenPoint.z <= 0f)
+        Vector3 point = _viewCamera.WorldToScreenPoint(_cup.position + Vector3.up * 0.35f);
+        if (point.z <= 0f)
         {
+            if (_cupHud != null) _cupHud.gameObject.SetActive(false);
             return;
         }
 
-        if (_cupContentsStyle == null)
-        {
-            _cupContentsStyle = new GUIStyle(GUI.skin.box)
-            {
-                alignment = TextAnchor.MiddleCenter,
-                wordWrap = true
-            };
-        }
+        if (_cupHud == null) CreateCupHud();
+        _cupHud.gameObject.SetActive(true);
+        _cupContentsLabel.transform.parent.gameObject.SetActive(_showCupContents);
+        _predictedDrinkLabel.transform.parent.gameObject.SetActive(showPrediction);
 
-        _cupContentsLabel.text = _drinkMaker.DebugText;
-        const float uiScale = 2f;
-        // 글자랑 박스를 같이 키우고 화면 밖으로 안나가게 위치 잡기
-        float screenWidth = Screen.width / uiScale;
-        float screenHeight = Screen.height / uiScale;
-        float width = Mathf.Min(260f, screenWidth);
-        float height = _showCupContents ? _cupContentsStyle.CalcHeight(_cupContentsLabel, width) : 0f;
-        float labelGap = _showCupContents && showPrediction ? 2f : 0f;
-        const float iconSize = 24f;
-        const float iconInset = 4f;
-        Texture predictionIcon = showPrediction && _predictedDrinkIcon != null ? _predictedDrinkIcon.texture : null;
-        float iconWidth = predictionIcon != null ? iconSize + iconInset * 2f : 0f;
-        float predictionHeight = showPrediction ? _cupContentsStyle.CalcHeight(_predictedDrinkLabel, width - iconWidth) : 0f;
-        if (predictionIcon != null) predictionHeight = Mathf.Max(predictionHeight, iconSize + iconInset * 2f);
-        float totalHeight = height + labelGap + predictionHeight;
-        float x = Mathf.Clamp(screenPoint.x / uiScale - width * 0.5f, 0f, screenWidth - width);
-        float y = Mathf.Clamp(screenHeight - screenPoint.y / uiScale - totalHeight, 0f,
-            Mathf.Max(0f, screenHeight - totalHeight));
-
-        Matrix4x4 previousMatrix = GUI.matrix;
-        GUI.matrix = previousMatrix * Matrix4x4.Scale(new Vector3(uiScale, uiScale, 1f));
+        const float gap = 4f;
+        const float iconSize = 48f;
+        const float padding = 8f;
+        float width = Mathf.Min(520f, Screen.width);
+        float contentsHeight = 0f;
+        float predictionHeight = 0f;
         if (_showCupContents)
         {
-            GUI.Box(new Rect(x, y, width, height), _cupContentsLabel, _cupContentsStyle);
+            _cupContentsLabel.text = _drinkMaker.DebugText;
+            contentsHeight = FitCupLabel(_cupContentsLabel, width, padding, 0f);
         }
-
         if (showPrediction)
         {
-            Rect predictionRect = new Rect(x, y + height + labelGap, width, predictionHeight);
-            if (predictionIcon == null)
-            {
-                GUI.Box(predictionRect, _predictedDrinkLabel, _cupContentsStyle);
-            }
-            else
-            {
-                GUI.Box(predictionRect, GUIContent.none, _cupContentsStyle);
-                Rect iconRect = new Rect(x + iconInset, predictionRect.center.y - iconSize * 0.5f, iconSize, iconSize);
-                GUI.DrawTexture(iconRect, predictionIcon, ScaleMode.ScaleToFit);
-                predictionRect.xMin += iconWidth;
-                GUI.Label(predictionRect, _predictedDrinkLabel, _cupContentsStyle);
-            }
+            _predictedDrinkLabel.text = _predictedDrinkText;
+            _predictionIcon.sprite = _predictedDrinkIcon;
+            _predictionIcon.enabled = _predictedDrinkIcon != null;
+            float iconInset = _predictionIcon.enabled ? iconSize + padding : 0f;
+            predictionHeight = FitCupLabel(_predictedDrinkLabel, width, padding, iconInset);
         }
-        GUI.matrix = previousMatrix;
+
+        float labelGap = _showCupContents && showPrediction ? gap : 0f;
+        float totalHeight = contentsHeight + labelGap + predictionHeight;
+        float x = Mathf.Clamp(point.x - width * 0.5f, 0f, Screen.width - width);
+        float y = Mathf.Clamp(point.y, 0f, Mathf.Max(0f, Screen.height - totalHeight));
+        if (_showCupContents)
+            ((RectTransform)_cupContentsLabel.transform.parent).anchoredPosition = new Vector2(x, y + predictionHeight + labelGap);
+        if (showPrediction)
+            ((RectTransform)_predictedDrinkLabel.transform.parent).anchoredPosition = new Vector2(x, y);
+    }
+
+    private static float FitCupLabel(TextMeshProUGUI label, float width, float padding, float iconInset)
+    {
+        float textWidth = Mathf.Max(1f, width - iconInset - padding * 2f);
+        float height = label.GetPreferredValues(label.text, textWidth, 0f).y + padding * 2f;
+        if (iconInset > 0f) height = Mathf.Max(height, iconInset + padding);
+
+        ((RectTransform)label.transform.parent).sizeDelta = new Vector2(width, height);
+        label.rectTransform.offsetMin = new Vector2(padding + iconInset, padding);
+        label.rectTransform.offsetMax = new Vector2(-padding, -padding);
+        return height;
+    }
+
+    private void CreateCupHud()
+    {
+        var hudObject = new GameObject("Cup Feedback HUD", typeof(RectTransform), typeof(Canvas));
+        _cupHud = (RectTransform)hudObject.transform;
+        _cupHud.SetParent(transform, false);
+        var canvas = hudObject.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 5;
+        _cupContentsLabel = CreateCupLabel("Cup Contents");
+        _predictedDrinkLabel = CreateCupLabel("Predicted Drink");
+
+        _predictionIcon = new GameObject("Drink Icon", typeof(Image)).GetComponent<Image>();
+        RectTransform icon = _predictionIcon.rectTransform;
+        icon.SetParent(_predictedDrinkLabel.transform.parent, false);
+        icon.anchorMin = icon.anchorMax = new Vector2(0f, 0.5f);
+        icon.pivot = new Vector2(0f, 0.5f);
+        icon.anchoredPosition = new Vector2(8f, 0f);
+        icon.sizeDelta = new Vector2(48f, 48f);
+        _predictionIcon.preserveAspect = true;
+        _predictionIcon.raycastTarget = false;
+    }
+
+    private TextMeshProUGUI CreateCupLabel(string name)
+    {
+        var background = new GameObject(name, typeof(Image)).GetComponent<Image>();
+        RectTransform panel = background.rectTransform;
+        panel.SetParent(_cupHud, false);
+        panel.anchorMin = panel.anchorMax = panel.pivot = Vector2.zero;
+        background.color = new Color32(32, 24, 18, 214);
+        background.raycastTarget = false;
+
+        var label = new GameObject("Label", typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
+        label.rectTransform.SetParent(panel, false);
+        label.rectTransform.anchorMin = Vector2.zero;
+        label.rectTransform.anchorMax = Vector2.one;
+        label.font = TMP_Settings.defaultFontAsset;
+        label.fontSize = 24f;
+        label.alignment = TextAlignmentOptions.Center;
+        label.raycastTarget = false;
+        return label;
     }
 
     private static ContactResult ResolveContact(CPoolReflection.Wall contact, ref Vector2 direction, ref int wallContacts)

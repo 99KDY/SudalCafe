@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem.Controls;
 using UnityEngine.InputSystem.OnScreen;
@@ -8,7 +9,7 @@ public class CCafeBusinessUI : MonoBehaviour
     [SerializeField] private GameObject _openPanel;
     [SerializeField] private GameObject _closedPanel;
     [SerializeField] private Button _startButton;
-    [SerializeField] private Text _progressText;
+    [SerializeField] private TextMeshProUGUI _progressText;
     [SerializeField] private Image[] _cupIcons;
     [SerializeField] private GameObject _keyboardKeycap;
     [SerializeField] private RectTransform _mobileSafeArea;
@@ -22,7 +23,7 @@ public class CCafeBusinessUI : MonoBehaviour
 
     public CCafeMenuUI Menu { get; private set; }
 
-    private Text _balanceText;
+    private TextMeshProUGUI _balanceText;
     private int _displayedBalance = -1;
     private int _displayedCount = -1;
     private EBusinessState _displayedState;
@@ -153,7 +154,7 @@ public class CCafeBusinessUI : MonoBehaviour
             icon.raycastTarget = false;
         }
 
-        var label = new GameObject("Balance Amount", typeof(RectTransform), typeof(Text));
+        var label = new GameObject("Balance Amount", typeof(RectTransform), typeof(TextMeshProUGUI));
         label.layer = badge.layer;
         RectTransform labelRect = (RectTransform)label.transform;
         labelRect.SetParent(badgeRect, false);
@@ -161,14 +162,14 @@ public class CCafeBusinessUI : MonoBehaviour
         labelRect.anchorMax = Vector2.one;
         labelRect.offsetMin = new Vector2(coinSprite != null ? 52f : 10f, 5f);
         labelRect.offsetMax = new Vector2(-12f, -5f);
-        _balanceText = label.GetComponent<Text>();
+        _balanceText = label.GetComponent<TextMeshProUGUI>();
         _balanceText.font = _progressText.font;
         _balanceText.fontSize = 26;
-        _balanceText.fontStyle = FontStyle.Bold;
-        _balanceText.resizeTextForBestFit = true;
-        _balanceText.resizeTextMinSize = 16;
-        _balanceText.resizeTextMaxSize = 26;
-        _balanceText.alignment = TextAnchor.MiddleCenter;
+        _balanceText.fontStyle = FontStyles.Bold;
+        _balanceText.enableAutoSizing = true;
+        _balanceText.fontSizeMin = 16;
+        _balanceText.fontSizeMax = 26;
+        _balanceText.alignment = TextAlignmentOptions.Center;
         _balanceText.color = new Color32(77, 46, 30, 255);
         _balanceText.raycastTarget = false;
     }

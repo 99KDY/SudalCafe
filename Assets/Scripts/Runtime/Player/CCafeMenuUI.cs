@@ -1,3 +1,4 @@
+using TMPro;
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -18,7 +19,7 @@ public sealed class CCafeMenuUI
     private readonly Dictionary<CDrinkSO, Toggle> _toggles = new Dictionary<CDrinkSO, Toggle>();
     private readonly RectTransform _overlay;
     private readonly RectTransform _panel;
-    private readonly Text _message;
+    private readonly TextMeshProUGUI _message;
     private readonly ScrollRect _scroll;
     private readonly GridLayoutGroup _grid;
     private Vector2 _lastLayoutSize;
@@ -26,7 +27,7 @@ public sealed class CCafeMenuUI
 
     public bool IsOpen => _overlay.gameObject.activeInHierarchy;
 
-    public CCafeMenuUI(RectTransform parent, Font font, Action confirm, Action cancel)
+    public CCafeMenuUI(RectTransform parent, TMP_FontAsset font, Action confirm, Action cancel)
     {
         _overlay = CreateRect("Daily Menu Overlay", parent);
         Stretch(_overlay, Vector2.zero, Vector2.zero);
@@ -37,8 +38,8 @@ public sealed class CCafeMenuUI
         _panel.anchoredPosition = Vector2.zero;
         _panel.gameObject.AddComponent<Image>().color = PanelColor;
 
-        Text title = CreateText("Title", _panel, font, "오늘의 메뉴", 27);
-        title.fontStyle = FontStyle.Bold;
+        TextMeshProUGUI title = CreateText("Title", _panel, font, "오늘의 메뉴", 27);
+        title.fontStyle = FontStyles.Bold;
         title.rectTransform.anchorMin = new Vector2(0f, 1f);
         title.rectTransform.anchorMax = Vector2.one;
         title.rectTransform.offsetMin = new Vector2(SidePadding, -45f);
@@ -50,17 +51,17 @@ public sealed class CCafeMenuUI
         _message.rectTransform.anchorMax = Vector2.right;
         _message.rectTransform.offsetMin = new Vector2(SidePadding, 83f);
         _message.rectTransform.offsetMax = new Vector2(-SidePadding, 108f);
-        _message.resizeTextForBestFit = true;
-        _message.resizeTextMinSize = 12;
-        _message.resizeTextMaxSize = 18;
+        _message.enableAutoSizing = true;
+        _message.fontSizeMin = 12;
+        _message.fontSizeMax = 18;
 
-        Text notice = CreateText("Test Menu Notice", _panel, font,
+        TextMeshProUGUI notice = CreateText("Test Menu Notice", _panel, font,
             "테스트를 위해 메뉴를 한정합니다. 정식판은 해금된 모든 메뉴를 만들어야 합니다", 16);
-        notice.alignment = TextAnchor.MiddleCenter;
+        notice.alignment = TextAlignmentOptions.Center;
         notice.color = new Color32(226, 210, 180, 255);
-        notice.resizeTextForBestFit = true;
-        notice.resizeTextMinSize = 11;
-        notice.resizeTextMaxSize = 16;
+        notice.enableAutoSizing = true;
+        notice.fontSizeMin = 11;
+        notice.fontSizeMax = 16;
         notice.rectTransform.anchorMin = Vector2.zero;
         notice.rectTransform.anchorMax = Vector2.right;
         notice.rectTransform.offsetMin = new Vector2(SidePadding, 48f);
@@ -157,7 +158,7 @@ public sealed class CCafeMenuUI
         _overlay.gameObject.SetActive(false);
     }
 
-    private static void AddButton(RectTransform panel, Font font, string name, string caption, bool primary, Action click)
+    private static void AddButton(RectTransform panel, TMP_FontAsset font, string name, string caption, bool primary, Action click)
     {
         RectTransform rect = CreateRect(name, panel);
         rect.anchorMin = new Vector2(primary ? 0.5f : 0f, 0f);
@@ -169,8 +170,8 @@ public sealed class CCafeMenuUI
         Button button = rect.gameObject.AddComponent<Button>();
         button.targetGraphic = background;
         button.onClick.AddListener(() => click?.Invoke());
-        Text label = CreateText("Label", rect, font, caption, 22);
-        label.alignment = TextAnchor.MiddleCenter;
+        TextMeshProUGUI label = CreateText("Label", rect, font, caption, 22);
+        label.alignment = TextAlignmentOptions.Center;
         if (primary) label.color = PanelColor;
         Stretch(label.rectTransform, Vector2.zero, Vector2.zero);
     }
@@ -182,7 +183,7 @@ public sealed class CCafeMenuUI
             : message;
     }
 
-    private void AddDrinkToggle(RectTransform list, CDrinkSO drink, Font font)
+    private void AddDrinkToggle(RectTransform list, CDrinkSO drink, TMP_FontAsset font)
     {
         RectTransform row = CreateRect(drink.name, list);
         Image background = row.gameObject.AddComponent<Image>();
@@ -206,10 +207,10 @@ public sealed class CCafeMenuUI
         mark.raycastTarget = false;
         toggle.graphic = mark;
 
-        Text label = CreateText("Drink Name", row, font, drink.DisplayName, 20);
-        label.resizeTextForBestFit = true;
-        label.resizeTextMinSize = 12;
-        label.resizeTextMaxSize = 20;
+        TextMeshProUGUI label = CreateText("Drink Name", row, font, drink.DisplayName, 20);
+        label.enableAutoSizing = true;
+        label.fontSizeMin = 12;
+        label.fontSizeMax = 20;
         Stretch(label.rectTransform, new Vector2(42f, 0f), new Vector2(-8f, 0f));
 
         // DrinkSO 1, 3, 4는 에스프레소, 아메리카노, 카페라떼
@@ -231,14 +232,14 @@ public sealed class CCafeMenuUI
         return rect;
     }
 
-    private static Text CreateText(string name, RectTransform parent, Font font, string value, int size)
+    private static TextMeshProUGUI CreateText(string name, RectTransform parent, TMP_FontAsset font, string value, int size)
     {
-        Text text = CreateRect(name, parent).gameObject.AddComponent<Text>();
+        TextMeshProUGUI text = CreateRect(name, parent).gameObject.AddComponent<TextMeshProUGUI>();
         text.font = font;
         text.text = value;
         text.fontSize = size;
         text.color = TextColor;
-        text.alignment = TextAnchor.MiddleLeft;
+        text.alignment = TextAlignmentOptions.Left;
         text.raycastTarget = false;
         return text;
     }

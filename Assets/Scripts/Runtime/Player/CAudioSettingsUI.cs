@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -9,8 +10,8 @@ public class CAudioSettingsUI : MonoBehaviour
     [SerializeField] private GameObject _modal;
     [SerializeField] private Slider _bgmSlider;
     [SerializeField] private Slider _seSlider;
-    [SerializeField] private Text _bgmPercent;
-    [SerializeField] private Text _sePercent;
+    [SerializeField] private TextMeshProUGUI _bgmPercent;
+    [SerializeField] private TextMeshProUGUI _sePercent;
 
     private static CAudioSettingsUI _current;
     private CSoundManager _soundManager;
@@ -63,7 +64,7 @@ public class CAudioSettingsUI : MonoBehaviour
     private void UpdateBgmPercent(float value) => SetPercent(_bgmPercent, value);
     private void UpdateSePercent(float value) => SetPercent(_sePercent, value);
 
-    private static void SetPercent(Text label, float value)
+    private static void SetPercent(TextMeshProUGUI label, float value)
     {
         if (label != null) label.text = Mathf.RoundToInt(value * 100f) + "%";
     }
