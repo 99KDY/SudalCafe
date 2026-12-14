@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem.Controls;
 using UnityEngine.InputSystem.OnScreen;
@@ -8,8 +9,8 @@ public class CCafeBusinessUI : MonoBehaviour
     [SerializeField] private GameObject _openPanel;
     [SerializeField] private GameObject _closedPanel;
     [SerializeField] private Button _startButton;
-    [SerializeField] private Text _progressText;
-    [SerializeField] private Image[] _cupIcons;
+    [SerializeField] private TextMeshProUGUI _progressText;
+    [SerializeField] private TextMeshProUGUI _clockText;
     [SerializeField] private GameObject _keyboardKeycap;
     [SerializeField] private RectTransform _mobileSafeArea;
     [SerializeField] private GameObject _hallSticks;
@@ -17,12 +18,20 @@ public class CCafeBusinessUI : MonoBehaviour
     [SerializeField] private Button _resetCupButton;
     [SerializeField] private Button _debugCloseButton;
 
-    private static readonly Color FilledCup = new Color32(255, 205, 118, 255);
-    private static readonly Color EmptyCup = new Color32(221, 213, 189, 104);
+    private static readonly Color FeverReadyColor = new Color32(141, 209, 188, 255);
+    private static readonly Color FeverActiveColor = new Color32(255, 205, 118, 255);
 
     public CCafeMenuUI Menu { get; private set; }
 
-    private Text _balanceText;
+    private TextMeshProUGUI _balanceText;
+    private TextMeshProUGUI _feverText;
+    private CClockGauge _businessClock;
+    private CClockGauge _feverClock;
+    private readonly Image[] _feverSparks = new Image[6];
+    private const float FeverBurstDuration = 0.55f;
+    private bool? _displayedClosing;
+    private int _displayedFeverTip = -1;
+    private int _displayedFeverCombo = -1;
     private int _displayedBalance = -1;
     private int _displayedCount = -1;
     private EBusinessState _displayedState;
@@ -33,6 +42,7 @@ public class CCafeBusinessUI : MonoBehaviour
     public void Bind(CCafeOtter otter, CShootingManager shooting)
     {
         EnsureBalanceDisplay();
+        CreateClockDisplays();
         Menu = new CCafeMenuUI(_mobileSafeArea != null ? _mobileSafeArea : (RectTransform)transform,
             _progressText.font, () =>
             {
@@ -94,6 +104,8 @@ public class CCafeBusinessUI : MonoBehaviour
             _balanceText.text = _displayedBalance.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " G";
         }
 
+        if (manager.BusinessState == EBusinessState.Open) RefreshBusinessClock(manager);
+
         if (_displayedCount == manager.ServedOrders && _displayedState == manager.BusinessState
             && _displayedMobile == mobile) return;
 
@@ -108,11 +120,105 @@ public class CCafeBusinessUI : MonoBehaviour
         _hallSticks.SetActive(mobile && !open);
         _resetCupButton.gameObject.SetActive(mobile && open);
         if (_debugCloseButton != null) _debugCloseButton.gameObject.SetActive(Debug.isDebugBuild && open);
-        _progressText.text = _displayedCount + " / " + CGameManager.OrderGoal;
-        for (int i = 0; i < _cupIcons.Length; i++)
+        _progressText.SetText("서빙 {0}잔", _displayedCount);
+    }
+
+    private void RefreshBusinessClock(CGameManager manager)
+    {
+        bool closing = manager.IsClosing;
+        bool closingChanged = _displayedClosing != closing;
+        if (closingChanged)
         {
-            _cupIcons[i].color = i < _displayedCount ? FilledCup : EmptyCup;
+            _displayedClosing = closing;
+            _clockText.text = closing ? "마감 정리" : "영업 중";
         }
+
+        _businessClock.SetValue(manager.BusinessProgress, closing ? FeverActiveColor : FeverReadyColor);
+
+        int combo = manager.FeverCombo;
+        int tip = combo > 0 ? manager.FeverTip : -1;
+        if (closingChanged || _displayedFeverTip != tip || _displayedFeverCombo != combo)
+        {
+            _displayedFeverTip = tip;
+            _displayedFeverCombo = combo;
+            if (combo > 0) _feverText.SetText("피버! {0} 콤보\n다음 팁 +{1} G", combo, tip);
+            else if (closing) _feverText.text = "신규 주문 마감";
+            else _feverText.text = "피버 준비";
+
+            _feverText.color = tip >= 0 ? FeverActiveColor : FeverReadyColor;
+        }
+
+        _feverClock.SetValue(manager.FeverProgress, _feverText.color);
+        RefreshFeverBurst(manager, combo > 0);
+    }
+
+    private void CreateClockDisplays()
+    {
+        _businessClock = CreateClock("Business Gauge", new Vector2(-238f, 0f));
+        _feverClock = CreateClock("Fever Gauge", new Vector2(24f, 0f));
+        CreateFeverSparks();
+
+        PlaceFeverElement(_clockText.rectTransform, new Vector2(-124f, 17f), new Vector2(166f, 40f));
+        PlaceFeverElement(_progressText.rectTransform, new Vector2(-124f, -20f), new Vector2(166f, 34f));
+
+        _feverText = new GameObject("Fever Status", typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
+        _feverText.font = _progressText.font;
+        _feverText.fontSize = 25;
+        _feverText.alignment = TextAlignmentOptions.Center;
+        _feverText.raycastTarget = false;
+        PlaceFeverElement(_feverText.rectTransform, new Vector2(166f, 0f), new Vector2(214f, 70f));
+    }
+
+    private void CreateFeverSparks()
+    {
+        for (int i = 0; i < _feverSparks.Length; i++)
+        {
+            var spark = new GameObject("Fever Spark", typeof(Image)).GetComponent<Image>();
+            spark.rectTransform.SetParent(_feverClock.rectTransform, false);
+            spark.rectTransform.anchorMin = spark.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            spark.raycastTarget = false;
+            spark.gameObject.SetActive(false);
+            _feverSparks[i] = spark;
+        }
+    }
+
+    private void RefreshFeverBurst(CGameManager manager, bool active)
+    {
+        float elapsed = (float)(Time.timeAsDouble - manager.FeverStartedAt);
+        bool show = active && elapsed < FeverBurstDuration;
+        float t = show ? Mathf.Clamp01(elapsed / FeverBurstDuration) : 1f;
+        float fade = (1f - t) * (1f - t);
+        float scale = 1f + 0.18f * fade;
+        _feverClock.rectTransform.localScale = new Vector3(scale, scale, 1f);
+        for (int i = 0; i < _feverSparks.Length; i++)
+        {
+            Image spark = _feverSparks[i];
+            if (spark.gameObject.activeSelf != show) spark.gameObject.SetActive(show);
+            if (!show) continue;
+
+            float angle = (i + 0.5f) * (2f * Mathf.PI / _feverSparks.Length);
+            Vector2 direction = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+            spark.rectTransform.anchoredPosition = direction * Mathf.Lerp(29f, 50f, 1f - fade);
+            spark.rectTransform.localEulerAngles = new Vector3(0f, 0f, 45f + 40f * t);
+            spark.rectTransform.sizeDelta = Vector2.one * Mathf.Lerp(3f, 8f, fade);
+            spark.color = new Color(FeverActiveColor.r, FeverActiveColor.g, FeverActiveColor.b, fade);
+        }
+    }
+
+    private CClockGauge CreateClock(string objectName, Vector2 position)
+    {
+        var gauge = new GameObject(objectName, typeof(CClockGauge)).GetComponent<CClockGauge>();
+        gauge.raycastTarget = false;
+        PlaceFeverElement(gauge.rectTransform, position, new Vector2(60f, 60f));
+        return gauge;
+    }
+
+    private void PlaceFeverElement(RectTransform rect, Vector2 position, Vector2 size)
+    {
+        rect.SetParent(_openPanel.transform, false);
+        rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
+        rect.anchoredPosition = position;
+        rect.sizeDelta = size;
     }
 
     private void EnsureBalanceDisplay()
@@ -153,7 +259,7 @@ public class CCafeBusinessUI : MonoBehaviour
             icon.raycastTarget = false;
         }
 
-        var label = new GameObject("Balance Amount", typeof(RectTransform), typeof(Text));
+        var label = new GameObject("Balance Amount", typeof(RectTransform), typeof(TextMeshProUGUI));
         label.layer = badge.layer;
         RectTransform labelRect = (RectTransform)label.transform;
         labelRect.SetParent(badgeRect, false);
@@ -161,14 +267,14 @@ public class CCafeBusinessUI : MonoBehaviour
         labelRect.anchorMax = Vector2.one;
         labelRect.offsetMin = new Vector2(coinSprite != null ? 52f : 10f, 5f);
         labelRect.offsetMax = new Vector2(-12f, -5f);
-        _balanceText = label.GetComponent<Text>();
+        _balanceText = label.GetComponent<TextMeshProUGUI>();
         _balanceText.font = _progressText.font;
         _balanceText.fontSize = 26;
-        _balanceText.fontStyle = FontStyle.Bold;
-        _balanceText.resizeTextForBestFit = true;
-        _balanceText.resizeTextMinSize = 16;
-        _balanceText.resizeTextMaxSize = 26;
-        _balanceText.alignment = TextAnchor.MiddleCenter;
+        _balanceText.fontStyle = FontStyles.Bold;
+        _balanceText.enableAutoSizing = true;
+        _balanceText.fontSizeMin = 16;
+        _balanceText.fontSizeMax = 26;
+        _balanceText.alignment = TextAlignmentOptions.Center;
         _balanceText.color = new Color32(77, 46, 30, 255);
         _balanceText.raycastTarget = false;
     }

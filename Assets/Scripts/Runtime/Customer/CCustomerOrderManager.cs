@@ -1,26 +1,30 @@
+using TMPro;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
 public class CCustomerOrderManager : MonoBehaviour
 {
-    private const int MaxOrders = 3;
+    private const int MaxOrders = 6;
     private const int NormalOrdersPerCycle = 3;
     private const float OrderDelay = 3f;
-    private const float CardGap = 16f;
+    private const float CardGap = 12f;
 
     [SerializeField] private CCustomerSO[] _customerCatalog;
     [SerializeField] private CWhippedCreamExperiment _whippedCreamExperiment;
     [Tooltip("이 플래그 조합으로 설치하거나 강화할 수 있는 기계의 재료만 새 주문에 사용합니다.")]
     [SerializeField] private EMachineAvailable _orderMachineAvailability = EMachineAvailable.None;
+    [SerializeField, Range(1, MaxOrders)] private int _activeOrderLimit = 3;
     [SerializeField] private Image _orderBackground;
-    [SerializeField] private Text _orderLabel;
+    [SerializeField] private TextMeshProUGUI _customerNameLabel;
+    [SerializeField] private TextMeshProUGUI _orderLabel;
     [SerializeField] private Color _highlightColor = new Color(0.46f, 0.25f, 0.07f, 1f);
 
     private readonly CCustomer[] _orders = new CCustomer[MaxOrders];
     private readonly List<CCustomer> _customers = new List<CCustomer>();
     private readonly Image[] _orderCards = new Image[MaxOrders];
-    private readonly Text[] _orderLabels = new Text[MaxOrders];
+    private readonly TextMeshProUGUI[] _customerNames = new TextMeshProUGUI[MaxOrders];
+    private readonly TextMeshProUGUI[] _orderLabels = new TextMeshProUGUI[MaxOrders];
     private readonly HashSet<CIngredientSO> _availableIngredients = new HashSet<CIngredientSO>();
     private readonly List<(CCustomer Customer, int MenuStart, int MenuCount)> _eligibleCustomers =
         new List<(CCustomer Customer, int MenuStart, int MenuCount)>();
@@ -42,17 +46,24 @@ public class CCustomerOrderManager : MonoBehaviour
 
         _normalColor = _orderBackground.color;
         _orderCards[0] = _orderBackground;
+        if (_customerNameLabel == null)
+            _customerNameLabel = _orderBackground.transform.Find("Customer Name")?.GetComponent<TextMeshProUGUI>();
+        _customerNames[0] = _customerNameLabel;
         _orderLabels[0] = _orderLabel;
 
-        // 카드는 처음에 세 개 만들어두고 주문이 들어오면 하나씩 켬
+        // 업그레이드로 주문 한도가 늘어나도 같은 카드 배치를 씀
         RectTransform firstCard = _orderBackground.rectTransform;
         float spacing = firstCard.rect.height + CardGap;
+        int nameIndex = _customerNameLabel != null ? _customerNameLabel.transform.GetSiblingIndex() : -1;
+        int labelIndex = _orderLabel.transform.GetSiblingIndex();
         for (int i = 1; i < MaxOrders; i++)
         {
             Image card = Instantiate(_orderBackground, firstCard.parent, false);
             card.rectTransform.anchoredPosition = firstCard.anchoredPosition + Vector2.down * (spacing * i);
             _orderCards[i] = card;
-            _orderLabels[i] = card.GetComponentInChildren<Text>(true);
+            if (nameIndex >= 0)
+                _customerNames[i] = card.transform.GetChild(nameIndex).GetComponent<TextMeshProUGUI>();
+            _orderLabels[i] = card.transform.GetChild(labelIndex).GetComponent<TextMeshProUGUI>();
         }
 
         for (int i = 0; i < MaxOrders; i++)
@@ -89,7 +100,8 @@ public class CCustomerOrderManager : MonoBehaviour
     public bool HasCraftableRegularOrder(HashSet<CDrinkSO> menu)
     {
         EnsureCustomersLoaded();
-        CMachineSO.CollectAvailableOutputs(_orderMachineAvailability, _availableIngredients);
+        EMachineAvailable available = _orderMachineAvailability;
+        CMachineSO.CollectAvailableOutputs(available, _availableIngredients);
 
         // 영업 첫 주문은 일반 손님이라, 특별 손님 메뉴만 골랐으면 첫 주문이 들어오지 않음
         foreach (CCustomer customer in _customers)
@@ -98,7 +110,7 @@ public class CCustomerOrderManager : MonoBehaviour
             foreach (CustomerDialogueData order in customer.CustomerData.Orders)
             {
                 CDrinkSO drink = order?.CustomerOrder;
-                if (menu.Contains(drink) && CanMakeDrink(drink)) return true;
+                if (menu.Contains(drink) && CanMakeDrink(drink, available)) return true;
             }
         }
 
@@ -113,24 +125,15 @@ public class CCustomerOrderManager : MonoBehaviour
     private void Update()
     {
         CGameManager manager = CGameManager.Instance;
-        if (manager != null && manager.BusinessState != EBusinessState.Open) return;
-
-        int emptyIndex = System.Array.IndexOf(_orders, null);
-        if (emptyIndex < 0)
+        if (manager != null && !manager.IsTakingOrders)
         {
+            if (manager.IsClosing && System.Array.TrueForAll(_orders, order => order == null))
+                manager.CloseBusiness();
             return;
         }
 
-        if (manager != null)
-        {
-            // 마지막 잔을 넘겨서 주문이 더 들어오지 않게, 이미 떠 있는 주문도 같이 셈
-            int totalOrders = manager.ServedOrders;
-            for (int i = 0; i < MaxOrders; i++)
-            {
-                if (_orders[i] != null) totalOrders++;
-            }
-            if (totalOrders >= CGameManager.OrderGoal) return;
-        }
+        int emptyIndex = System.Array.IndexOf(_orders, null, 0, Mathf.Clamp(_activeOrderLimit, 1, MaxOrders));
+        if (emptyIndex < 0) return;
 
         // 빈칸이 있을 때만 시간을 재고 3초 지나면 위쪽 빈칸부터 채움
         _orderTimer += Time.deltaTime;
@@ -153,7 +156,18 @@ public class CCustomerOrderManager : MonoBehaviour
         _ordersIssuedInCycle = (_ordersIssuedInCycle + 1) % (NormalOrdersPerCycle + 1);
 
         _orders[emptyIndex] = customer;
-        _orderLabels[emptyIndex].text = customer.CustomerData.CustomerName + "\n" + customer.CustomerData.GetOrderSpeech(order);
+        string customerName = customer.CustomerData.CustomerName;
+        string speech = customer.CustomerData.GetOrderSpeech(order);
+        TextMeshProUGUI nameLabel = _customerNames[emptyIndex];
+        if (nameLabel != null)
+        {
+            nameLabel.text = customerName;
+            _orderLabels[emptyIndex].text = speech;
+        }
+        else
+        {
+            _orderLabels[emptyIndex].text = customerName + "\n" + speech;
+        }
         _orderCards[emptyIndex].gameObject.SetActive(true);
         CSoundManager.Instance?.PlaySE(EEffectSound.OrderAppear);
     }
@@ -164,7 +178,8 @@ public class CCustomerOrderManager : MonoBehaviour
         customer = null;
         orderIndex = -1;
         hasCraftableOrder = false;
-        CMachineSO.CollectAvailableOutputs(_orderMachineAvailability, _availableIngredients);
+        EMachineAvailable available = _orderMachineAvailability;
+        CMachineSO.CollectAvailableOutputs(available, _availableIngredients);
 
         _eligibleCustomers.Clear();
         _eligibleMenuIndices.Clear();
@@ -180,7 +195,7 @@ public class CCustomerOrderManager : MonoBehaviour
             for (int menuIndex = 0; menuIndex < menus.Count; menuIndex++)
             {
                 CDrinkSO drink = menus[menuIndex]?.CustomerOrder;
-                if ((manager != null && !manager.IsDrinkOnDailyMenu(drink)) || !CanMakeDrink(drink)) continue;
+                if ((manager != null && !manager.IsDrinkOnDailyMenu(drink)) || !CanMakeDrink(drink, available)) continue;
 
                 // 주문 중이어도 만들 수 있는 메뉴가 있으면 이번 특별 손님 차례는 기다림
                 hasCraftableOrder = true;
@@ -202,10 +217,10 @@ public class CCustomerOrderManager : MonoBehaviour
         return true;
     }
 
-    private bool CanMakeDrink(CDrinkSO drink)
+    private bool CanMakeDrink(CDrinkSO drink, EMachineAvailable available)
     {
         if (drink == null || (_whippedCreamExperiment != null
-            && !_whippedCreamExperiment.CanFinishRecipe(drink, _orderMachineAvailability))) return false;
+            && !_whippedCreamExperiment.CanFinishRecipe(drink, available))) return false;
         int ingredientCount = (drink.Ingredients?.Length ?? 0) + (drink.FinishingIngredients?.Length ?? 0);
         return ingredientCount > 0 && CanMakeWithAvailableIngredients(drink.Ingredients)
             && CanMakeWithAvailableIngredients(drink.FinishingIngredients);
@@ -248,7 +263,7 @@ public class CCustomerOrderManager : MonoBehaviour
     public bool TryServeOrder(CDrinkSO drink)
     {
         CGameManager manager = CGameManager.Instance;
-        if (_highlightedIndex < 0 || (manager != null && manager.BusinessState != EBusinessState.Open))
+        if (_highlightedIndex < 0 || (manager != null && !manager.CanServeOrders))
         {
             return false;
         }
@@ -258,6 +273,7 @@ public class CCustomerOrderManager : MonoBehaviour
         if (customer == null || customer.CurrentOrder == null || drink == null) return false;
         if (!customer.TryServe(drink))
         {
+            manager?.RecordIncorrectServe();
             CSoundManager.Instance?.PlaySE(EEffectSound.ServeRejected);
             return false;
         }

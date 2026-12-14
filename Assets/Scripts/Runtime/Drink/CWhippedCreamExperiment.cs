@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -48,17 +49,18 @@ public sealed class CWhippedCreamExperiment : MonoBehaviour, IBeginDragHandler, 
         _source = AddImage("Whipped Cream", (RectTransform)transform, texture, true);
         _source.rectTransform.anchoredPosition = Vector2.up * 13f;
         _source.rectTransform.sizeDelta = new Vector2(88f, 88f);
-        var label = new GameObject("Whipped Cream Label", typeof(Text)).GetComponent<Text>();
+        var label = new GameObject("Whipped Cream Label", typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
         label.rectTransform.SetParent(transform, false);
         label.rectTransform.sizeDelta = new Vector2(120f, 30f);
         label.rectTransform.anchoredPosition = Vector2.down * 45f;
-        label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        label.font = TMP_Settings.defaultFontAsset;
         label.fontSize = 23;
-        label.alignment = TextAnchor.MiddleCenter;
+        label.alignment = TextAlignmentOptions.Center;
         label.color = new Color32(255, 237, 202, 255);
         label.raycastTarget = false;
         label.text = "휘핑";
-        label.gameObject.AddComponent<Outline>().effectColor = new Color32(54, 36, 23, 230);
+        label.outlineColor = new Color32(54, 36, 23, 230);
+        label.outlineWidth = 0.15f;
         _ghost = AddImage("Whipped Cream Drag", (RectTransform)transform.parent, texture, false);
         _ghost.rectTransform.sizeDelta = new Vector2(68f, 68f);
         _ghost.gameObject.SetActive(false);

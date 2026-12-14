@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -23,7 +24,7 @@ public class CFinishedDrinkTray : MonoBehaviour
     private readonly CDrinkSO[] _drinks = new CDrinkSO[SlotCount];
     private readonly Image[] _slots = new Image[SlotCount];
     private readonly Image[] _icons = new Image[SlotCount];
-    private readonly Text[] _names = new Text[SlotCount];
+    private readonly TextMeshProUGUI[] _names = new TextMeshProUGUI[SlotCount];
     private readonly Transform[] _cupModels = new Transform[SlotCount];
     private readonly CDrink[] _modelPrefabs = new CDrink[SlotCount];
     private readonly MeshRenderer[][] _cupMeshes = new MeshRenderer[SlotCount][];
@@ -34,7 +35,6 @@ public class CFinishedDrinkTray : MonoBehaviour
     private Transform _sourceCup;
     private RectTransform _canvas;
     private Image _discard;
-    private Font _font;
     private Sprite _emptyIcon;
     private int _dragIndex = -1;
     private bool _dragStarted;
@@ -55,7 +55,6 @@ public class CFinishedDrinkTray : MonoBehaviour
     {
         _canvas = (RectTransform)transform;
         _cupProperties = new MaterialPropertyBlock();
-        _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         _emptyIcon = Resources.Load<Sprite>("Icon/Service/TableSlot");
 
         for (int i = 0; i < SlotCount; i++)
@@ -64,8 +63,8 @@ public class CFinishedDrinkTray : MonoBehaviour
             _slots[i].color = Color.clear;
             _icons[i] = CreateIcon(_slots[i].rectTransform, _emptyIcon, 54f, 0f);
             _names[i] = CreateLabel(_slots[i].rectTransform, Vector2.down * 45f);
-            Outline outline = _names[i].gameObject.AddComponent<Outline>();
-            outline.effectColor = new Color32(54, 36, 23, 230);
+            _names[i].outlineColor = new Color32(54, 36, 23, 230);
+            _names[i].outlineWidth = 0.15f;
             RefreshSlot(i);
         }
 
@@ -466,16 +465,16 @@ public class CFinishedDrinkTray : MonoBehaviour
         return icon;
     }
 
-    private Text CreateLabel(RectTransform parent, Vector2 offset)
+    private TextMeshProUGUI CreateLabel(RectTransform parent, Vector2 offset)
     {
-        Text label = new GameObject("Label", typeof(Text)).GetComponent<Text>();
+        TextMeshProUGUI label = new GameObject("Label", typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
         RectTransform rect = label.rectTransform;
         rect.SetParent(parent, false);
         rect.sizeDelta = new Vector2(parent.sizeDelta.x - 12f, 36f);
         rect.anchoredPosition = offset;
-        label.font = _font;
+        label.font = TMP_Settings.defaultFontAsset;
         label.fontSize = 22;
-        label.alignment = TextAnchor.MiddleCenter;
+        label.alignment = TextAlignmentOptions.Center;
         label.color = new Color32(255, 237, 202, 255);
         label.raycastTarget = false;
         return label;
