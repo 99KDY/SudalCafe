@@ -702,6 +702,13 @@ public class CShootingManager : MonoBehaviour
         Launched?.Invoke();
     }
 
+    private static bool CanManageMachineDuringBusiness()
+    {
+        CGameManager manager = CGameManager.Instance;
+        return manager == null || !manager.UsesStoryProgression
+            || (manager.BusinessState == EBusinessState.Open && manager.AreUpgradesUnlocked);
+    }
+
     private void BeginDrag(Ray ray, Vector2 pointer, bool held)
     {
         CancelDrag();
@@ -726,7 +733,7 @@ public class CShootingManager : MonoBehaviour
             }
         }
         else if (_machineManageUI != null
-            && CGameManager.Instance?.UsesStoryProgression != true
+            && CanManageMachineDuringBusiness()
             && _machineManageUI.TryBeginHold(ray, rayDistance, _machineSlots, pointer, _viewCamera))
         {
             return;
