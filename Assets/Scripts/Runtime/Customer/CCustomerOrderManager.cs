@@ -5,7 +5,7 @@ using UnityEngine.UI;
 
 public class CCustomerOrderManager : MonoBehaviour
 {
-    private const int MaxOrders = 6;
+    internal const int MaxOrders = 6;
     private const int NormalOrdersPerCycle = 3;
     private const float OrderDelay = 3f;
     private const float CardGap = 12f;
@@ -132,7 +132,8 @@ public class CCustomerOrderManager : MonoBehaviour
             return;
         }
 
-        int emptyIndex = System.Array.IndexOf(_orders, null, 0, Mathf.Clamp(_activeOrderLimit, 1, MaxOrders));
+        int capacity = CGameManager.Instance != null ? CGameManager.Instance.CustomerCapacity : _activeOrderLimit;
+        int emptyIndex = System.Array.IndexOf(_orders, null, 0, Mathf.Clamp(capacity, 1, MaxOrders));
         if (emptyIndex < 0) return;
 
         // 빈칸이 있을 때만 시간을 재고 3초 지나면 위쪽 빈칸부터 채움

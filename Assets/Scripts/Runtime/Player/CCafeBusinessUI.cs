@@ -18,10 +18,15 @@ public class CCafeBusinessUI : MonoBehaviour
     [SerializeField] private Button _resetCupButton;
     [SerializeField] private Button _debugCloseButton;
 
-    private static readonly Color FeverReadyColor = new Color32(141, 209, 188, 255);
-    private static readonly Color FeverActiveColor = new Color32(255, 205, 118, 255);
+    private static readonly Color HUDInk = new Color32(77, 46, 30, 255);
+    private static readonly Color FeverReadyColor = new Color32(52, 124, 109, 255);
+    private static readonly Color FeverActiveColor = new Color32(177, 91, 31, 255);
+    private static readonly Color FeverSparkColor = new Color32(255, 205, 118, 255);
 
     public CCafeMenuUI Menu { get; private set; }
+    public CCafeUpgradeUI Upgrades { get; private set; }
+
+    private Button _upgradeButton;
 
     private TextMeshProUGUI _balanceText;
     private TextMeshProUGUI _feverText;
@@ -53,6 +58,10 @@ public class CCafeBusinessUI : MonoBehaviour
                 PlayClick();
                 otter.CancelBusinessMenu();
             });
+        RectTransform overlayRoot = _mobileSafeArea != null ? _mobileSafeArea : (RectTransform)transform;
+        Upgrades = new CCafeUpgradeUI(overlayRoot, _progressText.font, otter.CloseUpgradeMenu);
+        _upgradeButton = CCafeUpgradeUI.CreateEntry(overlayRoot, _progressText.font, otter.TryOpenUpgradeMenu);
+
         _startButton.onClick.AddListener(PlayClick);
         _startButton.onClick.AddListener(otter.TryStartBusiness);
         _resetCupButton.onClick.AddListener(PlayClick);
@@ -69,6 +78,13 @@ public class CCafeBusinessUI : MonoBehaviour
     {
         if (_hallSticks.activeSelf) ResetMoveStick();
         Menu?.BeginSelection();
+    }
+
+    public void OpenUpgrades()
+    {
+        if (_hallSticks.activeSelf) ResetMoveStick();
+        PlayClick();
+        Upgrades?.Open();
     }
 
     private static void PlayClick() => CSoundManager.Instance?.PlaySE(EEffectSound.UIClick);
@@ -98,6 +114,12 @@ public class CCafeBusinessUI : MonoBehaviour
                 new Vector2(UnityEngine.Device.Screen.width, UnityEngine.Device.Screen.height));
         }
         Menu?.RefreshLayout();
+        Upgrades?.RefreshLayout();
+        if (_upgradeButton != null)
+        {
+            bool show = manager.BusinessState == EBusinessState.Closed && Menu?.IsOpen != true && Upgrades?.IsOpen != true;
+            if (_upgradeButton.gameObject.activeSelf != show) _upgradeButton.gameObject.SetActive(show);
+        }
         if (_balanceText != null && _displayedBalance != manager.Balance)
         {
             _displayedBalance = manager.Balance;
@@ -135,6 +157,11 @@ public class CCafeBusinessUI : MonoBehaviour
 
         _businessClock.SetValue(manager.BusinessProgress, closing ? FeverActiveColor : FeverReadyColor);
 
+        bool feverUnlocked = manager.IsFeverUnlocked;
+        if (_feverClock.gameObject.activeSelf != feverUnlocked) _feverClock.gameObject.SetActive(feverUnlocked);
+        if (_feverText.gameObject.activeSelf != feverUnlocked) _feverText.gameObject.SetActive(feverUnlocked);
+        if (!feverUnlocked) return;
+
         int combo = manager.FeverCombo;
         int tip = combo > 0 ? manager.FeverTip : -1;
         if (closingChanged || _displayedFeverTip != tip || _displayedFeverCombo != combo)
@@ -145,15 +172,28 @@ public class CCafeBusinessUI : MonoBehaviour
             else if (closing) _feverText.text = "신규 주문 마감";
             else _feverText.text = "피버 준비";
 
-            _feverText.color = tip >= 0 ? FeverActiveColor : FeverReadyColor;
+            _feverText.color = tip >= 0 ? FeverActiveColor : HUDInk;
         }
 
-        _feverClock.SetValue(manager.FeverProgress, _feverText.color);
+        _feverClock.SetValue(manager.FeverProgress, combo > 0 ? FeverActiveColor : FeverReadyColor);
         RefreshFeverBurst(manager, combo > 0);
     }
 
     private void CreateClockDisplays()
     {
+        Image background = _openPanel.GetComponent<Image>();
+        Sprite sprite = Resources.Load<Sprite>("Images/Settings/Panel");
+        if (background != null && sprite != null)
+        {
+            background.sprite = sprite;
+            background.type = sprite.border != Vector4.zero ? Image.Type.Sliced : Image.Type.Simple;
+            background.pixelsPerUnitMultiplier = 2.8f;
+            background.color = Color.white;
+            background.raycastTarget = false;
+            _clockText.color = HUDInk;
+            _progressText.color = HUDInk;
+        }
+
         _businessClock = CreateClock("Business Gauge", new Vector2(-238f, 0f));
         _feverClock = CreateClock("Fever Gauge", new Vector2(24f, 0f));
         CreateFeverSparks();
@@ -201,7 +241,7 @@ public class CCafeBusinessUI : MonoBehaviour
             spark.rectTransform.anchoredPosition = direction * Mathf.Lerp(29f, 50f, 1f - fade);
             spark.rectTransform.localEulerAngles = new Vector3(0f, 0f, 45f + 40f * t);
             spark.rectTransform.sizeDelta = Vector2.one * Mathf.Lerp(3f, 8f, fade);
-            spark.color = new Color(FeverActiveColor.r, FeverActiveColor.g, FeverActiveColor.b, fade);
+            spark.color = new Color(FeverSparkColor.r, FeverSparkColor.g, FeverSparkColor.b, fade);
         }
     }
 

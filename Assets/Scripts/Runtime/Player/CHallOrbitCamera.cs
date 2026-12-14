@@ -36,7 +36,7 @@ public class CHallOrbitCamera : MonoBehaviour
     {
         Mouse mouse = Mouse.current;
 
-        if (mouse != null && (_otter == null || !_otter.IsBusinessMenuOpen))
+        if (mouse != null && (_otter == null || !_otter.IsHallModalOpen))
         {
             Vector2 drag = mouse.leftButton.isPressed || mouse.rightButton.isPressed
                 ? mouse.delta.ReadValue() * _orbitSensitivity : Vector2.zero;

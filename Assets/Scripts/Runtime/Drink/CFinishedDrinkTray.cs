@@ -4,7 +4,9 @@ using UnityEngine.UI;
 
 public class CFinishedDrinkTray : MonoBehaviour
 {
-    private const int SlotCount = 3;
+    internal const int MaxSlots = 6;
+    // 기본 세 자리는 그대로 두고, 양 끝 쪽부터 한 칸씩 추가합니다.
+    private static readonly int[] SlotOffsets = { 1, 0, -1, -2, 2, -3 };
     private const float MenuGap = 12f;
     private const float DragStartPixels = 8f;
     private const float SlotSpacing = 0.55f;
@@ -21,14 +23,14 @@ public class CFinishedDrinkTray : MonoBehaviour
     [SerializeField] private CCustomerOrderManager _customer;
     [SerializeField] private bool _showStoredDrinkIcons;
 
-    private readonly CDrinkSO[] _drinks = new CDrinkSO[SlotCount];
-    private readonly Image[] _slots = new Image[SlotCount];
-    private readonly Image[] _icons = new Image[SlotCount];
-    private readonly TextMeshProUGUI[] _names = new TextMeshProUGUI[SlotCount];
-    private readonly Transform[] _cupModels = new Transform[SlotCount];
-    private readonly CDrink[] _modelPrefabs = new CDrink[SlotCount];
-    private readonly MeshRenderer[][] _cupMeshes = new MeshRenderer[SlotCount][];
-    private readonly float[] _cupBottomOffsets = new float[SlotCount];
+    private readonly CDrinkSO[] _drinks = new CDrinkSO[MaxSlots];
+    private readonly Image[] _slots = new Image[MaxSlots];
+    private readonly Image[] _icons = new Image[MaxSlots];
+    private readonly TextMeshProUGUI[] _names = new TextMeshProUGUI[MaxSlots];
+    private readonly Transform[] _cupModels = new Transform[MaxSlots];
+    private readonly CDrink[] _modelPrefabs = new CDrink[MaxSlots];
+    private readonly MeshRenderer[][] _cupMeshes = new MeshRenderer[MaxSlots][];
+    private readonly float[] _cupBottomOffsets = new float[MaxSlots];
     private MaterialPropertyBlock _cupProperties;
     private MeshRenderer[] _sourceMeshes;
     private CCupLiquidFinish _sourceLiquid;
@@ -46,7 +48,10 @@ public class CFinishedDrinkTray : MonoBehaviour
 
     public bool IsDragging => _dragIndex >= 0;
     public bool IsTransferring => _transferSlot >= 0;
-    public bool HasFreeSlot => System.Array.IndexOf(_drinks, null) >= 0;
+    public int Capacity => CGameManager.Instance?.TrayCapacity ?? 3;
+    public bool HasFreeSlot => FindFreeSlot() >= 0;
+
+    private int FindFreeSlot() => System.Array.IndexOf(_drinks, null, 0, Capacity);
 
     private static bool CanUseTray => CGameManager.Instance == null
         || CGameManager.Instance.BusinessState == EBusinessState.Open;
@@ -57,10 +62,11 @@ public class CFinishedDrinkTray : MonoBehaviour
         _cupProperties = new MaterialPropertyBlock();
         _emptyIcon = Resources.Load<Sprite>("Icon/Service/TableSlot");
 
-        for (int i = 0; i < SlotCount; i++)
+        for (int i = 0; i < MaxSlots; i++)
         {
             _slots[i] = CreatePanel("Drink Slot " + (i + 1), _canvas, SlotSize);
             _slots[i].color = Color.clear;
+            _slots[i].gameObject.SetActive(i < Capacity);
             _icons[i] = CreateIcon(_slots[i].rectTransform, _emptyIcon, 54f, 0f);
             _names[i] = CreateLabel(_slots[i].rectTransform, Vector2.down * 45f);
             _names[i].outlineColor = new Color32(54, 36, 23, 230);
@@ -109,15 +115,20 @@ public class CFinishedDrinkTray : MonoBehaviour
     {
         Bounds bounds = _counter.bounds;
         Vector3 tableTop = new Vector3(bounds.center.x, bounds.max.y + 0.01f, bounds.center.z);
-        return tableTop + _counter.transform.right * ((1 - index) * SlotSpacing);
+        float spacing = Mathf.Min(SlotSpacing, _counter.size.x * Mathf.Abs(_counter.transform.lossyScale.x) / 7f);
+        return tableTop + _counter.transform.right * (SlotOffsets[index] * spacing);
     }
 
     private void PositionSlots()
     {
         if (_counter == null || _viewCamera == null) return;
 
-        for (int i = 0; i < SlotCount; i++)
+        for (int i = 0; i < MaxSlots; i++)
         {
+            bool unlocked = i < Capacity;
+            if (_slots[i].gameObject.activeSelf != unlocked) _slots[i].gameObject.SetActive(unlocked);
+            if (!unlocked) continue;
+
             Vector3 position = GetSlotPosition(i);
             if (_cupModels[i] != null && _dragIndex != i && _transferSlot != i) PlaceCupModel(i, position);
 
@@ -132,7 +143,7 @@ public class CFinishedDrinkTray : MonoBehaviour
         if (!isActiveAndEnabled || !CanUseTray || IsTransferring || drink == null || sourceCup == null
             || _counter == null || _viewCamera == null) return false;
 
-        int index = System.Array.IndexOf(_drinks, null);
+        int index = FindFreeSlot();
         if (index < 0) return false;
 
         _sourceCup = sourceCup;
@@ -280,7 +291,7 @@ public class CFinishedDrinkTray : MonoBehaviour
 
     public void HighlightHandToppingSlots(CDrinkSO baseDrink, Vector2 point)
     {
-        for (int i = 0; i < SlotCount; i++)
+        for (int i = 0; i < Capacity; i++)
         {
             _slots[i].color = CanTopSlot(i, baseDrink)
                 ? new Color32(255, 205, 118, Contains(_slots[i], point) ? (byte)128 : (byte)58)
@@ -300,18 +311,14 @@ public class CFinishedDrinkTray : MonoBehaviour
             || baseDrink == finishedDrink || !new Rect(0f, 0f, Screen.width, Screen.height).Contains(point)
             || (_customer != null && _customer.IsOverActiveOrder(point))) return false;
 
-        for (int i = 0; i < SlotCount; i++)
-        {
-            if (!CanTopSlot(i, baseDrink) || !Contains(_slots[i], point)) continue;
+        int index = FindNearestSlot(point, baseDrink);
+        if (index < 0) return false;
 
-            PrepareCupModel(i, finishedDrink.Model, _sourceCup, finishedDrink);
-            _drinks[i] = finishedDrink;
-            PlaceCupModel(i, GetSlotPosition(i));
-            RefreshSlot(i);
-            return true;
-        }
-
-        return false;
+        PrepareCupModel(index, finishedDrink.Model, _sourceCup, finishedDrink);
+        _drinks[index] = finishedDrink;
+        PlaceCupModel(index, GetSlotPosition(index));
+        RefreshSlot(index);
+        return true;
     }
 
     private bool CanTopSlot(int index, CDrinkSO baseDrink) => baseDrink != null && _sourceCup != null
@@ -321,17 +328,32 @@ public class CFinishedDrinkTray : MonoBehaviour
     {
         if (!isActiveAndEnabled || !CanUseTray || IsDragging) return false;
 
-        for (int i = 0; i < SlotCount; i++)
+        int index = FindNearestSlot(point);
+        if (index < 0) return false;
+
+        _dragIndex = index;
+        _pressPosition = point;
+        _dragStarted = false;
+        return true;
+    }
+
+    // 카메라 각도에 따라 두 슬롯의 터치 영역이 겹치면 가까운 잔을 선택합니다.
+    private int FindNearestSlot(Vector2 point, CDrinkSO baseDrink = null)
+    {
+        int nearest = -1;
+        float bestDistance = float.PositiveInfinity;
+        for (int i = 0; i < Capacity; i++)
         {
-            if (_drinks[i] == null || i == _transferSlot || !Contains(_slots[i], point)) continue;
+            if (_drinks[i] == null || i == _transferSlot
+                || (baseDrink != null && !CanTopSlot(i, baseDrink)) || !Contains(_slots[i], point)) continue;
 
-            _dragIndex = i;
-            _pressPosition = point;
-            _dragStarted = false;
-            return true;
+            Vector2 center = RectTransformUtility.WorldToScreenPoint(null, _slots[i].rectTransform.position);
+            float distance = (center - point).sqrMagnitude;
+            if (distance >= bestDistance) continue;
+            bestDistance = distance;
+            nearest = i;
         }
-
-        return false;
+        return nearest;
     }
 
     public void UpdateDrag(Vector2 point, bool released)
@@ -411,7 +433,7 @@ public class CFinishedDrinkTray : MonoBehaviour
         _transferSlot = -1;
         _handCarry = false;
         System.Array.Clear(_drinks, 0, _drinks.Length);
-        for (int i = 0; i < SlotCount; i++)
+        for (int i = 0; i < MaxSlots; i++)
         {
             if (_slots[i] != null) RefreshSlot(i);
         }

@@ -85,6 +85,7 @@ public class CCafeOtter : MonoBehaviour
     /// <summary>작업대에서 컵을 다루는 중인지.</summary>
     public bool IsWorking => _mode == EMode.Work;
     public bool IsBusinessMenuOpen => _businessUI?.Menu?.IsOpen == true;
+    public bool IsHallModalOpen => IsBusinessMenuOpen || _businessUI?.Upgrades?.IsOpen == true;
 
     private void Start()
     {
@@ -141,7 +142,14 @@ public class CCafeOtter : MonoBehaviour
 
         if (_mode == EMode.Hall)
         {
-            if (_businessUI?.Menu?.IsOpen == true)
+            if (_businessUI?.Upgrades?.IsOpen == true)
+            {
+                if (keys != null && keys.escapeKey.wasPressedThisFrame)
+                    CloseUpgradeMenu();
+                return;
+            }
+
+            if (IsBusinessMenuOpen)
             {
                 if (keys != null && keys.escapeKey.wasPressedThisFrame)
                     CancelBusinessMenu();
@@ -218,6 +226,7 @@ public class CCafeOtter : MonoBehaviour
         if (_mode != EMode.Title || CAudioSettingsUI.BlocksGameplayInput) return;
 
         _mode = EMode.EnteringHall;
+        CSoundManager.Instance?.PlayBGM(EBackgroundSound.CafeClosed);
         if (_audioSettings != null) _audioSettings.SetEntryVisible(false);
         _titleUI.gameObject.SetActive(false);
         Destroy(_titleUI.gameObject);
@@ -244,10 +253,26 @@ public class CCafeOtter : MonoBehaviour
 
     public void TryStartBusiness()
     {
-        if (!CanStartBusiness(CGameManager.Instance)) return;
+        if (IsHallModalOpen || !CanStartBusiness(CGameManager.Instance)) return;
         SetMotion(EMotion.Idle);
         _businessUI?.OpenMenu();
         if (IsBusinessMenuOpen) _audioSettings?.SetEntryVisible(false);
+    }
+
+    public void TryOpenUpgradeMenu()
+    {
+        if (IsHallModalOpen || !CanStartBusiness(CGameManager.Instance) || _businessUI == null) return;
+        SetMotion(EMotion.Idle);
+        _businessUI.OpenUpgrades();
+        _audioSettings?.SetEntryVisible(false);
+    }
+
+    public void CloseUpgradeMenu()
+    {
+        if (_businessUI?.Upgrades?.IsOpen != true) return;
+        CSoundManager.Instance?.PlaySE(EEffectSound.UIClick);
+        _businessUI.Upgrades.Close();
+        _audioSettings?.SetEntryVisible(true);
     }
 
     public void CancelBusinessMenu()
