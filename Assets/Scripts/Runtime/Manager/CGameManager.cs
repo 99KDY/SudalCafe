@@ -8,10 +8,19 @@ public enum EBusinessState
     Open,
 }
 
+public enum ECafeUpgrade
+{
+    Tray,
+    Customers,
+    Fever,
+    PathGuide,
+    DrinkPrice,
+}
+
 public class CGameManager : MonoBehaviour
 {
     public const int FeverGoal = 3;
-    public const int StartingBalance = 100;
+    public const int StartingBalance = 10_000; // 테스트용 시작 자금
 
     [SerializeField] private EMachineAvailable _availableMachine = EMachineAvailable.None;
     [Header("영업 시간")]
@@ -25,6 +34,11 @@ public class CGameManager : MonoBehaviour
     [SerializeField] private int[] _feverTips = { 3, 4, 5, 7, 9, 11, 15 };
     [SerializeField, Min(0.01f)] private float _feverDrainStep = 0.25f;
     [SerializeField, Min(1f)] private float _feverWindowFloor = 10f;
+
+    private CCafeUpgradeCatalogSO _upgradeCatalog;
+
+    // 현재 소지금과 같은 범위로 유지합니다. 영업일이 바뀌어도 유지되며 앱 재시작 시 초기화됩니다.
+    private readonly int[] _upgradeLevels = new int[CCafeUpgradeCatalogSO.UpgradeCount];
 
     private HashSet<CDrinkSO> _dailyMenu;
     private double _orderDeadline;
@@ -40,6 +54,12 @@ public class CGameManager : MonoBehaviour
     public int DailyRevenue { get; private set; }
     public int Balance { get; private set; } = StartingBalance;
 
+    public int TrayCapacity => GetUpgradeValue(ECafeUpgrade.Tray, GetUpgradeLevel(ECafeUpgrade.Tray));
+    public int CustomerCapacity => GetUpgradeValue(ECafeUpgrade.Customers, GetUpgradeLevel(ECafeUpgrade.Customers));
+    public int PreviewBounces => GetUpgradeValue(ECafeUpgrade.PathGuide, GetUpgradeLevel(ECafeUpgrade.PathGuide));
+    public int FeverMaxTip => GetUpgradeValue(ECafeUpgrade.Fever, GetUpgradeLevel(ECafeUpgrade.Fever));
+    public bool IsFeverUnlocked => FeverMaxTip > 0;
+
     public bool IsTakingOrders => BusinessState == EBusinessState.Open && Time.timeAsDouble < _orderDeadline;
     public bool CanServeOrders => BusinessState == EBusinessState.Open && Time.timeAsDouble < _closeDeadline;
     public bool IsClosing => BusinessState == EBusinessState.Open && !IsTakingOrders;
@@ -47,14 +67,14 @@ public class CGameManager : MonoBehaviour
     public float FeverTimeLeft => TimeLeft(_feverDeadline);
     public double FeverStartedAt { get; private set; }
     public int FeverCombo => FeverTimeLeft > 0f ? FeverGoal + _feverServed : 0;
-    public int FeverStreak => IsTakingOrders ? GetFeverCharge(Time.timeAsDouble) : 0;
+    public int FeverStreak => IsFeverUnlocked && IsTakingOrders ? GetFeverCharge(Time.timeAsDouble) : 0;
     public float BusinessProgress => Mathf.Clamp01(BusinessTimeLeft /
         (IsClosing ? Mathf.Max(0.01f, _closingDuration) : Mathf.Max(1f, _businessDuration)));
     public float FeverProgress => FeverTimeLeft > 0f
         ? Mathf.Clamp01(FeverTimeLeft / FeverWindow)
         : FeverStreak / (float)FeverGoal;
-    public int FeverTip => _feverTips != null && _feverTips.Length > 0
-        ? Mathf.Max(0, _feverTips[Mathf.Min(_feverServed, _feverTips.Length - 1)])
+    public int FeverTip => IsFeverUnlocked && _feverTips != null && _feverTips.Length > 0
+        ? Mathf.Clamp(_feverTips[Mathf.Min(_feverServed, _feverTips.Length - 1)], 0, FeverMaxTip)
         : 0;
 
     // 같은 크기의 게이지를 더 빠르게 소모하도록, 리필할 때마다 실제 제한 시간을 줄임.
@@ -74,6 +94,8 @@ public class CGameManager : MonoBehaviour
     {
         if (Instance == null)
         {
+            _upgradeCatalog = Resources.Load<CCafeUpgradeCatalogSO>(CCafeUpgradeCatalogSO.ResourcePath);
+            if (_upgradeCatalog == null) Debug.LogError("업그레이드 설정을 찾을 수 없습니다.", this);
             Instance = this;
             DontDestroyOnLoad(gameObject);
         }
@@ -94,6 +116,44 @@ public class CGameManager : MonoBehaviour
     public bool IsMachineAvailable(EMachineAvailable machine)
     {
         return (_availableMachine & machine) == machine;
+    }
+
+    public int GetUpgradeLevel(ECafeUpgrade type)
+    {
+        int index = (int)type;
+        return index >= 0 && index < _upgradeLevels.Length ? _upgradeLevels[index] : 0;
+    }
+
+    public CCafeUpgradeDefinition GetUpgradeDefinition(ECafeUpgrade type)
+        => _upgradeCatalog != null ? _upgradeCatalog.Find(type) : null;
+
+    public int GetUpgradeValue(ECafeUpgrade type, int level)
+    {
+        CCafeUpgradeDefinition definition = GetUpgradeDefinition(type);
+        int value = definition?.ValueAtLevel(level) ?? 0;
+        switch (type)
+        {
+            case ECafeUpgrade.Tray: return Mathf.Clamp(definition == null ? 3 : value, 1, CFinishedDrinkTray.MaxSlots);
+            case ECafeUpgrade.Customers: return Mathf.Clamp(definition == null ? 3 : value, 1, CCustomerOrderManager.MaxOrders);
+            case ECafeUpgrade.PathGuide: return Mathf.Clamp(definition == null ? 1 : value, 0, CShootingManager.MaxWallContacts);
+            case ECafeUpgrade.Fever: return level <= 0 ? 0 : value;
+            default: return value;
+        }
+    }
+
+    public int GetUpgradePrice(ECafeUpgrade type)
+        => GetUpgradeDefinition(type)?.PriceForNextLevel(GetUpgradeLevel(type)) ?? 0;
+
+    public bool TryBuyUpgrade(ECafeUpgrade type)
+    {
+        if (BusinessState != EBusinessState.Closed) return false;
+
+        int price = GetUpgradePrice(type);
+        if (price <= 0 || Balance < price) return false;
+
+        Balance -= price;
+        _upgradeLevels[(int)type]++;
+        return true;
     }
 
     public bool IsDrinkOnDailyMenu(CDrinkSO drink) => _dailyMenu == null || _dailyMenu.Contains(drink);
@@ -120,13 +180,22 @@ public class CGameManager : MonoBehaviour
         if (BusinessState == EBusinessState.Open && !CanServeOrders) CloseBusiness();
     }
 
+    public int GetEffectiveSellPrice(int basePrice)
+    {
+        basePrice = Mathf.Max(0, basePrice);
+        int increasePercent = GetUpgradeValue(ECafeUpgrade.DrinkPrice, GetUpgradeLevel(ECafeUpgrade.DrinkPrice));
+        // 판매가는 정수 G라서, 소수점이 있는 경우 올림합니다.
+        long increasedPrice = basePrice + ((long)basePrice * increasePercent + 99L) / 100L;
+        return (int)System.Math.Min(int.MaxValue, increasedPrice);
+    }
+
     public void RecordServedOrder(int sellPrice)
     {
         if (!CanServeOrders) return;
 
         // 세 번째 잔은 피버를 켜는 잔이라, 팁은 다음 잔부터 붙음
-        bool feverActive = FeverTimeLeft > 0f;
-        int reward = Mathf.Max(0, sellPrice) + (feverActive ? FeverTip : 0);
+        bool feverActive = IsFeverUnlocked && FeverTimeLeft > 0f;
+        int reward = GetEffectiveSellPrice(sellPrice) + (feverActive ? FeverTip : 0);
         DailyRevenue += reward;
         Balance += reward;
         ServedOrders++;
@@ -139,7 +208,7 @@ public class CGameManager : MonoBehaviour
             return;
         }
 
-        if (!IsTakingOrders) return;
+        if (!IsFeverUnlocked || !IsTakingOrders) return;
         _feverStreak = GetFeverCharge(now) + 1;
         _feverFirstDecayAt = now + Mathf.Max(1f, _feverChargeGrace);
         if (_feverStreak < FeverGoal) return;

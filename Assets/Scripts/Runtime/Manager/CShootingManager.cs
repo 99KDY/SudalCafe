@@ -25,7 +25,7 @@ public class CShootingManager : MonoBehaviour
         BounceLimit,
     }
 
-    private const int MaxWallContacts = 20;
+    internal const int MaxWallContacts = 20;
     private const float ReflectionSpeedMultiplier = 0.98f;
     private const float SinkDuration = 0.32f;
     private const float SinkClearance = 0.03f;
@@ -812,7 +812,7 @@ public class CShootingManager : MonoBehaviour
 
         const float gap = 4f;
         const float iconSize = 48f;
-        const float padding = 8f;
+        const float padding = 12f;
         float width = Mathf.Min(520f, Screen.width);
         float contentsHeight = 0f;
         float predictionHeight = 0f;
@@ -860,27 +860,32 @@ public class CShootingManager : MonoBehaviour
         var canvas = hudObject.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         canvas.sortingOrder = 5;
-        _cupContentsLabel = CreateCupLabel("Cup Contents");
-        _predictedDrinkLabel = CreateCupLabel("Predicted Drink");
+        Sprite panelSprite = Resources.Load<Sprite>("Images/Settings/Panel");
+        _cupContentsLabel = CreateCupLabel("Cup Contents", panelSprite);
+        _predictedDrinkLabel = CreateCupLabel("Predicted Drink", panelSprite);
 
         _predictionIcon = new GameObject("Drink Icon", typeof(Image)).GetComponent<Image>();
         RectTransform icon = _predictionIcon.rectTransform;
         icon.SetParent(_predictedDrinkLabel.transform.parent, false);
         icon.anchorMin = icon.anchorMax = new Vector2(0f, 0.5f);
         icon.pivot = new Vector2(0f, 0.5f);
-        icon.anchoredPosition = new Vector2(8f, 0f);
+        icon.anchoredPosition = new Vector2(12f, 0f);
         icon.sizeDelta = new Vector2(48f, 48f);
         _predictionIcon.preserveAspect = true;
         _predictionIcon.raycastTarget = false;
     }
 
-    private TextMeshProUGUI CreateCupLabel(string name)
+    private TextMeshProUGUI CreateCupLabel(string name, Sprite panelSprite)
     {
         var background = new GameObject(name, typeof(Image)).GetComponent<Image>();
         RectTransform panel = background.rectTransform;
         panel.SetParent(_cupHud, false);
         panel.anchorMin = panel.anchorMax = panel.pivot = Vector2.zero;
-        background.color = new Color32(32, 24, 18, 214);
+        background.sprite = panelSprite;
+        background.type = panelSprite != null && panelSprite.border != Vector4.zero
+            ? Image.Type.Sliced : Image.Type.Simple;
+        background.pixelsPerUnitMultiplier = 4.5f;
+        background.color = panelSprite != null ? Color.white : new Color32(32, 24, 18, 214);
         background.raycastTarget = false;
 
         var label = new GameObject("Label", typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
@@ -889,6 +894,7 @@ public class CShootingManager : MonoBehaviour
         label.rectTransform.anchorMax = Vector2.one;
         label.font = TMP_Settings.defaultFontAsset;
         label.fontSize = 24f;
+        label.color = panelSprite != null ? new Color32(77, 46, 30, 255) : Color.white;
         label.alignment = TextAlignmentOptions.Center;
         label.raycastTarget = false;
         return label;
@@ -1060,7 +1066,7 @@ public class CShootingManager : MonoBehaviour
         if (_preview == null) return;
 
         // 시작점도 한 점이므로 안내선의 점 개수는 표시할 튕김 횟수보다 하나 더 많다.
-        int maxBounces = Mathf.Clamp(_maxPreviewBounces, 0, MaxWallContacts);
+        int maxBounces = Mathf.Clamp(CGameManager.Instance?.PreviewBounces ?? _maxPreviewBounces, 0, MaxWallContacts);
         int visiblePointCount = maxBounces > 0 ? Mathf.Min(_pathPointCount, maxBounces + 1) : 0;
         if (!pathChanged && _preview.positionCount == visiblePointCount) return;
 

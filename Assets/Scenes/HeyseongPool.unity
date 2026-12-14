@@ -2391,7 +2391,7 @@ MonoBehaviour:
     loop: 1
   - soundType: 2
     audioClip: {fileID: 8300000, guid: 86b217e19b6535b48b9010e6426c73f5, type: 3}
-    volume: 0.32
+    volume: 0.61
     loop: 1
   - soundType: 3
     audioClip: {fileID: 8300000, guid: 60dbef883b4b5c647b161d13f8ae62be, type: 3}
