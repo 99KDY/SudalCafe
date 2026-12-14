@@ -16,12 +16,14 @@ public class CCustomerOrderManager : MonoBehaviour
     [SerializeField] private EMachineAvailable _orderMachineAvailability = EMachineAvailable.None;
     [SerializeField, Range(1, MaxOrders)] private int _activeOrderLimit = 3;
     [SerializeField] private Image _orderBackground;
+    [SerializeField] private TextMeshProUGUI _customerNameLabel;
     [SerializeField] private TextMeshProUGUI _orderLabel;
     [SerializeField] private Color _highlightColor = new Color(0.46f, 0.25f, 0.07f, 1f);
 
     private readonly CCustomer[] _orders = new CCustomer[MaxOrders];
     private readonly List<CCustomer> _customers = new List<CCustomer>();
     private readonly Image[] _orderCards = new Image[MaxOrders];
+    private readonly TextMeshProUGUI[] _customerNames = new TextMeshProUGUI[MaxOrders];
     private readonly TextMeshProUGUI[] _orderLabels = new TextMeshProUGUI[MaxOrders];
     private readonly HashSet<CIngredientSO> _availableIngredients = new HashSet<CIngredientSO>();
     private readonly List<(CCustomer Customer, int MenuStart, int MenuCount)> _eligibleCustomers =
@@ -44,17 +46,24 @@ public class CCustomerOrderManager : MonoBehaviour
 
         _normalColor = _orderBackground.color;
         _orderCards[0] = _orderBackground;
+        if (_customerNameLabel == null)
+            _customerNameLabel = _orderBackground.transform.Find("Customer Name")?.GetComponent<TextMeshProUGUI>();
+        _customerNames[0] = _customerNameLabel;
         _orderLabels[0] = _orderLabel;
 
-        // 카드는 처음에 세 개 만들어두고 주문이 들어오면 하나씩 켬
+        // 업그레이드로 주문 한도가 늘어나도 같은 카드 배치를 씀
         RectTransform firstCard = _orderBackground.rectTransform;
         float spacing = firstCard.rect.height + CardGap;
+        int nameIndex = _customerNameLabel != null ? _customerNameLabel.transform.GetSiblingIndex() : -1;
+        int labelIndex = _orderLabel.transform.GetSiblingIndex();
         for (int i = 1; i < MaxOrders; i++)
         {
             Image card = Instantiate(_orderBackground, firstCard.parent, false);
             card.rectTransform.anchoredPosition = firstCard.anchoredPosition + Vector2.down * (spacing * i);
             _orderCards[i] = card;
-            _orderLabels[i] = card.GetComponentInChildren<TextMeshProUGUI>(true);
+            if (nameIndex >= 0)
+                _customerNames[i] = card.transform.GetChild(nameIndex).GetComponent<TextMeshProUGUI>();
+            _orderLabels[i] = card.transform.GetChild(labelIndex).GetComponent<TextMeshProUGUI>();
         }
 
         for (int i = 0; i < MaxOrders; i++)
@@ -155,7 +164,18 @@ public class CCustomerOrderManager : MonoBehaviour
         _ordersIssuedInCycle = (_ordersIssuedInCycle + 1) % (NormalOrdersPerCycle + 1);
 
         _orders[emptyIndex] = customer;
-        _orderLabels[emptyIndex].text = customer.CustomerData.CustomerName + "\n" + customer.CustomerData.GetOrderSpeech(order);
+        string customerName = customer.CustomerData.CustomerName;
+        string speech = customer.CustomerData.GetOrderSpeech(order);
+        TextMeshProUGUI nameLabel = _customerNames[emptyIndex];
+        if (nameLabel != null)
+        {
+            nameLabel.text = customerName;
+            _orderLabels[emptyIndex].text = speech;
+        }
+        else
+        {
+            _orderLabels[emptyIndex].text = customerName + "\n" + speech;
+        }
         _orderCards[emptyIndex].gameObject.SetActive(true);
         CSoundManager.Instance?.PlaySE(EEffectSound.OrderAppear);
     }
