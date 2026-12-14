@@ -51,6 +51,10 @@ public class CShootingManager : MonoBehaviour
     [SerializeField] private CMachineSlot[] _machineSlots = System.Array.Empty<CMachineSlot>();
     [SerializeField] private bool _showCupContents;
     [SerializeField] private CMachinePlacementUI _machinePlacementUI;
+    [Header("오프닝 설치 및 조준 안내")]
+    [SerializeField] private CMachineSlot _openingCoffeeSlot;
+    [SerializeField] private CMachineSlot _openingWaterUpperSlot;
+    [SerializeField] private CMachineSlot _openingWaterLowerSlot;
     [SerializeField] private CMachineManageUI _machineManageUI;
     [SerializeField] private CFinishedDrinkTray _finishedDrinks;
     [Tooltip("레일로 돌아온 완성 컵을 수달이 받아 보관대 칸에 놓게 함. 비우면 컵이 칸으로 바로 날아감")]
@@ -67,6 +71,8 @@ public class CShootingManager : MonoBehaviour
     private Image _predictionIcon;
     private string _predictedDrinkText;
     private Sprite _predictedDrinkIcon;
+    private readonly List<CIngredientSO> _tutorialIngredients = new List<CIngredientSO>(MaxWallContacts);
+    private bool _managingMachines;
     private readonly List<CIngredientSO> _predictedIngredients = new List<CIngredientSO>(MaxWallContacts);
     private readonly StringBuilder _predictionText = new StringBuilder();
     private readonly List<RaycastResult> _touchUiHits = new List<RaycastResult>();
@@ -170,6 +176,210 @@ public class CShootingManager : MonoBehaviour
         && (_machineManageUI == null || !_machineManageUI.IsHolding)
         && (_whippedCreamExperiment == null || !_whippedCreamExperiment.IsDragging);
 
+    public bool HasMachinePlacement => _machinePlacementUI != null;
+
+    public void CollectInstalledIngredients(HashSet<CIngredientSO> ingredients)
+    {
+        ingredients.Clear();
+        foreach (CMachineSlot slot in _machineSlots)
+        {
+            if (slot == null || !slot.HasMachine || slot.MachineData == null) continue;
+
+            CMachineSO data = slot.MachineData;
+            if (data.BasicOutput != null) ingredients.Add(data.BasicOutput);
+            if (slot.IsUpgraded && data.EnhancedOutput != null) ingredients.Add(data.EnhancedOutput);
+        }
+
+        if (_whippedCreamExperiment != null && _whippedCreamExperiment.CanUseHandWhip)
+            ingredients.Add(_whippedCreamExperiment.HandWhipIngredient);
+    }
+    public bool CanSetUpOpeningWater => _openingWaterUpperSlot != null && _openingWaterLowerSlot != null
+        && _machinePlacementUI != null;
+    public bool IsOpeningWaterSlot(CMachineSlot slot) => slot != null
+        && (slot == _openingWaterUpperSlot || slot == _openingWaterLowerSlot);
+
+    public CMachineSlot GetOpeningMilkSlot()
+    {
+        if (!CanSetUpOpeningWater) return null;
+        if (IsInstalledWater(_openingWaterUpperSlot)) return _openingWaterLowerSlot;
+        if (IsInstalledWater(_openingWaterLowerSlot)) return _openingWaterUpperSlot;
+
+        // 물을 중앙에서 옮겼다면 가운데 선을 기준으로 반대쪽의 가장 가까운 발판을 사용합니다.
+        float centerZ = (_openingWaterUpperSlot.transform.position.z + _openingWaterLowerSlot.transform.position.z) * 0.5f;
+        CMachineSlot water = System.Array.Find(_machineSlots, IsInstalledWater);
+        if (water == null) return null;
+        Vector3 waterPosition = water.transform.position;
+        float offset = waterPosition.z - centerZ;
+        if (Mathf.Abs(offset) < 0.1f) return null;
+
+        Vector3 mirror = waterPosition;
+        mirror.z = centerZ - offset;
+        CMachineSlot best = null;
+        float minDistance = float.PositiveInfinity;
+        foreach (CMachineSlot slot in _machineSlots)
+        {
+            if (slot == null || !slot.isActiveAndEnabled || (slot.transform.position.z - centerZ) * offset >= 0f) continue;
+            float distance = (slot.transform.position - mirror).sqrMagnitude;
+            if (distance >= minDistance) continue;
+            best = slot;
+            minDistance = distance;
+        }
+        return best;
+    }
+
+    private static bool IsInstalledWater(CMachineSlot slot)
+        => slot != null && slot.HasMachine && slot.MachineData?.InstallationCondition == EMachineAvailable.Water;
+
+    public bool TryGetOpeningMilkPoint(out Vector2 point)
+    {
+        point = default;
+        CMachineSlot slot = GetOpeningMilkSlot();
+        if (slot == null || _viewCamera == null || !_viewCamera.isActiveAndEnabled) return false;
+        Renderer pad = slot.GetComponent<Renderer>();
+        return pad != null && TryProjectTutorialPoint(pad.bounds.center, out point);
+    }
+
+    public bool TryGetOpeningWaterPoints(out Vector2 upper, out Vector2 lower)
+    {
+        upper = lower = default;
+        if (!CanSetUpOpeningWater || _viewCamera == null || !_viewCamera.isActiveAndEnabled) return false;
+
+        Renderer upperPad = _openingWaterUpperSlot.GetComponent<Renderer>();
+        Renderer lowerPad = _openingWaterLowerSlot.GetComponent<Renderer>();
+        return upperPad != null && lowerPad != null
+            && TryProjectTutorialPoint(upperPad.bounds.center, out upper)
+            && TryProjectTutorialPoint(lowerPad.bounds.center, out lower);
+    }
+
+    public void BeginMachineInstallation()
+    {
+        _managingMachines = true;
+        _machinePlacementUI.BeginInstallation();
+        _cup.gameObject.SetActive(false);
+        enabled = true;
+    }
+
+    public void EndMachineInstallation()
+    {
+        _machinePlacementUI.EndInstallation();
+        _machineManageUI?.Close();
+        _managingMachines = false;
+    }
+
+    public bool TryGetTutorialCupPoint(out Vector3 world, out Vector2 screen)
+    {
+        world = default;
+        screen = default;
+        if (!isActiveAndEnabled || _viewCamera == null || !_viewCamera.isActiveAndEnabled || _cup == null
+            || !_cup.gameObject.activeInHierarchy || !CanPrepareCup || InFlight
+            || (_finishedDrinks != null && _finishedDrinks.IsDragging)
+            || _dragMode == DragMode.PlaceOnRail || (_machinePlacementUI != null && _machinePlacementUI.IsOpen)) return false;
+
+        world = _cup.position;
+        return TryProjectTutorialPoint(world, out screen);
+    }
+
+    public bool TryProjectTutorialPoint(Vector3 world, out Vector2 screen)
+    {
+        Vector3 point = _viewCamera.WorldToScreenPoint(world);
+        screen = point;
+        return point.z > 0f && _viewCamera.pixelRect.Contains(point);
+    }
+
+    public bool TryGetTutorialDrinkPoint(int id, out Vector2 point)
+    {
+        if (_finishedDrinks != null && isActiveAndEnabled)
+            return _finishedDrinks.TryGetTutorialDrinkPoint(id, out point);
+
+        point = default;
+        return false;
+    }
+
+    public bool TryGetAmericanoLaunchPosition(out Vector3 position)
+    {
+        position = _startPosition;
+        EMachineAvailable installed = EMachineAvailable.None;
+        foreach (CMachineSlot slot in _machineSlots)
+        {
+            if (slot != null && slot.HasMachine) installed |= slot.MachineData.InstallationCondition;
+        }
+        if ((installed & CGameManager.OpeningMachines) != CGameManager.OpeningMachines) return false;
+        if (TryGetTutorialRoute(position, true, out _, out _)) return true;
+
+        // 기본 위치에서 경로가 없으면 레일의 다른 출발 위치도 확인.
+        const int railSteps = 16;
+        for (int i = 0; i <= railSteps; i++)
+        {
+            position.z = Mathf.Lerp(_centerBounds.yMin, _centerBounds.yMax, i / (float)railSteps);
+            if (TryGetTutorialRoute(position, true, out _, out _)) return true;
+        }
+
+        return false;
+    }
+
+    public void SetTutorialLaunchPosition(Vector3 position) => ResetCup(position);
+
+    // 안내는 실제 컵과 같은 반사, 재료 판정, 레일 복귀 조건을 확인.
+    public bool TryGetTutorialRoute(Vector3 origin, bool americano, out Vector3 first, out Vector3 second)
+    {
+        first = second = default;
+        if (!americano && (_openingCoffeeSlot == null || !_openingCoffeeSlot.HasMachine)) return false;
+
+        int drinkId = americano ? CGameManager.OpeningAmericanoId : CGameManager.OpeningEspressoId;
+        float bestScore = float.PositiveInfinity;
+        for (int angle = -88; angle <= 88; angle++)
+        {
+            var position = new Vector2(origin.x, origin.z);
+            float rad = angle * Mathf.Deg2Rad;
+            var direction = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad));
+            _tutorialIngredients.Clear();
+            Vector3 firstHit = default;
+            Vector3 secondHit = default;
+            int wallContacts = 0;
+            float offset = 0f;
+            bool startsAtOpeningWater = false;
+            while (true)
+            {
+                double remaining = double.PositiveInfinity;
+                CPoolReflection.Wall wall = CPoolReflection.AdvanceToContact(_centerBounds, ref position, direction, ref remaining);
+                if (wall == CPoolReflection.Wall.None) break;
+
+                ContactResult result = ResolveContact(wall, ref direction, ref wallContacts);
+                if (result == ContactResult.BlueRail)
+                {
+                    if (CDrinkSO.FindMatch(_tutorialIngredients)?.Id != drinkId) break;
+                    float score = wallContacts * 1000f + offset;
+                    if (americano && !startsAtOpeningWater) score += 10000f;
+                    if (score < bestScore)
+                    {
+                        bestScore = score;
+                        first = firstHit;
+                        second = wallContacts > 1 ? secondHit : firstHit;
+                    }
+                    break;
+                }
+                if (result != ContactResult.Continue) break;
+
+                var hit = new Vector3(position.x, origin.y, position.y);
+                if (wallContacts == 1)
+                {
+                    firstHit = hit;
+                    startsAtOpeningWater = americano && (HitsOpeningWater(_openingWaterUpperSlot, wall, hit)
+                        || HitsOpeningWater(_openingWaterLowerSlot, wall, hit));
+                }
+                if (wallContacts == 2) secondHit = hit;
+                CIngredientSO ingredient = FindContactIngredient(wall, hit, out _, out float distance);
+                if (CDrinkSO.TryCollectIngredient(_tutorialIngredients, ingredient)) offset += distance;
+            }
+        }
+
+        return !float.IsPositiveInfinity(bestScore);
+    }
+
+    private static bool HitsOpeningWater(CMachineSlot slot, CPoolReflection.Wall wall, Vector3 point)
+        => slot != null && slot.HasMachine && slot.MachineData.InstallationCondition == EMachineAvailable.Water
+            && slot.TryGetContactDistance(wall, point, out _);
+
     public event System.Action Launched;
     public bool InFlight => _nextPathPoint > 0;
     public bool IsAiming => _dragMode == DragMode.Aim;
@@ -223,9 +433,15 @@ public class CShootingManager : MonoBehaviour
 
         bool settingsBlockInput = CAudioSettingsUI.BlocksGameplayInput;
         Keyboard keys = mobile || settingsBlockInput ? null : Keyboard.current;
-        if (keys != null && keys.rKey.wasPressedThisFrame)
+        if (!_managingMachines && keys != null && keys.rKey.wasPressedThisFrame)
         {
             ResetFromUI();
+            return;
+        }
+
+        if (_managingMachines)
+        {
+            if (!settingsBlockInput) UpdateMachineManagement(mobile);
             return;
         }
 
@@ -349,9 +565,33 @@ public class CShootingManager : MonoBehaviour
         }
     }
 
+    private void UpdateMachineManagement(bool mobile)
+    {
+        if (_machineManageUI == null || CGameManager.Instance?.NeedsOpeningWaterSetup == true
+            || _machinePlacementUI.IsDragging) return;
+
+        if (!TryReadPointer(mobile, out Vector2 pointer, out bool pressed, out bool held, out bool released))
+        {
+            _machineManageUI.CancelHold();
+            return;
+        }
+
+        if (_machineManageUI.IsHolding)
+        {
+            if (held || released) _machineManageUI.UpdateHold(pointer, released);
+            else _machineManageUI.CancelHold();
+        }
+        else if (pressed && !_machinePlacementUI.IsOverMenu(pointer)
+            && (mobile || !IsOverPointerUI(pointer)))
+        {
+            Ray ray = _viewCamera.ScreenPointToRay(pointer);
+            _machineManageUI.TryBeginHold(ray, _viewCamera.farClipPlane, _machineSlots, pointer, _viewCamera);
+        }
+    }
+
     public void ResetFromUI()
     {
-        if (!isActiveAndEnabled || _cup == null || IsSinking || CAudioSettingsUI.BlocksGameplayInput) return;
+        if (!isActiveAndEnabled || _managingMachines || _cup == null || IsSinking || CAudioSettingsUI.BlocksGameplayInput) return;
 
         if (_machinePlacementUI != null) _machinePlacementUI.Close();
         CancelPointerInput();
@@ -391,7 +631,7 @@ public class CShootingManager : MonoBehaviour
             }
             else
             {
-                if (touch.phase != UnityEngine.InputSystem.TouchPhase.Began || IsOverTouchUI(touch.screenPosition))
+                if (touch.phase != UnityEngine.InputSystem.TouchPhase.Began || IsOverPointerUI(touch.screenPosition))
                     continue;
 
                 _activeTouchId = touch.touchId;
@@ -415,7 +655,7 @@ public class CShootingManager : MonoBehaviour
         return false;
     }
 
-    private bool IsOverTouchUI(Vector2 position)
+    private bool IsOverPointerUI(Vector2 position)
     {
         EventSystem events = EventSystem.current;
         if (events == null) return false;
@@ -486,13 +726,14 @@ public class CShootingManager : MonoBehaviour
             }
         }
         else if (_machineManageUI != null
+            && CGameManager.Instance?.UsesStoryProgression != true
             && _machineManageUI.TryBeginHold(ray, rayDistance, _machineSlots, pointer, _viewCamera))
         {
             return;
         }
     }
 
-    public CMachineSlot FindPlacementSlot(Vector2 screenPosition)
+    public CMachineSlot FindPlacementSlot(Vector2 screenPosition, bool openingWaterOnly = false, CMachineSlot onlySlot = null)
     {
         if (!CanPlaceMachine || _viewCamera == null)
         {
@@ -500,16 +741,18 @@ public class CShootingManager : MonoBehaviour
         }
 
         Ray ray = _viewCamera.ScreenPointToRay(screenPosition);
-        return FindEmptyMachineSlot(ray, _viewCamera.farClipPlane);
+        return FindEmptyMachineSlot(ray, _viewCamera.farClipPlane, openingWaterOnly, onlySlot);
     }
 
-    private CMachineSlot FindEmptyMachineSlot(Ray ray, float maxDistance)
+    private CMachineSlot FindEmptyMachineSlot(Ray ray, float maxDistance, bool openingWaterOnly = false,
+        CMachineSlot onlySlot = null)
     {
         CMachineSlot selectedSlot = null;
         float closestDistance = maxDistance;
         foreach (CMachineSlot slot in _machineSlots)
         {
-            if (slot == null || slot.HasMachine || !slot.isActiveAndEnabled)
+            if (slot == null || slot.HasMachine || !slot.isActiveAndEnabled
+                || (openingWaterOnly && !IsOpeningWaterSlot(slot)) || (onlySlot != null && slot != onlySlot))
             {
                 continue;
             }
@@ -728,15 +971,19 @@ public class CShootingManager : MonoBehaviour
     }
 
     private CIngredientSO FindContactIngredient(CPoolReflection.Wall wall, Vector3 point, out bool hitMachine)
+        => FindContactIngredient(wall, point, out hitMachine, out _);
+
+    private CIngredientSO FindContactIngredient(CPoolReflection.Wall wall, Vector3 point, out bool hitMachine,
+        out float nearestDistance)
     {
         hitMachine = false;
+        nearestDistance = float.PositiveInfinity;
         if ((wall & CPoolReflection.Wall.MinX) != 0)
         {
             return null;
         }
 
         CMachineSlot nearestSlot = null;
-        float nearestDistance = float.PositiveInfinity;
         foreach (CMachineSlot slot in _machineSlots)
         {
             if (slot != null && slot.TryGetContactDistance(wall, point, out float distance)
@@ -773,7 +1020,7 @@ public class CShootingManager : MonoBehaviour
 
         if (_predictedIngredients.Count == 0)
         {
-            _predictedDrinkText = "예상: 빈 컵";
+            _predictedDrinkText = null;
             return;
         }
 
@@ -790,8 +1037,11 @@ public class CShootingManager : MonoBehaviour
 
     private void LateUpdate()
     {
-        bool showPrediction = _showPredictedDrink && _dragMode == DragMode.Aim && _pathPointCount > 1;
-        if ((!_showCupContents && !showPrediction) || _viewCamera == null || _cup == null
+        bool showContents = _showCupContents && !InFlight && !IsSinking && _dragMode != DragMode.Aim
+            && _drinkMaker != null && _drinkMaker.Ingredients.Count > 0;
+        bool showPrediction = _showPredictedDrink && _dragMode == DragMode.Aim && _pathPointCount > 1
+            && !string.IsNullOrEmpty(_predictedDrinkText);
+        if ((!showContents && !showPrediction) || _viewCamera == null || _cup == null
             || !_cup.gameObject.activeInHierarchy || _drinkMaker == null)
         {
             if (_cupHud != null) _cupHud.gameObject.SetActive(false);
@@ -807,49 +1057,64 @@ public class CShootingManager : MonoBehaviour
 
         if (_cupHud == null) CreateCupHud();
         _cupHud.gameObject.SetActive(true);
-        _cupContentsLabel.transform.parent.gameObject.SetActive(_showCupContents);
+        _cupContentsLabel.transform.parent.gameObject.SetActive(showContents);
         _predictedDrinkLabel.transform.parent.gameObject.SetActive(showPrediction);
 
-        const float gap = 4f;
-        const float iconSize = 48f;
-        const float padding = 12f;
-        float width = Mathf.Min(520f, Screen.width);
-        float contentsHeight = 0f;
-        float predictionHeight = 0f;
-        if (_showCupContents)
+        Rect safe = Screen.safeArea;
+        float scale = Mathf.Clamp(Mathf.Min(safe.width / 1280f, safe.height / 720f), 0.65f, 1.25f);
+        float margin = 8f * scale;
+        float gap = 4f * scale;
+        float iconSize = 24f * scale;
+        float padding = 7f * scale;
+        float maxWidth = Mathf.Max(1f, Mathf.Min(300f * scale, safe.width - margin * 2f));
+        Vector2 contentsSize = Vector2.zero;
+        Vector2 predictionSize = Vector2.zero;
+        if (showContents)
         {
             _cupContentsLabel.text = _drinkMaker.DebugText;
-            contentsHeight = FitCupLabel(_cupContentsLabel, width, padding, 0f);
+            _cupContentsLabel.fontSize = 16f * scale;
+            contentsSize = FitCupLabel(_cupContentsLabel, maxWidth, padding, 0f);
         }
         if (showPrediction)
         {
             _predictedDrinkLabel.text = _predictedDrinkText;
+            _predictedDrinkLabel.fontSize = 18f * scale;
             _predictionIcon.sprite = _predictedDrinkIcon;
             _predictionIcon.enabled = _predictedDrinkIcon != null;
+            _predictionIcon.rectTransform.anchoredPosition = new Vector2(padding, 0f);
+            _predictionIcon.rectTransform.sizeDelta = Vector2.one * iconSize;
             float iconInset = _predictionIcon.enabled ? iconSize + padding : 0f;
-            predictionHeight = FitCupLabel(_predictedDrinkLabel, width, padding, iconInset);
+            predictionSize = FitCupLabel(_predictedDrinkLabel, maxWidth, padding, iconInset);
         }
 
-        float labelGap = _showCupContents && showPrediction ? gap : 0f;
-        float totalHeight = contentsHeight + labelGap + predictionHeight;
-        float x = Mathf.Clamp(point.x - width * 0.5f, 0f, Screen.width - width);
-        float y = Mathf.Clamp(point.y, 0f, Mathf.Max(0f, Screen.height - totalHeight));
-        if (_showCupContents)
-            ((RectTransform)_cupContentsLabel.transform.parent).anchoredPosition = new Vector2(x, y + predictionHeight + labelGap);
+        float labelGap = showContents && showPrediction ? gap : 0f;
+        float totalHeight = contentsSize.y + labelGap + predictionSize.y;
+        float minY = safe.yMin + margin;
+        float y = Mathf.Clamp(point.y, minY, Mathf.Max(minY, safe.yMax - margin - totalHeight));
+        if (showContents)
+            PositionCupLabel(_cupContentsLabel, contentsSize.x, point.x, y + predictionSize.y + labelGap, safe, margin);
         if (showPrediction)
-            ((RectTransform)_predictedDrinkLabel.transform.parent).anchoredPosition = new Vector2(x, y);
+            PositionCupLabel(_predictedDrinkLabel, predictionSize.x, point.x, y, safe, margin);
     }
 
-    private static float FitCupLabel(TextMeshProUGUI label, float width, float padding, float iconInset)
+    private static void PositionCupLabel(TextMeshProUGUI label, float width, float centerX, float y, Rect safe, float margin)
     {
-        float textWidth = Mathf.Max(1f, width - iconInset - padding * 2f);
-        float height = label.GetPreferredValues(label.text, textWidth, 0f).y + padding * 2f;
-        if (iconInset > 0f) height = Mathf.Max(height, iconInset + padding);
+        float minX = safe.xMin + margin;
+        float x = Mathf.Clamp(centerX - width * 0.5f, minX, Mathf.Max(minX, safe.xMax - margin - width));
+        ((RectTransform)label.transform.parent).anchoredPosition = new Vector2(x, y);
+    }
 
-        ((RectTransform)label.transform.parent).sizeDelta = new Vector2(width, height);
+    private static Vector2 FitCupLabel(TextMeshProUGUI label, float maxWidth, float padding, float iconInset)
+    {
+        float naturalWidth = label.GetPreferredValues(label.text, 0f, 0f).x + iconInset + padding * 2f;
+        float width = Mathf.Min(maxWidth, Mathf.Ceil(naturalWidth));
+        float textWidth = Mathf.Max(1f, width - iconInset - padding * 2f);
+        float height = Mathf.Ceil(Mathf.Max(label.GetPreferredValues(label.text, textWidth, 0f).y, iconInset) + padding * 2f);
+        var size = new Vector2(width, height);
+        ((RectTransform)label.transform.parent).sizeDelta = size;
         label.rectTransform.offsetMin = new Vector2(padding + iconInset, padding);
         label.rectTransform.offsetMax = new Vector2(-padding, -padding);
-        return height;
+        return size;
     }
 
     private void CreateCupHud()
@@ -869,8 +1134,7 @@ public class CShootingManager : MonoBehaviour
         icon.SetParent(_predictedDrinkLabel.transform.parent, false);
         icon.anchorMin = icon.anchorMax = new Vector2(0f, 0.5f);
         icon.pivot = new Vector2(0f, 0.5f);
-        icon.anchoredPosition = new Vector2(12f, 0f);
-        icon.sizeDelta = new Vector2(48f, 48f);
+        icon.anchoredPosition = Vector2.zero;
         _predictionIcon.preserveAspect = true;
         _predictionIcon.raycastTarget = false;
     }

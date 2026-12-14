@@ -242,7 +242,9 @@ public sealed class CCafeUpgradeUI
     public static Button CreateEntry(RectTransform parent, TMP_FontAsset font, Action open)
     {
         Button button = MakeButton("Open Upgrades", parent, font, "업그레이드", Vector2.zero,
-            new Vector2(172f, 46f), open, out _);
+            CCafeSecondaryButton.Size, open, out TextMeshProUGUI label);
+        CCafeSecondaryButton.ApplySurface(button.targetGraphic as Image);
+        CCafeSecondaryButton.ApplyLabel(label);
         RectTransform rect = (RectTransform)button.transform;
         rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 1f);
         rect.anchoredPosition = new Vector2(0f, -48f);

@@ -1,0 +1,336 @@
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+public sealed class CCafeOpeningTutorialUI
+{
+    private const float Height = 110f;
+    private const float StoryScale = 1.5f;
+    private readonly DialogueLines _lines;
+
+    [System.Serializable]
+    private sealed class DialogueLines
+    {
+        public string openingNight;
+        public string waterUnlocked;
+        public string placeWater;
+        public string checkMachines;
+        public string waterReady;
+        public string firstEspresso;
+        public string firstAmericano;
+        public string milkUnlocked;
+        public string placeMilk;
+        public string placeMilkFree;
+        public string milkReady;
+    }
+    private static readonly Color Ink = new Color32(77, 46, 30, 255);
+    private readonly RectTransform _parent;
+    private readonly RectTransform _panel;
+    private readonly TextMeshProUGUI _body;
+    private bool _hallDialogue;
+    private const float UnlockWidth = 360f;
+    private const float UnlockHeight = 296f;
+    private RectTransform _unlockOverlay;
+    private RectTransform _unlockPanel;
+    private int _acknowledgedUnlockDay;
+    private int _visibleUnlockDay;
+    private RawImage _unlockIcon;
+    private TextMeshProUGUI _unlockTitle;
+    private TextMeshProUGUI _unlockDescription;
+    private int _shownStep = -1;
+
+    private int PendingUnlockDay
+    {
+        get
+        {
+            var manager = CGameManager.Instance;
+            if (manager?.UsesStoryProgression != true || manager.BusinessState != EBusinessState.Closed)
+                return 0;
+
+            int day = manager.CurrentDay;
+            return day > _acknowledgedUnlockDay && day <= 3 ? day : 0;
+        }
+    }
+
+    public bool IsStoryUnlockPending => PendingUnlockDay > 0;
+    public bool IsDialogueVisible => _panel.gameObject.activeInHierarchy;
+
+    public CCafeOpeningTutorialUI(RectTransform parent, TMP_FontAsset font)
+    {
+        _parent = parent;
+        TextAsset dialogue = Resources.Load<TextAsset>("Dialogue/YeoulOpening");
+        _lines = dialogue != null ? JsonUtility.FromJson<DialogueLines>(dialogue.text) ?? new DialogueLines() : new DialogueLines();
+        var background = new GameObject("Opening Tutorial Dialogue", typeof(Image)).GetComponent<Image>();
+        background.gameObject.layer = parent.gameObject.layer;
+        background.sprite = Resources.Load<Sprite>("Images/Settings/Panel");
+        background.color = background.sprite != null ? Color.white : new Color32(255, 239, 207, 255);
+        background.type = background.sprite != null && background.sprite.border != Vector4.zero
+            ? Image.Type.Sliced : Image.Type.Simple;
+        background.pixelsPerUnitMultiplier = 3.6f;
+        background.raycastTarget = false;
+
+        _panel = background.rectTransform;
+        _panel.SetParent(parent, false);
+        _panel.anchorMin = _panel.anchorMax = new Vector2(0.5f, 0f);
+        _panel.pivot = new Vector2(0.5f, 0f);
+        _panel.anchoredPosition = new Vector2(0f, 14f);
+        _body = MakeText("Dialogue", font, 24, new Vector2(20f, 10f), new Vector2(-20f, -10f));
+        _body.enableWordWrapping = true;
+        _body.alignment = TextAlignmentOptions.Center;
+        _panel.gameObject.SetActive(false);
+    }
+
+    public void RefreshStoryUnlock(bool inHall, bool anotherModalOpen, TMP_FontAsset font)
+    {
+        bool show = inHall && !anotherModalOpen && IsStoryUnlockPending;
+        if (!show)
+        {
+            if (_unlockOverlay != null) _unlockOverlay.gameObject.SetActive(false);
+            return;
+        }
+
+        if (_unlockOverlay == null) CreateStoryUnlock(font);
+        int day = PendingUnlockDay;
+        if (_visibleUnlockDay != day) SetUnlockContent(day);
+        float scale = Mathf.Clamp(Mathf.Min((_parent.rect.width - 32f) / UnlockWidth,
+            (_parent.rect.height - 32f) / UnlockHeight), 0.15f, StoryScale);
+        _unlockPanel.localScale = Vector3.one * scale;
+        if (!_unlockOverlay.gameObject.activeSelf)
+        {
+            _unlockOverlay.SetAsLastSibling();
+            _unlockOverlay.gameObject.SetActive(true);
+        }
+    }
+
+    private void CreateStoryUnlock(TMP_FontAsset font)
+    {
+        var shade = new GameObject("Story Unlock Overlay", typeof(Image)).GetComponent<Image>();
+        shade.gameObject.layer = _parent.gameObject.layer;
+        _unlockOverlay = shade.rectTransform;
+        _unlockOverlay.SetParent(_parent, false);
+        _unlockOverlay.anchorMin = Vector2.zero;
+        _unlockOverlay.anchorMax = Vector2.one;
+        _unlockOverlay.offsetMin = _unlockOverlay.offsetMax = Vector2.zero;
+        shade.color = new Color32(21, 16, 12, 148);
+
+        Image panel = UnlockImage("Story Unlock Panel", _unlockOverlay, "Images/Settings/Panel",
+            Vector2.zero, new Vector2(UnlockWidth, UnlockHeight), new Color32(255, 239, 207, 255));
+        _unlockPanel = panel.rectTransform;
+        UnlockLabel("Category", _unlockPanel, font, "새 기계 해금", 18f, new Vector2(0f, 113f), new Vector2(260f, 28f))
+            .color = new Color32(70, 105, 96, 255);
+        _unlockTitle = UnlockLabel("Title", _unlockPanel, font, "", 27f,
+            new Vector2(0f, 78f), new Vector2(312f, 42f));
+        _unlockIcon = new GameObject("Unlocked Machine Icon", typeof(RawImage)).GetComponent<RawImage>();
+        _unlockIcon.gameObject.layer = _parent.gameObject.layer;
+        _unlockIcon.rectTransform.SetParent(_unlockPanel, false);
+        _unlockIcon.rectTransform.anchoredPosition = new Vector2(0f, 10f);
+        _unlockIcon.raycastTarget = false;
+        _unlockDescription = UnlockLabel("Description", _unlockPanel, font, "", 18f,
+            new Vector2(0f, -49f), new Vector2(300f, 42f));
+
+        Image buttonImage = UnlockImage("Confirm Story Unlock", _unlockPanel, "Images/Settings/ButtonBackground",
+            new Vector2(0f, -104f), new Vector2(132f, 44f), new Color32(239, 192, 123, 255));
+        buttonImage.raycastTarget = true;
+        var button = buttonImage.gameObject.AddComponent<Button>();
+        button.targetGraphic = buttonImage;
+        button.navigation = new Navigation { mode = Navigation.Mode.None };
+        UnlockLabel("Label", buttonImage.rectTransform, font, "확인", 23f, Vector2.zero, new Vector2(120f, 34f));
+        button.onClick.AddListener(() =>
+        {
+            _acknowledgedUnlockDay = _visibleUnlockDay;
+            _unlockOverlay.gameObject.SetActive(false);
+            CSoundManager.Instance?.PlaySE(EEffectSound.UIClick);
+        });
+        _unlockOverlay.gameObject.SetActive(false);
+    }
+
+    private void SetUnlockContent(int day)
+    {
+        _visibleUnlockDay = day;
+        string icon;
+        switch (day)
+        {
+            case 1:
+                _unlockTitle.text = "정수기";
+                _unlockDescription.text = "이제 가게에 정수기를 설치할 수 있어요.";
+                icon = "Icon/WaterDispenser";
+                break;
+            case 2:
+                _unlockTitle.text = "우유 기계";
+                _unlockDescription.text = "이제 가게에 우유 기계를 설치할 수 있어요.";
+                icon = "Icon/MilkMachine";
+                break;
+            default:
+                _unlockTitle.text = "모든 기계 · 업그레이드 · 강화";
+                _unlockDescription.text = "현재 준비된 스토리는 여기까지입니다";
+                icon = "Icon/MachineUpgrade";
+                break;
+        }
+
+        _unlockIcon.texture = Resources.Load<Texture2D>(icon) ?? Resources.Load<Sprite>(icon)?.texture;
+        _unlockIcon.enabled = _unlockIcon.texture != null;
+        if (!_unlockIcon.enabled) return;
+        float longestSide = Mathf.Max(_unlockIcon.texture.width, _unlockIcon.texture.height);
+        _unlockIcon.rectTransform.sizeDelta =
+            new Vector2(_unlockIcon.texture.width, _unlockIcon.texture.height) * (86f / longestSide);
+    }
+
+    private static Image UnlockImage(string name, RectTransform parent, string resource, Vector2 position,
+        Vector2 size, Color fallback)
+    {
+        var image = new GameObject(name, typeof(Image)).GetComponent<Image>();
+        image.gameObject.layer = parent.gameObject.layer;
+        image.rectTransform.SetParent(parent, false);
+        image.rectTransform.anchoredPosition = position;
+        image.rectTransform.sizeDelta = size;
+        image.sprite = Resources.Load<Sprite>(resource);
+        image.color = image.sprite != null ? Color.white : fallback;
+        if (image.sprite != null && image.sprite.border != Vector4.zero)
+        {
+            image.type = Image.Type.Sliced;
+            image.pixelsPerUnitMultiplier = 2f;
+        }
+        image.raycastTarget = false;
+        return image;
+    }
+
+    private static TextMeshProUGUI UnlockLabel(string name, RectTransform parent, TMP_FontAsset font,
+        string text, float size, Vector2 position, Vector2 bounds)
+    {
+        var label = new GameObject(name, typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
+        label.gameObject.layer = parent.gameObject.layer;
+        label.rectTransform.SetParent(parent, false);
+        label.rectTransform.anchoredPosition = position;
+        label.rectTransform.sizeDelta = bounds;
+        label.font = font;
+        label.fontSize = size;
+        label.alignment = TextAlignmentOptions.Center;
+        label.color = Ink;
+        label.raycastTarget = false;
+        label.text = text;
+        return label;
+    }
+
+    public void Refresh(CGameManager manager, bool modalOpen, bool preparingWater, bool americanoReady, bool mobile,
+        bool preparingMilk, bool hasMilkTarget)
+    {
+        const int WaterUnlocked = 100;
+        const int PlaceWater = 101;
+        const int WaterReady = 102;
+        const int CheckMachines = 103;
+        const int MilkUnlocked = 104;
+        const int PlaceMilk = 105;
+        const int MilkReady = 106;
+        const int PlaceMilkFree = 107;
+        int step = -1;
+        if (preparingMilk)
+            step = hasMilkTarget ? PlaceMilk : PlaceMilkFree;
+        else if (preparingWater)
+            step = PlaceWater;
+        else if (!modalOpen && manager.IsPreparingThirdDay)
+            step = manager.NeedsOpeningMilkSetup ? MilkUnlocked : MilkReady;
+        else if (!modalOpen && manager.IsPreparingSecondDay)
+            step = manager.NeedsOpeningWaterSetup ? WaterUnlocked : americanoReady ? WaterReady : CheckMachines;
+        else if (!modalOpen && manager.IsOpeningNight)
+            step = 0;
+        else if (!modalOpen && manager.BusinessState == EBusinessState.Open)
+            step = manager.TutorialDrinkId;
+
+        bool stepChanged = _shownStep != step;
+        _shownStep = step;
+        if (step < 0)
+        {
+            _panel.gameObject.SetActive(false);
+            return;
+        }
+
+        bool speech = step == 0;
+        bool top = step >= WaterUnlocked;
+        bool placing = step == PlaceWater || step == PlaceMilk || step == PlaceMilkFree;
+        _hallDialogue = speech || (top && !placing);
+        if (!_hallDialogue) _panel.gameObject.SetActive(true);
+        bool side = mobile && placing;
+        float rootWidth = _parent.rect.width;
+        float rootHeight = _parent.rect.height;
+        float widthLimit = speech ? rootWidth - 32f
+            : side ? rootWidth * 0.42f - 20f
+            : top && mobile ? rootWidth * 0.66f - 24f : rootWidth * 0.78f - 24f;
+        float height = speech ? 60f : _hallDialogue ? 84f : Height;
+        float targetWidth = speech ? 320f : side ? 460f : 688f;
+        float width = Mathf.Clamp(widthLimit / StoryScale, 1f, targetWidth);
+        float scale = Mathf.Clamp(Mathf.Min(widthLimit / width, (rootHeight - 32f) / height),
+            0.15f, StoryScale);
+        _panel.localScale = Vector3.one * scale;
+        _panel.sizeDelta = new Vector2(width, height);
+        _panel.anchorMin = _panel.anchorMax = new Vector2(side ? 0f : 0.5f, _hallDialogue ? 0.5f : top ? 1f : 0f);
+        if (!_hallDialogue)
+        {
+            float x = side ? 18f + width * scale * 0.5f : 0f;
+            float y = top ? -height * scale - (side ? 104f : 20f) : (mobile ? 28f : 18f);
+            _panel.anchoredPosition = new Vector2(x, y);
+        }
+        if (!stepChanged) return;
+
+        switch (step)
+        {
+            case 0: _body.text = _lines.openingNight; break;
+            case WaterUnlocked: _body.text = _lines.waterUnlocked; break;
+            case PlaceWater: _body.text = _lines.placeWater; break;
+            case CheckMachines: _body.text = _lines.checkMachines; break;
+            case WaterReady: _body.text = _lines.waterReady; break;
+            case CGameManager.OpeningEspressoId: _body.text = _lines.firstEspresso; break;
+            case MilkUnlocked: _body.text = _lines.milkUnlocked; break;
+            case PlaceMilk: _body.text = _lines.placeMilk; break;
+            case PlaceMilkFree: _body.text = _lines.placeMilkFree; break;
+            case MilkReady: _body.text = _lines.milkReady; break;
+            default: _body.text = _lines.firstAmericano; break;
+        }
+    }
+
+    public void PlaceHallDialogue(CCafeOtter otter, RectTransform startButton)
+    {
+        if (!_hallDialogue || _shownStep < 0) return;
+
+        if (otter == null || startButton == null || !startButton.gameObject.activeInHierarchy
+            || !otter.TryGetHallCharacterScreenPoint(out Vector2 characterScreen)
+            || !RectTransformUtility.ScreenPointToLocalPointInRectangle(_parent, characterScreen, null, out Vector2 character))
+        {
+            _panel.gameObject.SetActive(false);
+            return;
+        }
+
+        Vector2 buttonCenter = _parent.InverseTransformPoint(startButton.TransformPoint(startButton.rect.center));
+        Vector2 buttonTop = _parent.InverseTransformPoint(
+            startButton.TransformPoint(new Vector2(startButton.rect.center.x, startButton.rect.yMax)));
+        Vector2 idealCenter = Vector2.Lerp(character, buttonCenter, 0.5f);
+        Rect bounds = _parent.rect;
+        float halfWidth = _panel.sizeDelta.x * _panel.localScale.x * 0.5f;
+        float height = _panel.sizeDelta.y * _panel.localScale.y;
+        float minY = bounds.yMin + 12f;
+        float maxY = Mathf.Max(minY, bounds.yMax - height - 12f);
+        float x = Mathf.Clamp(idealCenter.x, bounds.xMin + halfWidth + 12f, bounds.xMax - halfWidth - 12f);
+        float y = Mathf.Clamp(Mathf.Max(idealCenter.y - height * 0.5f, buttonTop.y + 12f), minY, maxY);
+        _panel.anchoredPosition = new Vector2(x, y) - bounds.center;
+        if (!_panel.gameObject.activeSelf) _panel.gameObject.SetActive(true);
+    }
+
+    private TextMeshProUGUI MakeText(string name, TMP_FontAsset font, int fontSize, Vector2 min, Vector2 max)
+    {
+        var label = new GameObject(name, typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
+        label.gameObject.layer = _panel.gameObject.layer;
+        label.rectTransform.SetParent(_panel, false);
+        label.rectTransform.anchorMin = Vector2.zero;
+        label.rectTransform.anchorMax = Vector2.one;
+        label.rectTransform.offsetMin = min;
+        label.rectTransform.offsetMax = max;
+        label.font = font;
+        label.enableAutoSizing = true;
+        label.fontSizeMin = 13;
+        label.fontSizeMax = fontSize;
+        label.fontSize = fontSize;
+        label.alignment = TextAlignmentOptions.TopLeft;
+        label.color = Ink;
+        label.raycastTarget = false;
+        return label;
+    }
+}

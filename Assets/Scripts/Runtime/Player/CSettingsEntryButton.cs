@@ -1,3 +1,4 @@
+using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -11,6 +12,26 @@ public class CSettingsEntryButton : Button
 
     private static readonly Color PressedTint = new Color(0.92f, 0.92f, 0.92f, 1f);
     private bool _pointerOutside;
+
+    public void ApplyCafeStyle()
+    {
+        ((RectTransform)transform).sizeDelta = CCafeSecondaryButton.Size;
+        CCafeSecondaryButton.ApplySurface(_background);
+        CCafeSecondaryButton.ApplyLabel(_label as TextMeshProUGUI);
+        if (_label != null) CenterGraphic(_label.rectTransform, new Vector2(13f, 0f), new Vector2(62f, 40f));
+        if (_gear != null)
+        {
+            _gear.color = CCafeSecondaryButton.Ink;
+            CenterGraphic(_gear.rectTransform, new Vector2(-29f, 0f), Vector2.one * 25f);
+        }
+    }
+
+    private static void CenterGraphic(RectTransform rect, Vector2 position, Vector2 size)
+    {
+        rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.one * 0.5f;
+        rect.anchoredPosition = position;
+        rect.sizeDelta = size;
+    }
 
     public override void OnPointerDown(PointerEventData eventData)
     {

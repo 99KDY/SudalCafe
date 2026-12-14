@@ -18,6 +18,7 @@ public class CCafeBusinessUI : MonoBehaviour
     [SerializeField] private Button _resetCupButton;
     [SerializeField] private Button _debugCloseButton;
 
+    private const float HudScale = 1.33f;
     private static readonly Color HUDInk = new Color32(77, 46, 30, 255);
     private static readonly Color FeverReadyColor = new Color32(52, 124, 109, 255);
     private static readonly Color FeverActiveColor = new Color32(177, 91, 31, 255);
@@ -27,6 +28,19 @@ public class CCafeBusinessUI : MonoBehaviour
     public CCafeUpgradeUI Upgrades { get; private set; }
 
     private Button _upgradeButton;
+    private CCafeOpeningTutorialUI _openingTutorial;
+    private CCafeOtter _otter;
+    private CShootingManager _shooting;
+    private CCustomerOrderManager _orders;
+    private CCafeTutorialPointerUI _tutorialPointer;
+    private Button _installationButton;
+    private TextMeshProUGUI _installationLabel;
+    private bool _displayedMachineSetup;
+    private bool _displayedWaitingForTutorialServe;
+    private int _displayedClosingSecond = -1;
+    private TextMeshProUGUI _dayLabel;
+    private int _displayedDay = -1;
+    private EBusinessState? _displayedDayState;
 
     private TextMeshProUGUI _balanceText;
     private TextMeshProUGUI _feverText;
@@ -43,9 +57,14 @@ public class CCafeBusinessUI : MonoBehaviour
     private bool _displayedMobile;
 
     public Vector2 MoveStick => ReadStick(_moveStick);
+    public bool IsStoryUnlockPending => _openingTutorial?.IsStoryUnlockPending == true;
 
-    public void Bind(CCafeOtter otter, CShootingManager shooting)
+    public void Bind(CCafeOtter otter, CShootingManager shooting, CCustomerOrderManager orders)
     {
+        _otter = otter;
+        _shooting = shooting;
+        _orders = orders;
+        _orders?.BindShooting(shooting);
         EnsureBalanceDisplay();
         CreateClockDisplays();
         Menu = new CCafeMenuUI(_mobileSafeArea != null ? _mobileSafeArea : (RectTransform)transform,
@@ -60,8 +79,18 @@ public class CCafeBusinessUI : MonoBehaviour
             });
         RectTransform overlayRoot = _mobileSafeArea != null ? _mobileSafeArea : (RectTransform)transform;
         Upgrades = new CCafeUpgradeUI(overlayRoot, _progressText.font, otter.CloseUpgradeMenu);
+        _openingTutorial = new CCafeOpeningTutorialUI(overlayRoot, _progressText.font);
+        _tutorialPointer = new CCafeTutorialPointerUI(overlayRoot, _progressText.font, orders);
+        CreateDayLabel(overlayRoot);
+        CreateInstallationButton(overlayRoot, otter);
+        if (_mobileSafeArea != null)
+        {
+            ((RectTransform)_startButton.transform).SetParent(overlayRoot, false);
+            if (_hallSticks != null) ((RectTransform)_hallSticks.transform).SetParent(overlayRoot, false);
+        }
         _upgradeButton = CCafeUpgradeUI.CreateEntry(overlayRoot, _progressText.font, otter.TryOpenUpgradeMenu);
 
+        StyleStartButton();
         _startButton.onClick.AddListener(PlayClick);
         _startButton.onClick.AddListener(otter.TryStartBusiness);
         _resetCupButton.onClick.AddListener(PlayClick);
@@ -77,7 +106,7 @@ public class CCafeBusinessUI : MonoBehaviour
     public void OpenMenu()
     {
         if (_hallSticks.activeSelf) ResetMoveStick();
-        Menu?.BeginSelection();
+        Menu?.BeginSelection(_orders);
     }
 
     public void OpenUpgrades()
@@ -102,22 +131,62 @@ public class CCafeBusinessUI : MonoBehaviour
 
     private void Update() => Refresh();
 
+    private void LateUpdate()
+    {
+        _openingTutorial?.PlaceHallDialogue(_otter, (RectTransform)_startButton.transform);
+        if (_tutorialPointer == null) return;
+        var manager = CGameManager.Instance;
+        bool clear = !_otter.IsHallModalOpen && !CAudioSettingsUI.BlocksGameplayInput;
+        RectTransform buttonHint = null;
+        if (manager != null && clear && _openingTutorial.IsDialogueVisible)
+        {
+            if (_otter.CanInstallMachines && (manager.NeedsOpeningWaterSetup || manager.NeedsOpeningMilkSetup)
+                && _installationButton.isActiveAndEnabled)
+                buttonHint = (RectTransform)_installationButton.transform;
+            else if ((manager.IsOpeningNight || manager.IsPreparingSecondDay || manager.IsPreparingThirdDay)
+                && _startButton.isActiveAndEnabled && _startButton.interactable)
+                buttonHint = (RectTransform)_startButton.transform;
+        }
+
+        _tutorialPointer.Refresh(manager, _shooting, _otter.IsWorking && clear,
+            _otter.IsPreparingWater, buttonHint, _otter.IsPreparingMilk);
+    }
+
     private void Refresh()
     {
         CGameManager manager = CGameManager.Instance;
         if (manager == null) return;
 
         bool mobile = UnityEngine.Device.Application.isMobilePlatform;
-        if (mobile)
+        if (mobile && _mobileSafeArea != null)
         {
             FitMobileSafeArea(UnityEngine.Device.Screen.safeArea,
                 new Vector2(UnityEngine.Device.Screen.width, UnityEngine.Device.Screen.height));
         }
         Menu?.RefreshLayout();
         Upgrades?.RefreshLayout();
+        bool hallModal = Menu?.IsOpen == true || Upgrades?.IsOpen == true;
+        _openingTutorial?.RefreshStoryUnlock(_otter != null && _otter.CanInstallMachines,
+            hallModal || CAudioSettingsUI.BlocksGameplayInput, _progressText.font);
+        hallModal |= IsStoryUnlockPending;
+        bool installing = _otter != null && _otter.IsInstallingMachines;
+        bool preparingWater = _otter != null && _otter.IsPreparingWater;
+        bool preparingMilk = _otter != null && _otter.IsPreparingMilk;
+        RefreshInstallationButton(manager, installing, hallModal);
+        LayoutHud(mobile, installing);
+        _openingTutorial?.Refresh(manager, hallModal || (installing && !preparingWater && !preparingMilk)
+            || CAudioSettingsUI.BlocksGameplayInput, preparingWater, _otter != null && _otter.CanStartSecondDay,
+            mobile, preparingMilk, preparingMilk && _shooting.GetOpeningMilkSlot() != null);
+        if (_dayLabel != null && (_displayedDay != manager.CurrentDay || _displayedDayState != manager.BusinessState))
+        {
+            _displayedDay = manager.CurrentDay;
+            _displayedDayState = manager.BusinessState;
+            _dayLabel.text = $"{manager.CurrentDay}일차 {(manager.BusinessState == EBusinessState.Open ? "낮" : "밤")}";
+        }
         if (_upgradeButton != null)
         {
-            bool show = manager.BusinessState == EBusinessState.Closed && Menu?.IsOpen != true && Upgrades?.IsOpen != true;
+            bool show = manager.AreUpgradesUnlocked && manager.BusinessState == EBusinessState.Closed
+                && !hallModal && !installing;
             if (_upgradeButton.gameObject.activeSelf != show) _upgradeButton.gameObject.SetActive(show);
         }
         if (_balanceText != null && _displayedBalance != manager.Balance)
@@ -129,30 +198,167 @@ public class CCafeBusinessUI : MonoBehaviour
         if (manager.BusinessState == EBusinessState.Open) RefreshBusinessClock(manager);
 
         if (_displayedCount == manager.ServedOrders && _displayedState == manager.BusinessState
-            && _displayedMobile == mobile) return;
+            && _displayedMobile == mobile && _displayedMachineSetup == installing) return;
 
         _displayedState = manager.BusinessState;
         _displayedCount = manager.ServedOrders;
         _displayedMobile = mobile;
+        _displayedMachineSetup = installing;
         bool open = _displayedState == EBusinessState.Open;
         _openPanel.SetActive(open);
-        _closedPanel.SetActive(!open);
+        _closedPanel.SetActive(!open && !installing);
         _keyboardKeycap.SetActive(!mobile);
-        if (_hallSticks.activeSelf && (!mobile || open)) ResetMoveStick();
-        _hallSticks.SetActive(mobile && !open);
+        if (_hallSticks.activeSelf && (!mobile || open || installing)) ResetMoveStick();
+        _hallSticks.SetActive(mobile && !open && !installing);
         _resetCupButton.gameObject.SetActive(mobile && open);
         if (_debugCloseButton != null) _debugCloseButton.gameObject.SetActive(Debug.isDebugBuild && open);
         _progressText.SetText("서빙 {0}잔", _displayedCount);
     }
 
+    private void CreateInstallationButton(RectTransform parent, CCafeOtter otter)
+    {
+        var background = new GameObject("Install Machines", typeof(Image)).GetComponent<Image>();
+        RectTransform rect = background.rectTransform;
+        rect.SetParent(parent, false);
+        rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0f);
+        rect.pivot = new Vector2(0.5f, 0f);
+        rect.sizeDelta = CCafeSecondaryButton.Size;
+        CCafeSecondaryButton.ApplySurface(background);
+
+        _installationButton = background.gameObject.AddComponent<Button>();
+        _installationButton.targetGraphic = background;
+        _installationButton.onClick.AddListener(PlayClick);
+        _installationButton.onClick.AddListener(otter.ToggleMachineInstallation);
+
+        _installationLabel = new GameObject("Label", typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
+        RectTransform label = _installationLabel.rectTransform;
+        label.SetParent(rect, false);
+        label.anchorMin = Vector2.zero;
+        label.anchorMax = Vector2.one;
+        label.offsetMin = label.offsetMax = Vector2.zero;
+        _installationLabel.font = _progressText.font;
+        CCafeSecondaryButton.ApplyLabel(_installationLabel);
+        _installationLabel.raycastTarget = false;
+    }
+
+    private void RefreshInstallationButton(CGameManager manager, bool installing, bool hallModal)
+    {
+        if (_installationButton == null) return;
+
+        bool visible = manager.BusinessState == EBusinessState.Closed && !hallModal
+            && !CAudioSettingsUI.BlocksGameplayInput && (installing || _otter.CanInstallMachines);
+        if (_installationButton.gameObject.activeSelf != visible) _installationButton.gameObject.SetActive(visible);
+        if (visible)
+        {
+
+            string caption = installing ? "홀로 돌아가기" : "기계 관리";
+            if (_installationLabel.text != caption) _installationLabel.text = caption;
+        }
+
+        _startButton.interactable = (!manager.IsPreparingSecondDay || _otter.CanStartSecondDay)
+            && !manager.NeedsOpeningMilkSetup;
+    }
+
+    private void StyleStartButton()
+    {
+        if (_startButton.targetGraphic is Image image)
+        {
+            Sprite sprite = Resources.Load<Sprite>("Images/Settings/ButtonBackground");
+            if (sprite != null)
+            {
+                image.sprite = sprite;
+                image.type = sprite.border != Vector4.zero ? Image.Type.Sliced : Image.Type.Simple;
+                image.pixelsPerUnitMultiplier = 2.3f;
+            }
+            image.color = Color.white;
+        }
+
+        ColorBlock colors = _startButton.colors;
+        colors.normalColor = new Color32(236, 190, 145, 255);
+        colors.highlightedColor = new Color32(250, 207, 169, 255);
+        colors.pressedColor = new Color32(211, 156, 113, 255);
+        colors.selectedColor = colors.highlightedColor;
+        colors.disabledColor = new Color32(190, 179, 165, 255);
+        colors.colorMultiplier = 1f;
+        _startButton.transition = Selectable.Transition.ColorTint;
+        _startButton.colors = colors;
+        foreach (TextMeshProUGUI label in _startButton.GetComponentsInChildren<TextMeshProUGUI>(true))
+            label.color = HUDInk;
+
+        if (_startButton.transform.Find("Start Label") is RectTransform labelRect
+            && labelRect.TryGetComponent(out TextMeshProUGUI title))
+        {
+            title.fontSize *= 1.25f;
+            title.alignment = TextAlignmentOptions.Midline;
+            labelRect.anchorMin = labelRect.anchorMax = labelRect.pivot = Vector2.one * 0.5f;
+            labelRect.anchoredPosition = Vector2.zero;
+            labelRect.sizeDelta = new Vector2(152f, 52f);
+        }
+
+        if (_keyboardKeycap != null && _keyboardKeycap.transform is RectTransform keycap)
+            keycap.anchoredPosition = new Vector2(-101f, 0f);
+        if (_startButton.transform.Find("Cafe Icon") is RectTransform cafeIcon)
+            cafeIcon.anchoredPosition = new Vector2(101f, 0f);
+    }
+
+    private void LayoutHud(bool mobile, bool installing)
+    {
+        RectTransform safe = _mobileSafeArea != null ? _mobileSafeArea : (RectTransform)transform;
+        RectTransform start = (RectTransform)_startButton.transform;
+        RectTransform install = (RectTransform)_installationButton.transform;
+        RectTransform upgrade = (RectTransform)_upgradeButton.transform;
+        float sideWidth = installing ? 0f : Mathf.Max(install.rect.width, upgrade.rect.width);
+        float gap = mobile ? 24f : 20f;
+        float scale = Mathf.Clamp((safe.rect.width - 52f - (installing ? 0f : 2f * gap))
+            / Mathf.Max(1f, start.rect.width + 2f * sideWidth), 0.35f, HudScale);
+        start.localScale = install.localScale = upgrade.localScale = Vector3.one * scale;
+        float y = mobile ? 34f : 48f;
+        float sideOffset = (start.rect.width + sideWidth) * scale * 0.5f + gap;
+        start.anchoredPosition = new Vector2(0f, y);
+        install.anchoredPosition = new Vector2(installing ? 0f : sideOffset,
+            y + (installing ? 0f : (start.rect.height - install.rect.height) * scale * 0.5f));
+        upgrade.anchorMin = upgrade.anchorMax = upgrade.pivot = new Vector2(0.5f, 0f);
+        upgrade.anchoredPosition = new Vector2(-sideOffset,
+            y + (start.rect.height - upgrade.rect.height) * scale * 0.5f);
+
+        RectTransform balance = (RectTransform)_balanceText.transform.parent;
+        RectTransform day = (RectTransform)_dayLabel.transform.parent;
+        float edge = mobile ? 26f : 44f;
+        float badgeScale = Mathf.Min(HudScale, Mathf.Max(0.6f, (safe.rect.width * 0.33f - edge) / balance.rect.width));
+        balance.localScale = day.localScale = Vector3.one * badgeScale;
+        balance.anchoredPosition = new Vector2(-edge, -26f);
+        day.anchoredPosition = new Vector2(-edge, -36f - balance.rect.height * badgeScale);
+
+        if (_resetCupButton != null)
+        {
+            RectTransform reset = (RectTransform)_resetCupButton.transform;
+            reset.localScale = Vector3.one * scale;
+            if (mobile) reset.anchoredPosition = new Vector2(-26f - reset.rect.width * scale * 0.5f,
+                26f + reset.rect.height * scale * 0.5f);
+        }
+
+        if (_debugCloseButton != null)
+        {
+            RectTransform debug = (RectTransform)_debugCloseButton.transform;
+            debug.localScale = Vector3.one * scale;
+            debug.anchoredPosition = new Vector2(-edge, day.anchoredPosition.y - day.rect.height * badgeScale - 12f);
+        }
+    }
+
     private void RefreshBusinessClock(CGameManager manager)
     {
         bool closing = manager.IsClosing;
+        bool waiting = manager.IsWaitingForTutorialServe;
+        int closingSecond = closing && (manager.IsOpeningDay || manager.IsSecondDay) ? Mathf.CeilToInt(manager.BusinessTimeLeft) : -1;
         bool closingChanged = _displayedClosing != closing;
-        if (closingChanged)
+        if (closingChanged || _displayedWaitingForTutorialServe != waiting || _displayedClosingSecond != closingSecond)
         {
             _displayedClosing = closing;
-            _clockText.text = closing ? "마감 정리" : "영업 중";
+            _displayedWaitingForTutorialServe = waiting;
+            _displayedClosingSecond = closingSecond;
+            if (waiting) _clockText.text = "첫 서빙 대기";
+            else if (closingSecond >= 0) _clockText.SetText("정리 {0}초", closingSecond);
+            else _clockText.text = closing ? "마감 정리" : "영업 중";
         }
 
         _businessClock.SetValue(manager.BusinessProgress, closing ? FeverActiveColor : FeverReadyColor);
@@ -261,6 +467,31 @@ public class CCafeBusinessUI : MonoBehaviour
         rect.sizeDelta = size;
     }
 
+    private void CreateDayLabel(RectTransform parent)
+    {
+        var badge = new GameObject("Current Day", typeof(Image)).GetComponent<Image>();
+        badge.rectTransform.SetParent(parent, false);
+        badge.rectTransform.anchorMin = badge.rectTransform.anchorMax = new Vector2(1f, 1f);
+        badge.rectTransform.pivot = Vector2.one;
+        badge.rectTransform.anchoredPosition = new Vector2(-80f, -176f);
+        badge.rectTransform.sizeDelta = new Vector2(132f, 38f);
+        badge.sprite = Resources.Load<Sprite>("Images/Balance/Badge");
+        badge.type = badge.sprite != null && badge.sprite.border != Vector4.zero ? Image.Type.Sliced : Image.Type.Simple;
+        badge.color = badge.sprite != null ? Color.white : new Color32(255, 239, 207, 255);
+        badge.raycastTarget = false;
+
+        _dayLabel = new GameObject("Day Label", typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
+        _dayLabel.rectTransform.SetParent(badge.rectTransform, false);
+        _dayLabel.rectTransform.anchorMin = Vector2.zero;
+        _dayLabel.rectTransform.anchorMax = Vector2.one;
+        _dayLabel.rectTransform.offsetMin = _dayLabel.rectTransform.offsetMax = Vector2.zero;
+        _dayLabel.font = _progressText.font;
+        _dayLabel.fontSize = 21f;
+        _dayLabel.color = HUDInk;
+        _dayLabel.alignment = TextAlignmentOptions.Center;
+        _dayLabel.raycastTarget = false;
+    }
+
     private void EnsureBalanceDisplay()
     {
         if (_balanceText != null) return;
@@ -351,5 +582,31 @@ public class CCafeBusinessUI : MonoBehaviour
         return stick != null && stick.isActiveAndEnabled && stick.control is Vector2Control axis
             ? axis.ReadValue()
             : Vector2.zero;
+    }
+}
+
+internal static class CCafeSecondaryButton
+{
+    public static readonly Vector2 Size = new Vector2(174f, 53f);
+    public static readonly Color Ink = new Color32(77, 46, 30, 255);
+
+    public static void ApplySurface(Image image)
+    {
+        if (image == null) return;
+        Sprite sprite = Resources.Load<Sprite>("Images/Settings/Panel");
+        if (sprite != null) image.sprite = sprite;
+        image.type = image.sprite != null && image.sprite.border != Vector4.zero
+            ? Image.Type.Sliced : Image.Type.Simple;
+        image.pixelsPerUnitMultiplier = 1f;
+        image.color = image.sprite != null ? Color.white : new Color32(255, 239, 207, 255);
+    }
+
+    public static void ApplyLabel(TextMeshProUGUI label)
+    {
+        if (label == null) return;
+        label.enableAutoSizing = false;
+        label.fontSize = 24f;
+        label.alignment = TextAlignmentOptions.Midline;
+        label.color = Ink;
     }
 }

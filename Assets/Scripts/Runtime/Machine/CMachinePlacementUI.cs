@@ -16,6 +16,9 @@ public class CMachinePlacementUI : MonoBehaviour
 
     private CMachineSO _draggedMachine;
     private CMachineSlot _selectedSlot;
+    private bool IsOpeningWaterPlacement => _managingMachines && CGameManager.Instance?.NeedsOpeningWaterSetup == true;
+    private bool IsOpeningMilkPlacement => _managingMachines && CGameManager.Instance?.NeedsOpeningMilkSetup == true;
+    private bool _managingMachines;
     private int _pointerId;
     private const float SlideDuration = 0.18f;
     private CanvasGroup _panelGroup;
@@ -27,6 +30,18 @@ public class CMachinePlacementUI : MonoBehaviour
 
     public bool IsDragging => _draggedMachine != null;
     public bool IsOpen => _panelOpen;
+
+    public void BeginInstallation()
+    {
+        _managingMachines = true;
+        if ((IsOpeningWaterPlacement || IsOpeningMilkPlacement) && !_panelOpen) TogglePanel();
+    }
+
+    public void EndInstallation()
+    {
+        Close();
+        _managingMachines = false;
+    }
 
     private void Awake()
     {
@@ -118,7 +133,8 @@ public class CMachinePlacementUI : MonoBehaviour
         }
 
         MovePreview(_preview, screenPosition);
-        _selectedSlot = _shootingManager.FindPlacementSlot(screenPosition);
+        _selectedSlot = _shootingManager.FindPlacementSlot(screenPosition, IsOpeningWaterPlacement,
+            RequiredOpeningMilkSlot(_draggedMachine));
         _slotHighlight.gameObject.SetActive(_selectedSlot != null);
 
         if (_selectedSlot != null)
@@ -157,13 +173,27 @@ public class CMachinePlacementUI : MonoBehaviour
 
     private bool TryPlaceMachine(CMachineSO machine)
     {
-        return _selectedSlot != null && CanPlaceMachine(machine)
-            && _selectedSlot.TryInstall(machine.BasicModeling, machine);
+        bool openingWater = IsOpeningWaterPlacement;
+        CMachineSlot milkSlot = RequiredOpeningMilkSlot(machine);
+        if (_selectedSlot == null || !CanPlaceMachine(machine)
+            || (openingWater && !_shootingManager.IsOpeningWaterSlot(_selectedSlot))
+            || (milkSlot != null && _selectedSlot != milkSlot)
+            || !_selectedSlot.TryInstall(machine.BasicModeling, machine)) return false;
+
+        if (openingWater) CGameManager.Instance.CompleteOpeningWaterPlacement();
+        if (IsOpeningMilkPlacement && machine.InstallationCondition == EMachineAvailable.Milk)
+            CGameManager.Instance.CompleteOpeningMilkPlacement();
+        return true;
     }
+
+    private CMachineSlot RequiredOpeningMilkSlot(CMachineSO machine)
+        => IsOpeningMilkPlacement && machine?.InstallationCondition == EMachineAvailable.Milk
+            ? _shootingManager.GetOpeningMilkSlot() : null;
 
     public bool CanInstallMachine(CMachineSO machine)
     {
         return machine != null && machine.BasicModeling != null
+            && (!IsOpeningWaterPlacement || machine.InstallationCondition == EMachineAvailable.Water)
             && CGameManager.Instance != null
             && CGameManager.Instance.IsMachineAvailable(machine.InstallationCondition);
     }

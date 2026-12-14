@@ -28,10 +28,27 @@ public class CAudioSettingsUI : MonoBehaviour
     private void Awake()
     {
         _current = this;
+        if (_openButton is CSettingsEntryButton entry) entry.ApplyCafeStyle();
+        ((RectTransform)_openButton.transform).localScale *= 1.33f;
+        ((RectTransform)_closeButton.transform).localScale *= 1.33f;
         _openButton.onClick.AddListener(Open);
         _closeButton.onClick.AddListener(Close);
         _bgmSlider.onValueChanged.AddListener(UpdateBgmPercent);
         _seSlider.onValueChanged.AddListener(UpdateSePercent);
+    }
+
+    private void LateUpdate()
+    {
+        if (!UnityEngine.Device.Application.isMobilePlatform) return;
+
+        Rect safe = UnityEngine.Device.Screen.safeArea;
+        float width = UnityEngine.Device.Screen.width;
+        float height = UnityEngine.Device.Screen.height;
+        if (width <= 0f || height <= 0f || safe.width <= 0f) return;
+
+        var entry = (RectTransform)_openButton.transform;
+        entry.anchorMin = entry.anchorMax = new Vector2(safe.xMin / width, safe.yMax / height);
+        entry.anchoredPosition = new Vector2(26f, -26f);
     }
 
     public void Bind(CShootingManager shooting)
