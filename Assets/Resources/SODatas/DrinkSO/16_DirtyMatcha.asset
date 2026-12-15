@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 60510c5be7f13724fb3110f681b4d7a0, type: 3}
+  m_Name: 16_DirtyMatcha
+  m_EditorClassIdentifier: 
+  _id: 16
+  _name: "\uB354\uD2F0 \uB9D0\uCC28"
+  _sellPrice: 27
+  _description: 
+  _model: {fileID: 0}
+  _finishedColor:
+    _enabled: 1
+    _deep: {r: 0.40, g: 0.50, b: 0.24, a: 1}
+    _shallow: {r: 0.60, g: 0.49, b: 0.28, a: 1}
+    _clarity: 0.32
+    _agitation: 0.55
+  _icon: {fileID: 21300000, guid: d307d7764b8942a2863a872b0b10ac67, type: 3}
+  _ingredients:
+  - {fileID: 11400000, guid: 383335bb904b87d4c89c272496ab18c8, type: 2}
+  - {fileID: 11400000, guid: 38062c3a19ceb6f47b0280794206150a, type: 2}
+  - {fileID: 11400000, guid: e121a023c4076984aae8f664130336b3, type: 2}
+  _finishingIngredients: []
