@@ -93,6 +93,7 @@ public class CCafeBusinessUI : MonoBehaviour
         _tutorialPointer = new CCafeTutorialPointerUI(overlayRoot, _progressText.font, orders);
         CreateDayLabel(overlayRoot);
         CreateInstallationButton(overlayRoot, otter);
+        CreateSaveRetryButton(overlayRoot);
         if (_mobileSafeArea != null)
         {
             ((RectTransform)_startButton.transform).SetParent(overlayRoot, false);
@@ -212,6 +213,16 @@ public class CCafeBusinessUI : MonoBehaviour
         _openingTutorial?.RefreshStoryUnlock(_otter != null && _otter.CanInstallMachines,
             hallModal || CAudioSettingsUI.BlocksGameplayInput, _progressText.font);
         hallModal |= IsStoryUnlockPending;
+        if (_retrySaveButton != null)
+        {
+            bool showRetry = manager.CheckpointSaveFailed && manager.BusinessState == EBusinessState.Closed
+                && !CAudioSettingsUI.BlocksGameplayInput && !IsStoryUnlockPending && RecipeBook?.IsOpen != true;
+            if (_retrySaveButton.gameObject.activeSelf != showRetry)
+            {
+                _retrySaveButton.gameObject.SetActive(showRetry);
+                if (showRetry) _retrySaveButton.transform.SetAsLastSibling();
+            }
+        }
         if (_recipeBookButton != null)
         {
             bool show = _otter != null && _otter.CanShowRecipeBook;
@@ -264,6 +275,38 @@ public class CCafeBusinessUI : MonoBehaviour
         _resetCupButton.gameObject.SetActive(mobile && open);
         if (_debugCloseButton != null) _debugCloseButton.gameObject.SetActive(Debug.isDebugBuild && open);
         _progressText.SetText("서빙 {0}잔", _displayedCount);
+    }
+
+    private Button _retrySaveButton;
+
+    private void CreateSaveRetryButton(RectTransform parent)
+    {
+        var background = new GameObject("Retry Checkpoint Save", typeof(Image)).GetComponent<Image>();
+        background.gameObject.layer = parent.gameObject.layer;
+        var rect = background.rectTransform;
+        rect.SetParent(parent, false);
+        rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 1f);
+        rect.pivot = new Vector2(0.5f, 1f);
+        rect.anchoredPosition = new Vector2(0f, -12f);
+        rect.sizeDelta = new Vector2(260f, 54f);
+        CCafeSecondaryButton.ApplySurface(background);
+
+        _retrySaveButton = background.gameObject.AddComponent<Button>();
+        _retrySaveButton.targetGraphic = background;
+        _retrySaveButton.onClick.AddListener(() => CGameManager.Instance?.SaveCheckpoint());
+
+        var label = new GameObject("Label", typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
+        label.rectTransform.SetParent(rect, false);
+        label.rectTransform.anchorMin = Vector2.zero;
+        label.rectTransform.anchorMax = Vector2.one;
+        label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
+        label.font = _progressText.font;
+        CCafeSecondaryButton.ApplyLabel(label);
+        label.fontSize = 23f;
+        label.alignment = TextAlignmentOptions.Center;
+        label.raycastTarget = false;
+        label.text = "저장 실패 · 다시 저장";
+        background.gameObject.SetActive(false);
     }
 
     private void CreateInstallationButton(RectTransform parent, CCafeOtter otter)

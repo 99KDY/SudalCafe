@@ -303,6 +303,8 @@ public class CGameManager : MonoBehaviour
         CCustomerProgressStore.Restore(data.customers);
     }
 
+    public bool CheckpointSaveFailed { get; private set; }
+
     public void SaveCheckpoint()
     {
         // 영업 중에는 직전 준비 상태를 유지하고, 마감된 뒤에만 매출과 호감도를 반영한다.
@@ -325,7 +327,7 @@ public class CGameManager : MonoBehaviour
             data.upgrades.Add((ECafeUpgrade)i, _upgradeLevels[i]);
 
         foreach (CMachineSlot slot in _saveSlots) data.machines.Add(slot.Capture());
-        CSaveManager.TrySave(_savePath, data);
+        CheckpointSaveFailed = !CSaveManager.TrySave(_savePath, data);
     }
 
     public static bool IsTutorialUnlockNight(int day)
@@ -405,9 +407,11 @@ public class CGameManager : MonoBehaviour
         if (NeedsOpeningMilkSetup) _openingMilkPlaced = true;
     }
 
-    public bool TryOpenBusiness(IReadOnlyCollection<CDrinkSO> menu = null, bool openingRecipesReady = false)
+    public bool TryOpenBusiness(IReadOnlyCollection<CDrinkSO> menu = null, bool openingRecipesReady = false,
+        bool thirdDayRecipesReady = false)
     {
-        if (BusinessState == EBusinessState.Open || NeedsOpeningMilkSetup) return false;
+        if (BusinessState == EBusinessState.Open || (IsPreparingThirdDay && (NeedsOpeningMilkSetup || !thirdDayRecipesReady)))
+            return false;
 
         HashSet<CDrinkSO> nextMenu;
         if (IsOpeningNight || IsPreparingSecondDay)
@@ -429,6 +433,7 @@ public class CGameManager : MonoBehaviour
         }
 
         SaveCheckpoint();
+        if (CheckpointSaveFailed) return false;
         _dailyMenu = nextMenu;
         CurrentDay++;
 

@@ -41,6 +41,7 @@ public class CCafeOtter : MonoBehaviour
     [SerializeField] private Camera _hallCamera;
     [SerializeField] private Camera _workCamera;
     [SerializeField] private GameObject _workUI;
+    [SerializeField] private Transform _afterHoursGuestSpot;
     [SerializeField] private bool _useBusinessCycle;
     [SerializeField] private Transform _standAnchor;
     [SerializeField] private BoxCollider _entryArea;
@@ -73,6 +74,8 @@ public class CCafeOtter : MonoBehaviour
     [SerializeField, Min(0f)] private float _titleStandBack = 0.22f;
     [SerializeField, Min(0.1f)] private float _titleTransitionTime = 1.35f;
 
+    private readonly List<CCustomer> _afterHoursGuests = new List<CCustomer>();
+    private CCustomerActor _afterHoursActor;
     private EMode _mode;
     private float _floorY;
     private Vector3 _station;
@@ -152,8 +155,32 @@ public class CCafeOtter : MonoBehaviour
         }
     }
 
+    private void ShowAfterHoursGuest(IReadOnlyList<CCustomer> guests)
+    {
+        ClearAfterHoursGuest();
+        if (_afterHoursGuestSpot == null) return;
+
+        foreach (CCustomer guest in guests)
+        {
+            CCustomerActor prefab = guest?.CustomerData?.ActorPrefab;
+            if (prefab == null) continue;
+
+            // 홀 자리 하나에는 외형이 있는 첫 손님만 세움
+            _afterHoursActor = Instantiate(prefab, _afterHoursGuestSpot, false);
+            break;
+        }
+    }
+
+    private void ClearAfterHoursGuest()
+    {
+        if (_afterHoursActor == null) return;
+        Destroy(_afterHoursActor.gameObject);
+        _afterHoursActor = null;
+    }
+
     private void OnDestroy()
     {
+        ClearAfterHoursGuest();
         _businessUI?.RecipeBook?.Close();
         if (_shooting != null) _shooting.Launched -= OnLaunch;
         if (_audioSettings != null) Destroy(_audioSettings.gameObject);
@@ -173,6 +200,9 @@ public class CCafeOtter : MonoBehaviour
             && CGameManager.Instance.BusinessState == EBusinessState.Closed)
         {
             ReturnToHall();
+            _afterHoursGuests.Clear();
+            _workUI.GetComponentInChildren<CCustomerOrderManager>(true)?.CollectAfterHoursGuests(_afterHoursGuests);
+            ShowAfterHoursGuest(_afterHoursGuests);
             return;
         }
 
@@ -357,6 +387,7 @@ public class CCafeOtter : MonoBehaviour
         if (!CanInstallMachines || IsHallModalOpen || !CanStartBusiness(manager)
             || (manager.NeedsOpeningWaterSetup && !_shooting.CanSetUpOpeningWater)) return;
 
+        if (_afterHoursActor != null) _afterHoursActor.gameObject.SetActive(false);
         _mode = EMode.InstallingMachines;
         _controller.enabled = false;
         _hallCamera.gameObject.SetActive(false);
@@ -466,8 +497,10 @@ public class CCafeOtter : MonoBehaviour
         _workCamera.ResetProjectionMatrix();
         yield return null;
 
-        if (manager != null && manager.TryOpenBusiness(menu, CanStartSecondDay))
+        if (manager != null && manager.TryOpenBusiness(menu, CanStartSecondDay, CanStartThirdDay))
         {
+            ClearAfterHoursGuest();
+            _afterHoursGuests.Clear();
             _workUI.GetComponentInChildren<CCustomerOrderManager>(true)?.BeginBusinessDay();
             _businessUI?.Menu?.FinishSelection(true);
             _controller.enabled = false;
@@ -526,13 +559,14 @@ public class CCafeOtter : MonoBehaviour
         transform.position = position;
         _controller.enabled = true;
         _mode = EMode.Hall;
+        if (_afterHoursActor != null) _afterHoursActor.gameObject.SetActive(true);
         if (_useBusinessCycle && changeMusic) CSoundManager.Instance?.PlayBGM(EBackgroundSound.CafeClosed);
         SetWorkView(false);
         CGameManager manager = CGameManager.Instance;
         CanStartSecondDay = manager?.IsPreparingSecondDay == true && !manager.NeedsOpeningWaterSetup
             && _shooting.TryGetAmericanoLaunchPosition(out _americanoLaunchPosition);
         CanStartThirdDay = manager?.IsPreparingThirdDay == true && !manager.NeedsOpeningMilkSetup
-            && _shooting.HasInstalledMachines(CGameManager.OpeningMachines | EMachineAvailable.Milk);
+            && _shooting.CanMakeThirdDayTutorialDrinks();
         CanStartFifthDay = manager?.IsPreparingFifthDay == true
             && _shooting.TryGetEspressoLaunchPosition(out _conPannaLaunchPosition);
         SetMotion(EMotion.Idle);

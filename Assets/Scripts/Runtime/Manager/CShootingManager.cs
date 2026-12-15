@@ -191,8 +191,7 @@ public class CShootingManager : MonoBehaviour
             if (data.BasicOutput != null && data.InstallationCondition != EMachineAvailable.WhippedCream
                 && (manager == null || manager.IsMachineAvailable(data.InstallationCondition)))
                 ingredients.Add(data.BasicOutput);
-            if (slot.IsUpgraded && data.EnhancedOutput != null
-                && (manager == null || manager.IsMachineAvailable(data.EnhancedCondition)))
+            if (slot.CanUseEnhancedOutput)
                 ingredients.Add(data.EnhancedOutput);
         }
 
@@ -319,23 +318,27 @@ public class CShootingManager : MonoBehaviour
     }
 
     public bool TryGetAmericanoLaunchPosition(out Vector3 position)
-        => TryGetTutorialLaunchPosition(true, out position);
+        => TryGetTutorialLaunchPosition(CGameManager.OpeningAmericanoId, out position);
 
     public bool TryGetEspressoLaunchPosition(out Vector3 position)
-        => TryGetTutorialLaunchPosition(false, out position);
+        => TryGetTutorialLaunchPosition(CGameManager.OpeningEspressoId, out position);
 
-    private bool TryGetTutorialLaunchPosition(bool americano, out Vector3 position)
+    public bool CanMakeThirdDayTutorialDrinks() =>
+        TryGetTutorialLaunchPosition(CGameManager.OpeningLatteId, out _)
+        && TryGetAmericanoLaunchPosition(out _);
+
+    private bool TryGetTutorialLaunchPosition(int drinkId, out Vector3 position)
     {
         position = _startPosition;
-        if (!HasInstalledMachines(americano ? CGameManager.OpeningMachines : EMachineAvailable.Coffee)) return false;
-        if (TryGetTutorialRoute(position, americano, out _, out _)) return true;
+
+        if (FindTutorialRoute(position, drinkId, EMachineAvailable.None, null, out _, out _) > 0) return true;
 
         // 기본 위치에서 경로가 없으면 레일의 다른 출발 위치도 확인.
-        const int railSteps = 16;
+        const int railSteps = 32;
         for (int i = 0; i <= railSteps; i++)
         {
             position.z = Mathf.Lerp(_centerBounds.yMin, _centerBounds.yMax, i / (float)railSteps);
-            if (TryGetTutorialRoute(position, americano, out _, out _)) return true;
+            if (FindTutorialRoute(position, drinkId, EMachineAvailable.None, null, out _, out _) > 0) return true;
         }
 
         return false;
@@ -366,9 +369,13 @@ public class CShootingManager : MonoBehaviour
             }
         }
 
-        // 배치를 바꿔 시연 경로가 없다면 현재 위치에서 정답 제조 경로만 안내한다.
         count = FindTutorialRoute(origin, drinkId, EMachineAvailable.None, points, out _, out _);
-        return count > 0;
+        if (count > 0 || !allowRailMove || !TryGetTutorialLaunchPosition(drinkId, out Vector3 launch)) return count > 0;
+
+        count = FindTutorialRoute(launch, drinkId, EMachineAvailable.None, points, out _, out _);
+        if (count == 0) return false;
+        SetTutorialLaunchPosition(launch);
+        return true;
     }
 
     private readonly Vector3[] _tutorialPathScratch = new Vector3[MaxWallContacts + 1];
@@ -1081,13 +1088,6 @@ public class CShootingManager : MonoBehaviour
         hitMachine = nearestSlot != null && nearestSlot.HasMachine;
         if (!hitMachine || nearestSlot.OutputCondition == EMachineAvailable.WhippedCream) return null;
 
-        CGameManager manager = CGameManager.Instance;
-        if (manager != null && !manager.IsMachineAvailable(nearestSlot.OutputCondition))
-        {
-            // 이전 저장에서 얻은 강화 모드는 재해금 전까지 기본 재료만 제공한다.
-            CMachineSO data = nearestSlot.MachineData;
-            return data != null && manager.IsMachineAvailable(data.InstallationCondition) ? data.BasicOutput : null;
-        }
         return nearestSlot.OutputIngredient;
     }
 

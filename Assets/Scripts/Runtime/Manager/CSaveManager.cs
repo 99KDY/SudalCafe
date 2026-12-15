@@ -102,6 +102,29 @@ public static class CSaveManager
         }
     }
 
+    public static bool HasSave(int slot) => IsValidSlot(slot) && File.Exists(GetSavePath(slot));
+
+    public static bool TryDeleteSlot(int slot)
+    {
+        return IsValidSlot(slot) && TryDeleteSaveFiles(GetSavePath(slot));
+    }
+
+    private static bool TryDeleteSaveFiles(string path)
+    {
+        try
+        {
+            // Delete the temporary write first so a failure does not hide the original save.
+            File.Delete(path + ".tmp");
+            File.Delete(path);
+            return true;
+        }
+        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+        {
+            Debug.LogWarning($"Could not delete the save slot: {e.Message}");
+            return false;
+        }
+    }
+
     public static bool TrySave(string path, CSaveData data)
     {
         string temp = path + ".tmp";
