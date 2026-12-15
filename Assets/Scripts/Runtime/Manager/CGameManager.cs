@@ -22,6 +22,7 @@ public class CGameManager : MonoBehaviour
     public const int FeverGoal = 3;
     public const int OpeningEspressoId = 1;
     public const int OpeningAmericanoId = 3;
+    public const int OpeningLatteId = 4;
     public const EMachineAvailable OpeningMachines = EMachineAvailable.Coffee | EMachineAvailable.Water;
     public const int StartingBalance = 10_000; // 테스트용 시작 자금
 
@@ -72,6 +73,7 @@ public class CGameManager : MonoBehaviour
     public bool IsPreparingThirdDay => _useOpeningTutorial && CurrentDay == 2 && BusinessState == EBusinessState.Closed;
     public bool NeedsOpeningMilkSetup => IsPreparingThirdDay && !_openingMilkPlaced;
     public bool IsSecondDay => _useOpeningTutorial && CurrentDay == 2 && BusinessState == EBusinessState.Open;
+    public bool IsThirdDay => _useOpeningTutorial && CurrentDay == 3 && BusinessState == EBusinessState.Open;
     public bool IsWaitingForTutorialServe => TutorialDrinkId >= 0;
     public bool UsesStoryProgression => _useOpeningTutorial;
     public int CompletedStoryDays => Mathf.Max(0, CurrentDay - (BusinessState == EBusinessState.Open ? 1 : 0));
@@ -361,7 +363,9 @@ public class CGameManager : MonoBehaviour
     public bool IsDrinkOnDailyMenu(CDrinkSO drink) => _dailyMenu == null || _dailyMenu.Contains(drink);
 
     public int TutorialDrinkId => IsOpeningDay && ServedOrders == 0 ? OpeningEspressoId
-        : IsSecondDay && ServedOrders == 0 ? OpeningAmericanoId : -1;
+        : IsSecondDay && ServedOrders == 0 ? OpeningAmericanoId
+        : IsThirdDay && ServedOrders == 0 ? OpeningLatteId
+        : IsThirdDay && ServedOrders == 1 ? OpeningAmericanoId : -1;
 
     public void CompleteOpeningWaterPlacement()
     {
@@ -433,7 +437,7 @@ public class CGameManager : MonoBehaviour
     public void RecordServedOrder(int sellPrice, int drinkId)
     {
         if (!CanServeOrders || (IsWaitingForTutorialServe && drinkId != TutorialDrinkId)) return;
-        if (IsWaitingForTutorialServe) StartBusinessClock();
+        bool tutorialServe = IsWaitingForTutorialServe;
 
         // 세 번째 잔은 피버를 켜는 잔이라, 팁은 다음 잔부터 붙음
         bool feverActive = IsFeverUnlocked && FeverTimeLeft > 0f;
@@ -441,6 +445,7 @@ public class CGameManager : MonoBehaviour
         DailyRevenue += reward;
         Balance += reward;
         ServedOrders++;
+        if (tutorialServe && !IsWaitingForTutorialServe) StartBusinessClock();
 
         double now = Time.timeAsDouble;
         if (feverActive)

@@ -102,6 +102,7 @@ public class CCafeOtter : MonoBehaviour
     }
     private Vector3 _americanoLaunchPosition;
     public bool CanStartSecondDay { get; private set; }
+    public bool CanStartThirdDay { get; private set; }
 
     public bool IsBusinessMenuOpen => _businessUI?.Menu?.IsOpen == true;
     public bool IsInstallingMachines => _mode == EMode.InstallingMachines;
@@ -313,7 +314,8 @@ public class CCafeOtter : MonoBehaviour
     {
         CGameManager manager = CGameManager.Instance;
         if (IsHallModalOpen || !CanStartBusiness(manager)
-            || (manager.IsPreparingSecondDay && !CanStartSecondDay) || manager.NeedsOpeningMilkSetup) return;
+            || (manager.IsPreparingSecondDay && !CanStartSecondDay)
+            || (manager.IsPreparingThirdDay && !CanStartThirdDay)) return;
 
         SetMotion(EMotion.Idle);
         bool useStoryMenu = manager.UsesStoryProgression && manager.CurrentDay < 3 && !_showDebugMenuBoard;
@@ -496,6 +498,8 @@ public class CCafeOtter : MonoBehaviour
         CGameManager manager = CGameManager.Instance;
         CanStartSecondDay = manager?.IsPreparingSecondDay == true && !manager.NeedsOpeningWaterSetup
             && _shooting.TryGetAmericanoLaunchPosition(out _americanoLaunchPosition);
+        CanStartThirdDay = manager?.IsPreparingThirdDay == true && !manager.NeedsOpeningMilkSetup
+            && _shooting.HasInstalledMachines(CGameManager.OpeningMachines | EMachineAvailable.Milk);
         SetMotion(EMotion.Idle);
     }
 

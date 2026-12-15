@@ -201,7 +201,8 @@ public class CCustomerOrderManager : MonoBehaviour
 
         if (!customer.TryStartOrder(orderIndex)) return;
         CustomerDialogueData order = customer.CurrentOrder;
-        _ordersIssuedInCycle = (_ordersIssuedInCycle + 1) % (NormalOrdersPerCycle + 1);
+        if (!tutorialOrder || manager?.IsThirdDay != true)
+            _ordersIssuedInCycle = (_ordersIssuedInCycle + 1) % (NormalOrdersPerCycle + 1);
 
         _orders[emptyIndex] = customer;
         string customerName = customer.CustomerData.CustomerName;
@@ -242,8 +243,9 @@ public class CCustomerOrderManager : MonoBehaviour
             for (int menuIndex = 0; menuIndex < menus.Count; menuIndex++)
             {
                 CDrinkSO drink = menus[menuIndex]?.CustomerOrder;
-                if ((preferredDrinkId >= 0 && (drink == null || drink.Id != preferredDrinkId))
-                    || (manager != null && !manager.IsDrinkOnDailyMenu(drink)) || !CanMakeDrink(drink, available)) continue;
+                bool onMenu = preferredDrinkId >= 0 ? drink?.Id == preferredDrinkId
+                    : manager == null || manager.IsDrinkOnDailyMenu(drink);
+                if (!onMenu || !CanMakeDrink(drink, available)) continue;
 
                 // 주문 중이어도 만들 수 있는 메뉴가 있으면 이번 특별 손님 차례는 기다림
                 hasCraftableOrder = true;
