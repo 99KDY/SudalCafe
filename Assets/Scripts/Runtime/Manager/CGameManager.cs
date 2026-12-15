@@ -26,6 +26,11 @@ public class CGameManager : MonoBehaviour
     public const int OpeningConPannaId = 8;
     public const int WhippedCreamUnlockNight = 4;
     public const int OpeningTutorialLastDay = 5;
+    public const int TeaAndShopUnlockNight = 5;
+    public const int ChocolateUnlockNight = 6;
+    public const int MatchaAndSteamUnlockNight = 7;
+    public const int SparklingModeUnlockNight = 8;
+    public const int SparklingMachineUnlockNight = 9;
     public const EMachineAvailable OpeningMachines = EMachineAvailable.Coffee | EMachineAvailable.Water;
     public const int StartingBalance = 10_000; // 테스트용 시작 자금
 
@@ -84,17 +89,23 @@ public class CGameManager : MonoBehaviour
     public bool IsWaitingForTutorialServe => TutorialDrinkId >= 0;
     public bool UsesStoryProgression => _useOpeningTutorial;
     public int CompletedStoryDays => Mathf.Max(0, CurrentDay - (BusinessState == EBusinessState.Open ? 1 : 0));
-    public bool AreUpgradesUnlocked => !_useOpeningTutorial || CompletedStoryDays >= OpeningTutorialLastDay;
+    public bool AreUpgradesUnlocked => !_useOpeningTutorial || CompletedStoryDays >= TeaAndShopUnlockNight;
     public bool IsWhippedCreamUnlocked => !_useOpeningTutorial || CompletedStoryDays >= WhippedCreamUnlockNight;
     public EMachineAvailable AvailableMachines => GetAvailableMachines(CompletedStoryDays);
-    private EMachineAvailable GetAvailableMachines(int days) => !_useOpeningTutorial || days >= OpeningTutorialLastDay
-        ? _availableMachine & ~EMachineAvailable.WhippedCream
-        : days switch
-        {
-            0 => EMachineAvailable.Coffee,
-            1 => OpeningMachines,
-            _ => OpeningMachines | EMachineAvailable.Milk
-        };
+    private EMachineAvailable GetAvailableMachines(int days)
+    {
+        if (!_useOpeningTutorial) return _availableMachine & ~EMachineAvailable.WhippedCream;
+
+        EMachineAvailable available = EMachineAvailable.Coffee;
+        if (days >= 1) available |= EMachineAvailable.Water;
+        if (days >= 2) available |= EMachineAvailable.Milk;
+        if (days >= TeaAndShopUnlockNight) available |= EMachineAvailable.Tea;
+        if (days >= ChocolateUnlockNight) available |= EMachineAvailable.Chocolate;
+        if (days >= MatchaAndSteamUnlockNight) available |= EMachineAvailable.Matcha | EMachineAvailable.SteamedMilk;
+        if (days >= SparklingModeUnlockNight) available |= EMachineAvailable.SparklingWater;
+        if (days >= SparklingMachineUnlockNight) available |= EMachineAvailable.SparklingWaterMachine;
+        return available;
+    }
     private float ActiveBusinessDuration => Mathf.Max(1f, CurrentDay switch
     {
         1 when IsOpeningDay => _firstDayDuration,
@@ -163,7 +174,7 @@ public class CGameManager : MonoBehaviour
         _availableMachine = EMachineAvailable.Coffee | EMachineAvailable.Water | EMachineAvailable.Milk
             | EMachineAvailable.Chocolate | EMachineAvailable.Matcha
             | EMachineAvailable.Tea | EMachineAvailable.Syrup
-            | EMachineAvailable.SparklingWater | EMachineAvailable.SteamedMilk;
+            | EMachineAvailable.SparklingWater | EMachineAvailable.SteamedMilk | EMachineAvailable.SparklingWaterMachine;
     }
 
     public bool TryReadSlot(int slot, IReadOnlyList<CMachineSlot> slots, out CSaveData data)
@@ -227,7 +238,7 @@ public class CGameManager : MonoBehaviour
     {
         bySlot = null;
         if (data.completedDays < 0 || data.completedDays == int.MaxValue || data.balance < 0
-            || data.acknowledgedUnlockDay < 0 || data.acknowledgedUnlockDay > Mathf.Min(OpeningTutorialLastDay, data.completedDays)
+            || data.acknowledgedUnlockDay < 0 || data.acknowledgedUnlockDay > Mathf.Min(SparklingMachineUnlockNight, data.completedDays)
             || data.upgrades == null || data.machines == null || data.customers == null
             || data.upgrades.Count != _upgradeLevels.Length || data.machines.Count != slots.Count)
             return false;
@@ -318,7 +329,9 @@ public class CGameManager : MonoBehaviour
     }
 
     public static bool IsTutorialUnlockNight(int day)
-        => day == 1 || day == 2 || day == WhippedCreamUnlockNight || day == OpeningTutorialLastDay;
+        => day == 1 || day == 2 || day == WhippedCreamUnlockNight
+            || day == TeaAndShopUnlockNight || day == ChocolateUnlockNight || day == MatchaAndSteamUnlockNight
+            || day == SparklingModeUnlockNight || day == SparklingMachineUnlockNight;
 
     public void AcknowledgeUnlock(int day)
     {

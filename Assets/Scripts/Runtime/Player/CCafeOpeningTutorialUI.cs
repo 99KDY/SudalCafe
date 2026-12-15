@@ -170,10 +170,30 @@ public sealed class CCafeOpeningTutorialUI
                 _unlockDescription.text = "완성된 에스프레소에 휘핑을 끌어다 얹어 콘파냐를 만들 수 있어요.";
                 icon = "Icon/WhippedCreamMachine";
                 break;
-            default:
-                _unlockTitle.text = "모든 기계 및 업그레이드와 강화";
-                _unlockDescription.text = "현재 준비된 스토리는 여기까지입니다";
+            case CGameManager.TeaAndShopUnlockNight:
+                _unlockTitle.text = "홍차 기계와 가게 업그레이드";
+                _unlockDescription.text = "홍차 기계를 설치하고 가게를 업그레이드할 수 있어요.";
                 icon = "Icon/MachineUpgrade";
+                break;
+            case CGameManager.ChocolateUnlockNight:
+                _unlockTitle.text = "초코 기계";
+                _unlockDescription.text = "초코 기계를 설치하면 초코라떼와 카페 모카를 만들 수 있어요.";
+                icon = "Icon/ChocolateMachine";
+                break;
+            case CGameManager.MatchaAndSteamUnlockNight:
+                _unlockTitle.text = "말차 기계와 우유 스팀";
+                _unlockDescription.text = "말차 기계를 설치하거나 우유 기계를 강화할 수 있어요.";
+                icon = "Icon/MatchaMachine";
+                break;
+            case CGameManager.SparklingModeUnlockNight:
+                _unlockTitle.text = "정수기 탄산 모드";
+                _unlockDescription.text = "정수기를 강화하면 탄산수를 만들 수 있어요.";
+                icon = "Icon/SparklingWater";
+                break;
+            default:
+                _unlockTitle.text = "탄산수 전용 기계";
+                _unlockDescription.text = "별도 기계로도 탄산수를 만들 수 있어요.\n현재 준비된 스토리는 여기까지입니다";
+                icon = "Icon/SparklingWater";
                 break;
         }
 
