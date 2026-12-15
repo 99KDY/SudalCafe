@@ -23,6 +23,14 @@ public class CGameManager : MonoBehaviour
     public const int OpeningEspressoId = 1;
     public const int OpeningAmericanoId = 3;
     public const int OpeningLatteId = 4;
+    public const int OpeningConPannaId = 8;
+    public const int WhippedCreamUnlockNight = 4;
+    public const int OpeningTutorialLastDay = 5;
+    public const int TeaAndShopUnlockNight = 5;
+    public const int ChocolateUnlockNight = 6;
+    public const int MatchaAndSteamUnlockNight = 7;
+    public const int SparklingModeUnlockNight = 8;
+    public const int SparklingMachineUnlockNight = 9;
     public const EMachineAvailable OpeningMachines = EMachineAvailable.Coffee | EMachineAvailable.Water;
     public const int StartingBalance = 10_000; // 테스트용 시작 자금
 
@@ -74,19 +82,30 @@ public class CGameManager : MonoBehaviour
     public bool NeedsOpeningMilkSetup => IsPreparingThirdDay && !_openingMilkPlaced;
     public bool IsSecondDay => _useOpeningTutorial && CurrentDay == 2 && BusinessState == EBusinessState.Open;
     public bool IsThirdDay => _useOpeningTutorial && CurrentDay == 3 && BusinessState == EBusinessState.Open;
+    public bool IsPreparingFifthDay => _useOpeningTutorial && CurrentDay == WhippedCreamUnlockNight
+        && BusinessState == EBusinessState.Closed;
+    public bool IsFifthDay => _useOpeningTutorial && CurrentDay == OpeningTutorialLastDay
+        && BusinessState == EBusinessState.Open;
     public bool IsWaitingForTutorialServe => TutorialDrinkId >= 0;
     public bool UsesStoryProgression => _useOpeningTutorial;
     public int CompletedStoryDays => Mathf.Max(0, CurrentDay - (BusinessState == EBusinessState.Open ? 1 : 0));
-    public bool AreUpgradesUnlocked => !_useOpeningTutorial || CompletedStoryDays >= 3;
+    public bool AreUpgradesUnlocked => !_useOpeningTutorial || CompletedStoryDays >= TeaAndShopUnlockNight;
+    public bool IsWhippedCreamUnlocked => !_useOpeningTutorial || CompletedStoryDays >= WhippedCreamUnlockNight;
     public EMachineAvailable AvailableMachines => GetAvailableMachines(CompletedStoryDays);
-    private EMachineAvailable GetAvailableMachines(int days) => !_useOpeningTutorial || days >= 3
-        ? _availableMachine
-        : days switch
-        {
-            0 => EMachineAvailable.Coffee,
-            1 => OpeningMachines,
-            _ => OpeningMachines | EMachineAvailable.Milk
-        };
+    private EMachineAvailable GetAvailableMachines(int days)
+    {
+        if (!_useOpeningTutorial) return _availableMachine & ~EMachineAvailable.WhippedCream;
+
+        EMachineAvailable available = EMachineAvailable.Coffee;
+        if (days >= 1) available |= EMachineAvailable.Water;
+        if (days >= 2) available |= EMachineAvailable.Milk;
+        if (days >= TeaAndShopUnlockNight) available |= EMachineAvailable.Tea;
+        if (days >= ChocolateUnlockNight) available |= EMachineAvailable.Chocolate;
+        if (days >= MatchaAndSteamUnlockNight) available |= EMachineAvailable.Matcha | EMachineAvailable.SteamedMilk;
+        if (days >= SparklingModeUnlockNight) available |= EMachineAvailable.SparklingWater;
+        if (days >= SparklingMachineUnlockNight) available |= EMachineAvailable.SparklingWaterMachine;
+        return available;
+    }
     private float ActiveBusinessDuration => Mathf.Max(1f, CurrentDay switch
     {
         1 when IsOpeningDay => _firstDayDuration,
@@ -153,9 +172,9 @@ public class CGameManager : MonoBehaviour
     {
         // 업그레이드 상점이 붙기 전까지 기계와 강화 조건을 모두 열어둠.
         _availableMachine = EMachineAvailable.Coffee | EMachineAvailable.Water | EMachineAvailable.Milk
-            | EMachineAvailable.Chocolate | EMachineAvailable.WhippedCream | EMachineAvailable.Matcha
+            | EMachineAvailable.Chocolate | EMachineAvailable.Matcha
             | EMachineAvailable.Tea | EMachineAvailable.Syrup
-            | EMachineAvailable.SparklingWater | EMachineAvailable.SteamedMilk;
+            | EMachineAvailable.SparklingWater | EMachineAvailable.SteamedMilk | EMachineAvailable.SparklingWaterMachine;
     }
 
     public bool TryReadSlot(int slot, IReadOnlyList<CMachineSlot> slots, out CSaveData data)
@@ -219,7 +238,7 @@ public class CGameManager : MonoBehaviour
     {
         bySlot = null;
         if (data.completedDays < 0 || data.completedDays == int.MaxValue || data.balance < 0
-            || data.acknowledgedUnlockDay < 0 || data.acknowledgedUnlockDay > Mathf.Min(3, data.completedDays)
+            || data.acknowledgedUnlockDay < 0 || data.acknowledgedUnlockDay > Mathf.Min(SparklingMachineUnlockNight, data.completedDays)
             || data.upgrades == null || data.machines == null || data.customers == null
             || data.upgrades.Count != _upgradeLevels.Length || data.machines.Count != slots.Count)
             return false;
@@ -250,7 +269,10 @@ public class CGameManager : MonoBehaviour
                 || !bySlot.TryAdd(machine.slotId, machine)) return false;
         }
 
-        EMachineAvailable available = GetAvailableMachines(data.completedDays);
+        // 이전 빌드에서 3일차 마감 뒤 설치한 기계와 강화도 불러오되, 실제 출력은 현재 해금 규칙을 따른다.
+        EMachineAvailable available = data.completedDays >= 3
+            ? _availableMachine | EMachineAvailable.WhippedCream
+            : GetAvailableMachines(data.completedDays);
         foreach (CMachineSlot slot in slots)
         {
             if (slot == null || string.IsNullOrEmpty(slot.SlotId)
@@ -306,9 +328,14 @@ public class CGameManager : MonoBehaviour
         CSaveManager.TrySave(_savePath, data);
     }
 
+    public static bool IsTutorialUnlockNight(int day)
+        => day == 1 || day == 2 || day == WhippedCreamUnlockNight
+            || day == TeaAndShopUnlockNight || day == ChocolateUnlockNight || day == MatchaAndSteamUnlockNight
+            || day == SparklingModeUnlockNight || day == SparklingMachineUnlockNight;
+
     public void AcknowledgeUnlock(int day)
     {
-        if (day != CompletedStoryDays || day <= AcknowledgedUnlockDay || day > 3) return;
+        if (day != CompletedStoryDays || day <= AcknowledgedUnlockDay || !IsTutorialUnlockNight(day)) return;
         AcknowledgedUnlockDay = day;
         SaveCheckpoint();
     }
@@ -321,7 +348,7 @@ public class CGameManager : MonoBehaviour
     public int GetUpgradeLevel(ECafeUpgrade type)
     {
         int index = (int)type;
-        return index >= 0 && index < _upgradeLevels.Length ? _upgradeLevels[index] : 0;
+        return AreUpgradesUnlocked && index >= 0 && index < _upgradeLevels.Length ? _upgradeLevels[index] : 0;
     }
 
     public CCafeUpgradeDefinition GetUpgradeDefinition(ECafeUpgrade type)
@@ -365,7 +392,8 @@ public class CGameManager : MonoBehaviour
     public int TutorialDrinkId => IsOpeningDay && ServedOrders == 0 ? OpeningEspressoId
         : IsSecondDay && ServedOrders == 0 ? OpeningAmericanoId
         : IsThirdDay && ServedOrders == 0 ? OpeningLatteId
-        : IsThirdDay && ServedOrders == 1 ? OpeningAmericanoId : -1;
+        : IsThirdDay && ServedOrders == 1 ? OpeningAmericanoId
+        : IsFifthDay && ServedOrders == 0 ? OpeningConPannaId : -1;
 
     public void CompleteOpeningWaterPlacement()
     {

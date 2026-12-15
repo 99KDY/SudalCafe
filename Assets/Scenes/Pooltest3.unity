@@ -9247,8 +9247,11 @@ MonoBehaviour:
   _tray: {fileID: 2100887610}
   _shooting: {fileID: 2076140263}
   _whipMachine: {fileID: 11400000, guid: 430dcffed2eba56429351ace777701d5, type: 2}
-  _espresso: {fileID: 11400000, guid: 6b3d39b6d7bd01844b872c7d752bd581, type: 2}
-  _conPanna: {fileID: 11400000, guid: 51ce73b5c152716499679a14dd1d14ef, type: 2}
+  _recipes:
+  - BaseDrink: {fileID: 11400000, guid: 6b3d39b6d7bd01844b872c7d752bd581, type: 2}
+    FinishedDrink: {fileID: 11400000, guid: 51ce73b5c152716499679a14dd1d14ef, type: 2}
+  - BaseDrink: {fileID: 11400000, guid: 772fc9978b57c5d4981a492af9559f3d, type: 2}
+    FinishedDrink: {fileID: 11400000, guid: 9d6792437f66496c8289cd6e4d40b1c9, type: 2}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

@@ -97,6 +97,7 @@ public sealed class CCafeTutorialPointerUI
 
         bool americano = drink == CGameManager.OpeningAmericanoId;
         bool thirdDay = manager.IsThirdDay;
+        bool conPanna = drink == CGameManager.OpeningConPannaId;
         if (_orders == null || !_orders.TryGetTutorialOrderPoint(drink, out Vector2 orderPoint)
             || !TryLocal(orderPoint, out Vector2 order))
         {
@@ -110,6 +111,17 @@ public sealed class CCafeTutorialPointerUI
             SetArrow(false, Vector2.zero, Vector2.left);
             HideDots(0);
             ShowHand(Vector2.Lerp(tray, order, AnimationProgress()), "서빙");
+            return;
+        }
+
+        if (conPanna && shooting.TryGetTutorialDrinkPoint(CGameManager.OpeningEspressoId, out Vector2 espressoPoint)
+            && TryLocal(espressoPoint, out Vector2 espresso)
+            && shooting.TryGetTutorialWhipPoint(out Vector2 sourcePoint) && TryLocal(sourcePoint, out Vector2 source))
+        {
+            _root.gameObject.SetActive(true);
+            SetArrow(false, source, Vector2.left);
+            HideDots(DrawDots(source, espresso, 0));
+            ShowHand(Vector2.Lerp(source, espresso, AnimationProgress()), "휘핑");
             return;
         }
 
@@ -167,7 +179,7 @@ public sealed class CCafeTutorialPointerUI
         }
 
         HideDots(0);
-        Vector2 pull = (americano || thirdDay) && hasRoute ? (cup - first).normalized : Vector2.left;
+        Vector2 pull = (americano || thirdDay || conPanna) && hasRoute ? (cup - first).normalized : Vector2.left;
         SetArrow(true, cup + pull * 64f, pull);
         ShowHand(cup + pull * (82f * AnimationProgress()), "당기기");
     }

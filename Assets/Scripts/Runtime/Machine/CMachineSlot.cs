@@ -27,6 +27,9 @@ public class CMachineSlot : MonoBehaviour
         && CGameManager.Instance?.AreUpgradesUnlocked == true
         && CGameManager.Instance.IsMachineAvailable(_machineData.EnhancedCondition);
 
+    public EMachineAvailable OutputCondition => _machineData == null ? EMachineAvailable.None
+        : _useEnhancedOutput ? _machineData.EnhancedCondition : _machineData.InstallationCondition;
+
     public CIngredientSO OutputIngredient
     {
         get

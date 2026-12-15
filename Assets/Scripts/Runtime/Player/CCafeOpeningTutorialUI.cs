@@ -25,6 +25,9 @@ public sealed class CCafeOpeningTutorialUI
         public string placeMilkFree;
         public string milkReady;
         public string checkLatteMachines;
+        public string whipReady;
+        public string checkWhipCoffee;
+        public string firstConPanna;
     }
     private static readonly Color Ink = new Color32(77, 46, 30, 255);
     private readonly RectTransform _parent;
@@ -50,7 +53,7 @@ public sealed class CCafeOpeningTutorialUI
                 return 0;
 
             int day = manager.CurrentDay;
-            return day > manager.AcknowledgedUnlockDay && day <= 3 ? day : 0;
+            return day > manager.AcknowledgedUnlockDay && CGameManager.IsTutorialUnlockNight(day) ? day : 0;
         }
     }
 
@@ -162,10 +165,35 @@ public sealed class CCafeOpeningTutorialUI
                 _unlockDescription.text = "이제 가게에 우유 기계를 설치할 수 있어요.";
                 icon = "Icon/MilkMachine";
                 break;
-            default:
-                _unlockTitle.text = "모든 기계 · 업그레이드 · 강화";
-                _unlockDescription.text = "현재 준비된 스토리는 여기까지입니다";
+            case CGameManager.WhippedCreamUnlockNight:
+                _unlockTitle.text = "휘핑 크림";
+                _unlockDescription.text = "완성된 에스프레소에 휘핑을 끌어다 얹어 콘파냐를 만들 수 있어요.";
+                icon = "Icon/WhippedCreamMachine";
+                break;
+            case CGameManager.TeaAndShopUnlockNight:
+                _unlockTitle.text = "홍차 기계와 가게 업그레이드";
+                _unlockDescription.text = "홍차 기계를 설치하고 가게를 업그레이드할 수 있어요.";
                 icon = "Icon/MachineUpgrade";
+                break;
+            case CGameManager.ChocolateUnlockNight:
+                _unlockTitle.text = "초코 기계";
+                _unlockDescription.text = "초코 기계를 설치하면 초코라떼와 카페 모카를 만들 수 있어요.";
+                icon = "Icon/ChocolateMachine";
+                break;
+            case CGameManager.MatchaAndSteamUnlockNight:
+                _unlockTitle.text = "말차 기계와 우유 스팀";
+                _unlockDescription.text = "말차 기계를 설치하거나 우유 기계를 강화할 수 있어요.";
+                icon = "Icon/MatchaMachine";
+                break;
+            case CGameManager.SparklingModeUnlockNight:
+                _unlockTitle.text = "정수기 탄산 모드";
+                _unlockDescription.text = "정수기를 강화하면 탄산수를 만들 수 있어요.";
+                icon = "Icon/SparklingWater";
+                break;
+            default:
+                _unlockTitle.text = "탄산수 전용 기계";
+                _unlockDescription.text = "별도 기계로도 탄산수를 만들 수 있어요.\n현재 준비된 스토리는 여기까지입니다";
+                icon = "Icon/SparklingWater";
                 break;
         }
 
@@ -214,7 +242,7 @@ public sealed class CCafeOpeningTutorialUI
     }
 
     public void Refresh(CGameManager manager, bool modalOpen, bool preparingWater, bool americanoReady, bool mobile,
-        bool preparingMilk, bool hasMilkTarget, bool thirdDayReady)
+        bool preparingMilk, bool hasMilkTarget, bool thirdDayReady, bool fifthDayReady = true)
     {
         const int WaterUnlocked = 100;
         const int PlaceWater = 101;
@@ -225,11 +253,15 @@ public sealed class CCafeOpeningTutorialUI
         const int MilkReady = 106;
         const int CheckLatteMachines = 108;
         const int PlaceMilkFree = 107;
+        const int WhipReady = 109;
+        const int CheckWhipCoffee = 110;
         int step = -1;
         if (preparingMilk)
             step = hasMilkTarget ? PlaceMilk : PlaceMilkFree;
         else if (preparingWater)
             step = PlaceWater;
+        else if (!modalOpen && manager.IsPreparingFifthDay)
+            step = fifthDayReady ? WhipReady : CheckWhipCoffee;
         else if (!modalOpen && manager.IsPreparingThirdDay)
             step = manager.NeedsOpeningMilkSetup ? MilkUnlocked : thirdDayReady ? MilkReady : CheckLatteMachines;
         else if (!modalOpen && manager.IsPreparingSecondDay)
@@ -291,6 +323,9 @@ public sealed class CCafeOpeningTutorialUI
             case PlaceMilkFree: _body.text = _lines.placeMilkFree; break;
             case CheckLatteMachines: _body.text = _lines.checkLatteMachines; break;
             case MilkReady: _body.text = _lines.milkReady; break;
+            case WhipReady: _body.text = _lines.whipReady; break;
+            case CheckWhipCoffee: _body.text = _lines.checkWhipCoffee; break;
+            case CGameManager.OpeningConPannaId: _body.text = _lines.firstConPanna; break;
             default: _body.text = string.Empty; break;
         }
     }

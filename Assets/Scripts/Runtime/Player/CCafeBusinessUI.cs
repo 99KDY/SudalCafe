@@ -30,8 +30,10 @@ public class CCafeBusinessUI : MonoBehaviour
 
     public CCafeMenuUI Menu { get; private set; }
     public CCafeUpgradeUI Upgrades { get; private set; }
+    public CCafeRecipeBookUI RecipeBook { get; private set; }
 
     private Button _upgradeButton;
+    private Button _recipeBookButton;
     private CCafeOpeningTutorialUI _openingTutorial;
     private CCafeOtter _otter;
     private CShootingManager _shooting;
@@ -85,6 +87,8 @@ public class CCafeBusinessUI : MonoBehaviour
             });
         RectTransform overlayRoot = _mobileSafeArea != null ? _mobileSafeArea : (RectTransform)transform;
         Upgrades = new CCafeUpgradeUI(overlayRoot, _progressText.font, otter.CloseUpgradeMenu);
+        RecipeBook = new CCafeRecipeBookUI(overlayRoot, _progressText.font, otter.CloseRecipeBook);
+        CreateRecipeBookButton(overlayRoot, otter);
         _openingTutorial = new CCafeOpeningTutorialUI(overlayRoot, _progressText.font);
         _tutorialPointer = new CCafeTutorialPointerUI(overlayRoot, _progressText.font, orders);
         CreateDayLabel(overlayRoot);
@@ -122,12 +126,44 @@ public class CCafeBusinessUI : MonoBehaviour
         Upgrades?.Open();
     }
 
+    public void OpenRecipeBook(bool duringBusiness)
+    {
+        if (_hallSticks != null && _hallSticks.activeSelf) ResetMoveStick();
+        PlayClick();
+        RecipeBook?.Open(_orders, duringBusiness);
+    }
+
+    private void OnDisable() => RecipeBook?.Close();
+
+    private void CreateRecipeBookButton(RectTransform parent, CCafeOtter otter)
+    {
+        var background = new GameObject("Open Recipe Book", typeof(Image)).GetComponent<Image>();
+        RectTransform rect = background.rectTransform;
+        rect.SetParent(parent, false);
+        rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.one;
+        rect.sizeDelta = CCafeSecondaryButton.Size;
+        CCafeSecondaryButton.ApplySurface(background);
+        _recipeBookButton = background.gameObject.AddComponent<Button>();
+        _recipeBookButton.targetGraphic = background;
+        _recipeBookButton.onClick.AddListener(otter.TryOpenRecipeBook);
+        var label = new GameObject("Label", typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
+        label.rectTransform.SetParent(rect, false);
+        label.rectTransform.anchorMin = Vector2.zero;
+        label.rectTransform.anchorMax = Vector2.one;
+        label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
+        label.font = _progressText.font;
+        label.text = "레시피 북";
+        label.raycastTarget = false;
+        CCafeSecondaryButton.ApplyLabel(label);
+    }
+
     private static void PlayClick() => CSoundManager.Instance?.PlaySE(EEffectSound.UIClick);
 
     private void DebugCloseBusiness(CShootingManager shooting)
     {
         CGameManager manager = CGameManager.Instance;
-        if (!Debug.isDebugBuild || manager == null || manager.BusinessState != EBusinessState.Open) return;
+        if (!Debug.isDebugBuild || manager == null || manager.BusinessState != EBusinessState.Open
+            || CCafeRecipeBookUI.BlocksGameplayInput) return;
 
         // 디버그로 영업을 끝낼 때 날아가는 컵과 담긴 재료를 초기화
         shooting.ResetFromUI();
@@ -171,10 +207,17 @@ public class CCafeBusinessUI : MonoBehaviour
         }
         Menu?.RefreshLayout();
         Upgrades?.RefreshLayout();
-        bool hallModal = Menu?.IsOpen == true || Upgrades?.IsOpen == true;
+        RecipeBook?.RefreshLayout();
+        bool hallModal = Menu?.IsOpen == true || Upgrades?.IsOpen == true || RecipeBook?.IsOpen == true;
         _openingTutorial?.RefreshStoryUnlock(_otter != null && _otter.CanInstallMachines,
             hallModal || CAudioSettingsUI.BlocksGameplayInput, _progressText.font);
         hallModal |= IsStoryUnlockPending;
+        if (_recipeBookButton != null)
+        {
+            bool show = _otter != null && _otter.CanShowRecipeBook;
+            if (_recipeBookButton.gameObject.activeSelf != show) _recipeBookButton.gameObject.SetActive(show);
+            _recipeBookButton.interactable = show && _otter.CanOpenRecipeBook;
+        }
         bool installing = _otter != null && _otter.IsInstallingMachines;
         bool preparingWater = _otter != null && _otter.IsPreparingWater;
         bool preparingMilk = _otter != null && _otter.IsPreparingMilk;
@@ -183,7 +226,8 @@ public class CCafeBusinessUI : MonoBehaviour
         LayoutClockCards(mobile);
         _openingTutorial?.Refresh(manager, hallModal || (installing && !preparingWater && !preparingMilk)
             || CAudioSettingsUI.BlocksGameplayInput, preparingWater, _otter != null && _otter.CanStartSecondDay,
-            mobile, preparingMilk, preparingMilk && _shooting.GetOpeningMilkSlot() != null, _otter.CanStartThirdDay);
+            mobile, preparingMilk, preparingMilk && _shooting.GetOpeningMilkSlot() != null,
+            _otter != null && _otter.CanStartThirdDay, _otter != null && _otter.CanStartFifthDay);
         if (_dayLabel != null && (_displayedDay != manager.CurrentDay || _displayedDayState != manager.BusinessState))
         {
             _displayedDay = manager.CurrentDay;
@@ -263,7 +307,8 @@ public class CCafeBusinessUI : MonoBehaviour
         }
 
         _startButton.interactable = (!manager.IsPreparingSecondDay || _otter.CanStartSecondDay)
-            && (!manager.IsPreparingThirdDay || _otter.CanStartThirdDay);
+            && (!manager.IsPreparingThirdDay || _otter.CanStartThirdDay)
+            && (!manager.IsPreparingFifthDay || _otter.CanStartFifthDay);
     }
 
     private void StyleStartButton()
@@ -335,6 +380,9 @@ public class CCafeBusinessUI : MonoBehaviour
         balance.localScale = day.localScale = Vector3.one * badgeScale;
         balance.anchoredPosition = new Vector2(-edge, -26f);
         day.anchoredPosition = new Vector2(-edge, -36f - balance.rect.height * badgeScale);
+        RectTransform recipe = (RectTransform)_recipeBookButton.transform;
+        recipe.localScale = Vector3.one * badgeScale;
+        recipe.anchoredPosition = day.anchoredPosition - Vector2.up * (day.rect.height * badgeScale + 12f);
 
         if (_resetCupButton != null)
         {
@@ -348,7 +396,7 @@ public class CCafeBusinessUI : MonoBehaviour
         {
             RectTransform debug = (RectTransform)_debugCloseButton.transform;
             debug.localScale = Vector3.one * scale;
-            debug.anchoredPosition = new Vector2(-edge, day.anchoredPosition.y - day.rect.height * badgeScale - 12f);
+            debug.anchoredPosition = recipe.anchoredPosition - Vector2.up * (recipe.rect.height * badgeScale + 12f);
         }
     }
 
@@ -363,7 +411,7 @@ public class CCafeBusinessUI : MonoBehaviour
             _displayedClosing = closing;
             _displayedWaitingForTutorialServe = waiting;
             _displayedClosingSecond = closingSecond;
-            if (waiting) _clockText.text = manager.IsThirdDay ? "튜토리얼 서빙 대기" : "첫 서빙 대기";
+            if (waiting) _clockText.text = (manager.IsThirdDay || manager.IsFifthDay) ? "튜토리얼 서빙 대기" : "첫 서빙 대기";
             else if (closingSecond >= 0) _clockText.SetText("정리 {0}초", closingSecond);
             else _clockText.text = closing ? "마감 정리" : "영업 중";
         }
