@@ -5695,6 +5695,7 @@ MonoBehaviour:
   _hallCamera: {fileID: 1762922057}
   _workCamera: {fileID: 1856969995}
   _workUI: {fileID: 1422301964}
+  _afterHoursGuestSpot: {fileID: 330670697}
   _useBusinessCycle: 1
   _standAnchor: {fileID: 549974881}
   _entryArea: {fileID: 898029486}
@@ -9252,6 +9253,37 @@ MonoBehaviour:
     FinishedDrink: {fileID: 11400000, guid: 51ce73b5c152716499679a14dd1d14ef, type: 2}
   - BaseDrink: {fileID: 11400000, guid: 772fc9978b57c5d4981a492af9559f3d, type: 2}
     FinishedDrink: {fileID: 11400000, guid: 9d6792437f66496c8289cd6e4d40b1c9, type: 2}
+--- !u!1 &330670696
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 330670697}
+  m_Layer: 0
+  m_Name: After Hours Guest Spot
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &330670697
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 330670696}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 1, z: 0, w: 0}
+  m_LocalPosition: {x: -4.7, y: 0.08, z: 1.34}
+  m_LocalScale: {x: 0.8, y: 0.8, z: 0.8}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 180, z: 0}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -9270,3 +9302,4 @@ SceneRoots:
   - {fileID: 898029487}
   - {fileID: 1762922058}
   - {fileID: 477944147}
+  - {fileID: 330670697}

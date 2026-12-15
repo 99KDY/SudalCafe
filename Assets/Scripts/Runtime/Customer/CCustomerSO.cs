@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 public enum ERegularCustomerReward
 {
@@ -29,7 +30,8 @@ public class CCustomerSO : ScriptableObject
     [Tooltip("양수는 출현, 음수는 출현 제외, 0은 미지정입니다. 비활성화할 때는 기존 ID의 부호만 바꾸세요.")]
     [SerializeField] private int _customerID;
     [SerializeField] private string _customerName;
-    [SerializeField] private CCustomer _customerPrefab;
+    [FormerlySerializedAs("_customerPrefab")]
+    [SerializeField] private CCustomerActor _actorPrefab;
     [Tooltip("호감도를 채워 단골이 될 수 있는 특별 손님입니다.")]
     [SerializeField] private bool _isSpecialCustomer;
 
@@ -46,7 +48,7 @@ public class CCustomerSO : ScriptableObject
 
     public int CustomerID => _customerID;
     public string CustomerName => _customerName;
-    public CCustomer CustomerPrefab => _customerPrefab;
+    public CCustomerActor ActorPrefab => _actorPrefab;
     public bool IsSpecialCustomer => _isSpecialCustomer;
     public int RequiredAffinity => Mathf.Max(0, _requiredAffinity);
     public IReadOnlyList<CustomerDialogueData> Orders => _customerLists;
