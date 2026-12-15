@@ -5,18 +5,16 @@ using System.Collections.Generic;
 public sealed class CAfterHoursDialogueSession
 {
     private readonly List<CCustomer> _guests = new List<CCustomer>();
-    private CRegularCustomerSettingsSO _settings;
     private CCustomer _activeCustomer;
 
     public IReadOnlyList<CCustomer> Guests => _guests;
     public bool IsDialogueOpen => _activeCustomer != null;
 
-    public void Begin(IEnumerable<CCustomer> guests, CRegularCustomerSettingsSO settings)
+    public void Begin(IEnumerable<CCustomer> guests)
     {
         Clear();
-        if (guests == null || settings == null) return;
+        if (guests == null) return;
 
-        _settings = settings;
         _guests.AddRange(guests);
     }
 
@@ -48,6 +46,5 @@ public sealed class CAfterHoursDialogueSession
     {
         CancelDialogue();
         _guests.Clear();
-        _settings = null;
     }
 }

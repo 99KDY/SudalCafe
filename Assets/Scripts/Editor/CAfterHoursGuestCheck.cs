@@ -7,11 +7,12 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using Object = UnityEngine.Object;
 
-/// <summary>손님 잔류 함수만 실제 씬이나 게임 진행 없이 확인합니다.</summary>
+/// <summary>개별 손님 판정과 마감 명단 수집을 임시 씬에서 확인합니다.</summary>
 public static class CAfterHoursGuestCheck
 {
     private const string MenuPath = "Tools/SudalCafe/Validate After-Hours Guests";
-    private const int RequiredAffinity = 2;
+    private const int TestAffinity = 2;
+    private const int CheckCount = 4;
     private const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
     private const BindingFlags PrivateStatic = BindingFlags.Static | BindingFlags.NonPublic;
 
@@ -23,7 +24,7 @@ public static class CAfterHoursGuestCheck
     {
         if (!CanRun()) return;
         string report = Inspect(out int passed);
-        if (passed == 4) Debug.Log(report);
+        if (passed == CheckCount) Debug.Log(report);
         else Debug.LogWarning(report);
     }
 
@@ -44,47 +45,38 @@ public static class CAfterHoursGuestCheck
         passed = 0;
         try
         {
-            var settings = ScriptableObject.CreateInstance<CRegularCustomerSettingsSO>();
-            temporary.Add(settings);
-            using (var values = new SerializedObject(settings))
-            {
-                values.FindProperty("_requiredAffinity").intValue = RequiredAffinity;
-                values.ApplyModifiedPropertiesWithoutUndo();
-            }
-
             var manager = CreateObject("임시 주문 매니저", preview).AddComponent<CCustomerOrderManager>();
             var customers = (List<CCustomer>)typeof(CCustomerOrderManager).GetField("_customers", PrivateInstance)
                 .GetValue(manager);
-            CCustomer eligible = MakeCustomer("보리: 오늘 방문·기준 도달", true, true, 2);
-            CCustomer low = MakeCustomer("특별 손님: 오늘 방문·기준 미달", true, true, 1);
-            CCustomer absent = MakeCustomer("특별 손님: 호감도 충족·오늘 미방문", true, false, 2);
-            CCustomer normal = MakeCustomer("일반 손님: 오늘 방문", false, true, 0);
+            CCustomer eligible = MakeCustomer("보리: 오늘 방문·기준 도달", true, true, TestAffinity, 2);
+            CCustomer low = MakeCustomer("특별 손님: 오늘 방문·기준 미달", true, true, TestAffinity, 3);
+            CCustomer absent = MakeCustomer("특별 손님: 호감도 충족·오늘 미방문", true, false, TestAffinity, 2);
+            CCustomer normal = MakeCustomer("일반 손님: 오늘 방문", false, true, 0, 0);
             customers.AddRange(new[] { low, absent, eligible, normal });
 
-            if (!eligible.CanStayAfterClosing(settings) || low.CanStayAfterClosing(settings)
-                || absent.CanStayAfterClosing(settings) || normal.CanStayAfterClosing(settings))
-                throw new InvalidOperationException("판정에 사용할 검사 데이터가 올바르게 준비되지 않았습니다.");
+            Check(eligible.Affinity == low.Affinity && eligible.CanStayAfterClosing()
+                && !low.CanStayAfterClosing() && !absent.CanStayAfterClosing() && !normal.CanStayAfterClosing(),
+                "개별 판정 · 같은 호감도에서 필요치 2는 잔류, 3은 제외. 미방문과 일반 손님도 제외",
+                ref passed, checks);
 
             var result = new List<CCustomer> { normal };
-            manager.CollectAfterHoursGuests(settings, result);
+            manager.CollectAfterHoursGuests(result);
             Check(result.Count == 1 && result[0] == eligible, "기준을 충족한 방문 특별 손님만 남김",
                 ref passed, checks, result);
 
-            manager.CollectAfterHoursGuests(settings, result);
-            Check(result.Count == 1 && result[0] == eligible && eligible.Affinity == RequiredAffinity
+            manager.CollectAfterHoursGuests(result);
+            Check(result.Count == 1 && result[0] == eligible && eligible.Affinity == TestAffinity
                 && eligible.VisitedToday && !eligible.HasSeenFirstAfterHoursDialogue,
                 "같은 결과 목록에 중복하지 않고 손님 진행 상태를 바꾸지 않음", ref passed, checks, result);
 
-            manager.CollectAfterHoursGuests(null, result);
-            Check(result.Count == 0, "설정이 없으면 기존 결과를 비움", ref passed, checks, result);
-
+            result.Clear();
             result.Add(eligible);
             foreach (CCustomer customer in customers) customer.BeginBusinessDay();
-            manager.CollectAfterHoursGuests(settings, result);
-            Check(result.Count == 0 && eligible.Affinity == RequiredAffinity,
+            manager.CollectAfterHoursGuests(result);
+            Check(result.Count == 0 && eligible.Affinity == TestAffinity,
                 "다음 영업일에 방문하지 않으면 호감도가 충분해도 남지 않음", ref passed, checks, result);
 
-            CCustomer MakeCustomer(string name, bool special, bool visited, int affinity)
+            CCustomer MakeCustomer(string name, bool special, bool visited, int affinity, int requiredAffinity)
             {
                 // 실게임 손님과 겹치지 않는 ID와 메모리 안의 SO 복제본만 사용합니다.
                 int id = int.MaxValue - testIds.Count;
@@ -97,6 +89,7 @@ public static class CAfterHoursGuestCheck
                     values.FindProperty("_customerID").intValue = id;
                     values.FindProperty("_customerName").stringValue = name;
                     values.FindProperty("_isSpecialCustomer").boolValue = special;
+                    values.FindProperty("_requiredAffinity").intValue = requiredAffinity;
                     values.ApplyModifiedPropertiesWithoutUndo();
                 }
 
@@ -121,7 +114,7 @@ public static class CAfterHoursGuestCheck
             foreach (int id in testIds) affinities.Remove(id);
         }
 
-        return $"마감 후 단골 검사: {passed}/4 통과\n" + string.Join("\n", checks);
+        return $"마감 후 단골 검사: {passed}/{CheckCount} 통과\n" + string.Join("\n", checks);
     }
 
     private static GameObject CreateObject(string name, Scene scene)
@@ -131,9 +124,10 @@ public static class CAfterHoursGuestCheck
         return instance;
     }
 
-    private static void Check(bool success, string scenario, ref int passed, List<string> checks, List<CCustomer> result)
+    private static void Check(bool success, string scenario, ref int passed, List<string> checks, List<CCustomer> result = null)
     {
         if (success) passed++;
-        checks.Add((success ? "통과: " : "미통과: ") + scenario + " (결과 " + result.Count + "명)");
+        string resultCount = result == null ? string.Empty : $" (결과 {result.Count}명)";
+        checks.Add((success ? "통과: " : "미통과: ") + scenario + resultCount);
     }
 }

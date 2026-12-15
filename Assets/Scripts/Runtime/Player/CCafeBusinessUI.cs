@@ -183,7 +183,7 @@ public class CCafeBusinessUI : MonoBehaviour
         LayoutClockCards(mobile);
         _openingTutorial?.Refresh(manager, hallModal || (installing && !preparingWater && !preparingMilk)
             || CAudioSettingsUI.BlocksGameplayInput, preparingWater, _otter != null && _otter.CanStartSecondDay,
-            mobile, preparingMilk, preparingMilk && _shooting.GetOpeningMilkSlot() != null);
+            mobile, preparingMilk, preparingMilk && _shooting.GetOpeningMilkSlot() != null, _otter.CanStartThirdDay);
         if (_dayLabel != null && (_displayedDay != manager.CurrentDay || _displayedDayState != manager.BusinessState))
         {
             _displayedDay = manager.CurrentDay;
@@ -263,7 +263,7 @@ public class CCafeBusinessUI : MonoBehaviour
         }
 
         _startButton.interactable = (!manager.IsPreparingSecondDay || _otter.CanStartSecondDay)
-            && !manager.NeedsOpeningMilkSetup;
+            && (!manager.IsPreparingThirdDay || _otter.CanStartThirdDay);
     }
 
     private void StyleStartButton()
@@ -363,7 +363,7 @@ public class CCafeBusinessUI : MonoBehaviour
             _displayedClosing = closing;
             _displayedWaitingForTutorialServe = waiting;
             _displayedClosingSecond = closingSecond;
-            if (waiting) _clockText.text = "첫 서빙 대기";
+            if (waiting) _clockText.text = manager.IsThirdDay ? "튜토리얼 서빙 대기" : "첫 서빙 대기";
             else if (closingSecond >= 0) _clockText.SetText("정리 {0}초", closingSecond);
             else _clockText.text = closing ? "마감 정리" : "영업 중";
         }

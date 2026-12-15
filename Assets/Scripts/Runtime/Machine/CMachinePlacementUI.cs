@@ -183,6 +183,7 @@ public class CMachinePlacementUI : MonoBehaviour
         if (openingWater) CGameManager.Instance.CompleteOpeningWaterPlacement();
         if (IsOpeningMilkPlacement && machine.InstallationCondition == EMachineAvailable.Milk)
             CGameManager.Instance.CompleteOpeningMilkPlacement();
+        CGameManager.Instance.SaveCheckpoint();
         return true;
     }
 

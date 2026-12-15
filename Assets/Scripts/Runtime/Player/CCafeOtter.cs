@@ -78,6 +78,7 @@ public class CCafeOtter : MonoBehaviour
     private Vector3 _station;
     private float _cupOrigin;
     private CCafeBusinessUI _businessUI;
+    private CTitleSaveSlots _titleSaveSlots;
     private Canvas _titleUI;
     private CAudioSettingsUI _audioSettings;
     private Pose _workCameraPose;
@@ -101,6 +102,7 @@ public class CCafeOtter : MonoBehaviour
     }
     private Vector3 _americanoLaunchPosition;
     public bool CanStartSecondDay { get; private set; }
+    public bool CanStartThirdDay { get; private set; }
 
     public bool IsBusinessMenuOpen => _businessUI?.Menu?.IsOpen == true;
     public bool IsInstallingMachines => _mode == EMode.InstallingMachines;
@@ -121,7 +123,8 @@ public class CCafeOtter : MonoBehaviour
 
         if (_useBusinessCycle)
         {
-            if (CGameManager.Instance != null) CGameManager.Instance.CloseBusiness();
+            if (CGameManager.Instance != null && !CGameManager.Instance.SupportsSaveSlots)
+                CGameManager.Instance.CloseBusiness();
             CCafeBusinessUI uiPrefab = Resources.Load<CCafeBusinessUI>("Prefabs/UI/CafeBusinessUI");
             if (uiPrefab != null)
             {
@@ -149,7 +152,13 @@ public class CCafeOtter : MonoBehaviour
 
     private void Update()
     {
-        if (_mode == EMode.Title || _mode == EMode.EnteringHall || _mode == EMode.EnteringBusiness) return;
+        if (_mode == EMode.Title)
+        {
+            if (_titleSaveSlots?.IsOpen == true && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+                _titleSaveSlots.Cancel();
+            return;
+        }
+        if (_mode == EMode.EnteringHall || _mode == EMode.EnteringBusiness) return;
 
         if (_useBusinessCycle && _mode == EMode.Work && CGameManager.Instance != null
             && CGameManager.Instance.BusinessState == EBusinessState.Closed)
@@ -250,13 +259,31 @@ public class CCafeOtter : MonoBehaviour
         _workCamera.gameObject.SetActive(true);
 
         _titleUI = Instantiate(_titleUiPrefab);
-        _titleUI.GetComponentInChildren<Button>().onClick.AddListener(StartFromTitle);
+        var start = _titleUI.GetComponentInChildren<Button>();
+        start.onClick.AddListener(StartFromTitle);
+        if (CGameManager.Instance?.SupportsSaveSlots == true)
+            _titleSaveSlots = new CTitleSaveSlots(start, DescribeSaveSlot, visible =>
+                _audioSettings?.SetEntryVisible(!visible));
+    }
+
+    private string DescribeSaveSlot(int slot)
+    {
+        if (!CGameManager.Instance.TryReadSlot(slot, _shooting.MachineSlots, out CSaveData data))
+            return "읽기 불가";
+        return data == null ? "빈 슬롯" : $"이어하기 · {data.completedDays}일 완료";
     }
 
     private void StartFromTitle()
     {
-        if (_mode != EMode.Title || CAudioSettingsUI.BlocksGameplayInput) return;
+        if (_mode != EMode.Title || CAudioSettingsUI.BlocksGameplayInput || _titleSaveSlots?.IsOpen == true) return;
 
+        if (_titleSaveSlots != null && !CGameManager.Instance.TryStartSlot(_titleSaveSlots.SelectedSlot,
+            _shooting.MachineSlots, gameObject.scene.handle))
+        {
+            _titleSaveSlots.Open("시작할 수 없어요. 슬롯 상태를 확인해 주세요.");
+            return;
+        }
+        _titleSaveSlots = null;
         _mode = EMode.EnteringHall;
         CSoundManager.Instance?.PlayBGM(EBackgroundSound.CafeClosed);
         if (_audioSettings != null) _audioSettings.SetEntryVisible(false);
@@ -287,7 +314,8 @@ public class CCafeOtter : MonoBehaviour
     {
         CGameManager manager = CGameManager.Instance;
         if (IsHallModalOpen || !CanStartBusiness(manager)
-            || (manager.IsPreparingSecondDay && !CanStartSecondDay) || manager.NeedsOpeningMilkSetup) return;
+            || (manager.IsPreparingSecondDay && !CanStartSecondDay)
+            || (manager.IsPreparingThirdDay && !CanStartThirdDay)) return;
 
         SetMotion(EMotion.Idle);
         bool useStoryMenu = manager.UsesStoryProgression && manager.CurrentDay < 3 && !_showDebugMenuBoard;
@@ -408,6 +436,7 @@ public class CCafeOtter : MonoBehaviour
 
         if (manager != null && manager.TryOpenBusiness(menu, CanStartSecondDay))
         {
+            _workUI.GetComponentInChildren<CCustomerOrderManager>(true)?.BeginBusinessDay();
             _businessUI?.Menu?.FinishSelection(true);
             _controller.enabled = false;
             if (manager.IsSecondDay) _shooting.SetTutorialLaunchPosition(_americanoLaunchPosition);
@@ -469,6 +498,8 @@ public class CCafeOtter : MonoBehaviour
         CGameManager manager = CGameManager.Instance;
         CanStartSecondDay = manager?.IsPreparingSecondDay == true && !manager.NeedsOpeningWaterSetup
             && _shooting.TryGetAmericanoLaunchPosition(out _americanoLaunchPosition);
+        CanStartThirdDay = manager?.IsPreparingThirdDay == true && !manager.NeedsOpeningMilkSetup
+            && _shooting.HasInstalledMachines(CGameManager.OpeningMachines | EMachineAvailable.Milk);
         SetMotion(EMotion.Idle);
     }
 

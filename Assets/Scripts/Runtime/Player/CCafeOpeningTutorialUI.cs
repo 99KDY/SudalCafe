@@ -18,10 +18,13 @@ public sealed class CCafeOpeningTutorialUI
         public string waterReady;
         public string firstEspresso;
         public string firstAmericano;
+        public string latteWaterBounce;
+        public string americanoMilkBounce;
         public string milkUnlocked;
         public string placeMilk;
         public string placeMilkFree;
         public string milkReady;
+        public string checkLatteMachines;
     }
     private static readonly Color Ink = new Color32(77, 46, 30, 255);
     private readonly RectTransform _parent;
@@ -32,7 +35,6 @@ public sealed class CCafeOpeningTutorialUI
     private const float UnlockHeight = 296f;
     private RectTransform _unlockOverlay;
     private RectTransform _unlockPanel;
-    private int _acknowledgedUnlockDay;
     private int _visibleUnlockDay;
     private RawImage _unlockIcon;
     private TextMeshProUGUI _unlockTitle;
@@ -48,7 +50,7 @@ public sealed class CCafeOpeningTutorialUI
                 return 0;
 
             int day = manager.CurrentDay;
-            return day > _acknowledgedUnlockDay && day <= 3 ? day : 0;
+            return day > manager.AcknowledgedUnlockDay && day <= 3 ? day : 0;
         }
     }
 
@@ -137,7 +139,7 @@ public sealed class CCafeOpeningTutorialUI
         UnlockLabel("Label", buttonImage.rectTransform, font, "확인", 23f, Vector2.zero, new Vector2(120f, 34f));
         button.onClick.AddListener(() =>
         {
-            _acknowledgedUnlockDay = _visibleUnlockDay;
+            CGameManager.Instance.AcknowledgeUnlock(_visibleUnlockDay);
             _unlockOverlay.gameObject.SetActive(false);
             CSoundManager.Instance?.PlaySE(EEffectSound.UIClick);
         });
@@ -212,7 +214,7 @@ public sealed class CCafeOpeningTutorialUI
     }
 
     public void Refresh(CGameManager manager, bool modalOpen, bool preparingWater, bool americanoReady, bool mobile,
-        bool preparingMilk, bool hasMilkTarget)
+        bool preparingMilk, bool hasMilkTarget, bool thirdDayReady)
     {
         const int WaterUnlocked = 100;
         const int PlaceWater = 101;
@@ -221,6 +223,7 @@ public sealed class CCafeOpeningTutorialUI
         const int MilkUnlocked = 104;
         const int PlaceMilk = 105;
         const int MilkReady = 106;
+        const int CheckLatteMachines = 108;
         const int PlaceMilkFree = 107;
         int step = -1;
         if (preparingMilk)
@@ -228,7 +231,7 @@ public sealed class CCafeOpeningTutorialUI
         else if (preparingWater)
             step = PlaceWater;
         else if (!modalOpen && manager.IsPreparingThirdDay)
-            step = manager.NeedsOpeningMilkSetup ? MilkUnlocked : MilkReady;
+            step = manager.NeedsOpeningMilkSetup ? MilkUnlocked : thirdDayReady ? MilkReady : CheckLatteMachines;
         else if (!modalOpen && manager.IsPreparingSecondDay)
             step = manager.NeedsOpeningWaterSetup ? WaterUnlocked : americanoReady ? WaterReady : CheckMachines;
         else if (!modalOpen && manager.IsOpeningNight)
@@ -279,12 +282,16 @@ public sealed class CCafeOpeningTutorialUI
             case PlaceWater: _body.text = _lines.placeWater; break;
             case CheckMachines: _body.text = _lines.checkMachines; break;
             case WaterReady: _body.text = _lines.waterReady; break;
+            case CGameManager.OpeningLatteId: _body.text = _lines.latteWaterBounce; break;
+            case CGameManager.OpeningAmericanoId: _body.text = manager.IsThirdDay
+                ? _lines.americanoMilkBounce : _lines.firstAmericano; break;
             case CGameManager.OpeningEspressoId: _body.text = _lines.firstEspresso; break;
             case MilkUnlocked: _body.text = _lines.milkUnlocked; break;
             case PlaceMilk: _body.text = _lines.placeMilk; break;
             case PlaceMilkFree: _body.text = _lines.placeMilkFree; break;
+            case CheckLatteMachines: _body.text = _lines.checkLatteMachines; break;
             case MilkReady: _body.text = _lines.milkReady; break;
-            default: _body.text = _lines.firstAmericano; break;
+            default: _body.text = string.Empty; break;
         }
     }
 

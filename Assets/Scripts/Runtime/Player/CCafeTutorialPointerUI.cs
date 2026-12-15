@@ -14,10 +14,13 @@ public sealed class CCafeTutorialPointerUI
     private readonly TextMeshProUGUI _arrowFallback;
     private readonly Image _upperPad;
     private readonly Image _lowerPad;
-    private readonly Image[] _dots = new Image[36];
+    private readonly Image[] _dots = new Image[100];
     private Vector3 _routeOrigin;
     private Vector3 _first;
     private Vector3 _second;
+    private readonly Vector3[] _demonstration = new Vector3[CShootingManager.MaxWallContacts + 1];
+    private int _demonstrationPointCount;
+    private bool _wasThirdDay;
     private int _routeDrink = -1;
     private bool _routeValid;
 
@@ -93,6 +96,7 @@ public sealed class CCafeTutorialPointerUI
         }
 
         bool americano = drink == CGameManager.OpeningAmericanoId;
+        bool thirdDay = manager.IsThirdDay;
         if (_orders == null || !_orders.TryGetTutorialOrderPoint(drink, out Vector2 orderPoint)
             || !TryLocal(orderPoint, out Vector2 order))
         {
@@ -115,11 +119,24 @@ public sealed class CCafeTutorialPointerUI
             return;
         }
 
-        if (_routeDrink != drink || (world - _routeOrigin).sqrMagnitude > 0.0001f)
+        bool newStage = _routeDrink != drink || _wasThirdDay != thirdDay;
+        if (newStage || (world - _routeOrigin).sqrMagnitude > 0.0001f)
         {
             _routeDrink = drink;
             _routeOrigin = world;
-            _routeValid = shooting.TryGetTutorialRoute(world, americano, out _first, out _second);
+            _wasThirdDay = thirdDay;
+            if (thirdDay)
+            {
+                _routeValid = shooting.TryGetTutorialDemonstration(world, drink, newStage && !shooting.IsAiming,
+                    _demonstration, out _demonstrationPointCount);
+                if (_routeValid)
+                {
+                    _first = _demonstration[1];
+                    _routeOrigin = _demonstration[0];
+                    if (shooting.TryProjectTutorialPoint(_routeOrigin, out Vector2 launch)) TryLocal(launch, out cup);
+                }
+            }
+            else _routeValid = shooting.TryGetTutorialRoute(world, americano, out _first, out _second);
         }
 
         Vector2 first = default;
@@ -131,7 +148,18 @@ public sealed class CCafeTutorialPointerUI
             SetArrow(false, cup, Vector2.left);
             HideHand();
             int count = hasRoute ? DrawDots(cup, first, 0) : 0;
-            if (hasRoute && americano && shooting.TryProjectTutorialPoint(_second, out Vector2 secondPoint)
+            if (hasRoute && thirdDay)
+            {
+                Vector2 previous = first;
+                for (int i = 2; i < _demonstrationPointCount; i++)
+                {
+                    if (!shooting.TryProjectTutorialPoint(_demonstration[i], out Vector2 point)
+                        || !TryLocal(point, out Vector2 next)) break;
+                    count = DrawDots(previous, next, count);
+                    previous = next;
+                }
+            }
+            else if (hasRoute && americano && shooting.TryProjectTutorialPoint(_second, out Vector2 secondPoint)
                 && TryLocal(secondPoint, out Vector2 second))
                 count = DrawDots(first, second, count);
             HideDots(count);
@@ -139,7 +167,7 @@ public sealed class CCafeTutorialPointerUI
         }
 
         HideDots(0);
-        Vector2 pull = americano && hasRoute ? (cup - first).normalized : Vector2.left;
+        Vector2 pull = (americano || thirdDay) && hasRoute ? (cup - first).normalized : Vector2.left;
         SetArrow(true, cup + pull * 64f, pull);
         ShowHand(cup + pull * (82f * AnimationProgress()), "당기기");
     }

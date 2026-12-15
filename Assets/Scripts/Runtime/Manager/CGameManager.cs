@@ -22,6 +22,7 @@ public class CGameManager : MonoBehaviour
     public const int FeverGoal = 3;
     public const int OpeningEspressoId = 1;
     public const int OpeningAmericanoId = 3;
+    public const int OpeningLatteId = 4;
     public const EMachineAvailable OpeningMachines = EMachineAvailable.Coffee | EMachineAvailable.Water;
     public const int StartingBalance = 10_000; // 테스트용 시작 자금
 
@@ -44,7 +45,11 @@ public class CGameManager : MonoBehaviour
 
     private CCafeUpgradeCatalogSO _upgradeCatalog;
 
-    // 현재 소지금과 같은 범위로 유지합니다. 영업일이 바뀌어도 유지되며 앱 재시작 시 초기화됩니다.
+    private IReadOnlyList<CMachineSlot> _saveSlots;
+    private string _savePath;
+    private bool _canSave;
+    private int? _startedSceneHandle;
+    public bool SupportsSaveSlots => _useOpeningTutorial;
     private readonly int[] _upgradeLevels = new int[CCafeUpgradeCatalogSO.UpgradeCount];
 
     private HashSet<CDrinkSO> _dailyMenu;
@@ -60,6 +65,7 @@ public class CGameManager : MonoBehaviour
     public static CGameManager Instance { get; private set; }
     public EBusinessState BusinessState { get; private set; }
     public int CurrentDay { get; private set; }
+    public int AcknowledgedUnlockDay { get; private set; }
     public bool IsOpeningNight => _useOpeningTutorial && CurrentDay == 0 && BusinessState == EBusinessState.Closed;
     public bool IsOpeningDay => _useOpeningTutorial && CurrentDay == 1 && BusinessState == EBusinessState.Open;
     public bool IsPreparingSecondDay => _useOpeningTutorial && CurrentDay == 1 && BusinessState == EBusinessState.Closed;
@@ -67,13 +73,15 @@ public class CGameManager : MonoBehaviour
     public bool IsPreparingThirdDay => _useOpeningTutorial && CurrentDay == 2 && BusinessState == EBusinessState.Closed;
     public bool NeedsOpeningMilkSetup => IsPreparingThirdDay && !_openingMilkPlaced;
     public bool IsSecondDay => _useOpeningTutorial && CurrentDay == 2 && BusinessState == EBusinessState.Open;
+    public bool IsThirdDay => _useOpeningTutorial && CurrentDay == 3 && BusinessState == EBusinessState.Open;
     public bool IsWaitingForTutorialServe => TutorialDrinkId >= 0;
     public bool UsesStoryProgression => _useOpeningTutorial;
     public int CompletedStoryDays => Mathf.Max(0, CurrentDay - (BusinessState == EBusinessState.Open ? 1 : 0));
     public bool AreUpgradesUnlocked => !_useOpeningTutorial || CompletedStoryDays >= 3;
-    public EMachineAvailable AvailableMachines => !_useOpeningTutorial || CompletedStoryDays >= 3
+    public EMachineAvailable AvailableMachines => GetAvailableMachines(CompletedStoryDays);
+    private EMachineAvailable GetAvailableMachines(int days) => !_useOpeningTutorial || days >= 3
         ? _availableMachine
-        : CompletedStoryDays switch
+        : days switch
         {
             0 => EMachineAvailable.Coffee,
             1 => OpeningMachines,
@@ -150,6 +158,161 @@ public class CGameManager : MonoBehaviour
             | EMachineAvailable.SparklingWater | EMachineAvailable.SteamedMilk;
     }
 
+    public bool TryReadSlot(int slot, IReadOnlyList<CMachineSlot> slots, out CSaveData data)
+    {
+        data = null;
+        return CSaveManager.IsValidSlot(slot)
+            && CSaveManager.TryLoad(CSaveManager.GetSavePath(slot), out data, false)
+            && (data == null || ValidateCheckpoint(data, slots, out _));
+    }
+
+    public bool TryStartSlot(int slot, IReadOnlyList<CMachineSlot> slots, int sceneHandle)
+    {
+        // 슬롯 이동은 타이틀에서 새로 열린 씬에서만 한다.
+        if (!SupportsSaveSlots || _startedSceneHandle == sceneHandle || !CSaveManager.IsValidSlot(slot)) return false;
+
+        var slotIds = new HashSet<string>();
+        foreach (CMachineSlot machineSlot in slots)
+        {
+            if (machineSlot == null || string.IsNullOrEmpty(machineSlot.SlotId) || !slotIds.Add(machineSlot.SlotId))
+                return false;
+        }
+
+        string path = CSaveManager.GetSavePath(slot);
+        if (!CSaveManager.TryLoad(path, out CSaveData data)) return false;
+        Dictionary<string, MachineSaveData> machines = null;
+        if (data != null && !ValidateCheckpoint(data, slots, out machines)) return false;
+        if (data == null)
+        {
+            data = new CSaveData
+            {
+                version = CSaveManager.Version,
+                balance = StartingBalance,
+                upgrades = new Dictionary<ECafeUpgrade, int>(),
+                machines = new List<MachineSaveData>(),
+                customers = new List<CustomerSaveData>()
+            };
+            for (int i = 0; i < _upgradeLevels.Length; i++) data.upgrades.Add((ECafeUpgrade)i, 0);
+            foreach (CMachineSlot machineSlot in slots) data.machines.Add(machineSlot.Capture());
+            if (!CSaveManager.TrySave(path, data)) return false;
+        }
+
+        _canSave = false;
+        BusinessState = EBusinessState.Closed;
+        _dailyMenu = null;
+        ServedOrders = 0;
+        DailyRevenue = 0;
+        _orderDeadline = _closeDeadline = _feverDeadline = FeverStartedAt = 0d;
+        _feverServed = 0;
+        ResetFeverChain();
+        ApplyCheckpoint(data, slots, machines);
+        _savePath = path;
+        _saveSlots = slots;
+        _startedSceneHandle = sceneHandle;
+        _canSave = true;
+        CSaveManager.RememberStartedSlot(slot);
+        return true;
+    }
+
+    private bool ValidateCheckpoint(CSaveData data, IReadOnlyList<CMachineSlot> slots,
+        out Dictionary<string, MachineSaveData> bySlot)
+    {
+        bySlot = null;
+        if (data.completedDays < 0 || data.completedDays == int.MaxValue || data.balance < 0
+            || data.acknowledgedUnlockDay < 0 || data.acknowledgedUnlockDay > Mathf.Min(3, data.completedDays)
+            || data.upgrades == null || data.machines == null || data.customers == null
+            || data.upgrades.Count != _upgradeLevels.Length || data.machines.Count != slots.Count)
+            return false;
+
+        // 최초 설치 후 팔았을 수 있으니 수조에 남은 기계와 설치 이력은 따로 확인한다.
+        if (data.waterPlaced && data.completedDays < 1 || !data.waterPlaced && data.completedDays >= 2) return false;
+        if (data.milkPlaced && data.completedDays < 2 || !data.milkPlaced && data.completedDays >= 3) return false;
+
+        for (int i = 0; i < _upgradeLevels.Length; i++)
+        {
+            ECafeUpgrade kind = (ECafeUpgrade)i;
+            if (!data.upgrades.TryGetValue(kind, out int level) || level < 0
+                || (data.completedDays < 3 && level > 0)
+                || level > (GetUpgradeDefinition(kind)?.MaxLevel ?? 0)) return false;
+        }
+
+        var customerIds = new HashSet<int>();
+        foreach (CustomerSaveData customer in data.customers)
+        {
+            if (customer == null || customer.customerId <= 0 || customer.affinity < 0
+                || !customerIds.Add(customer.customerId)) return false;
+        }
+
+        bySlot = new Dictionary<string, MachineSaveData>();
+        foreach (MachineSaveData machine in data.machines)
+        {
+            if (machine == null || string.IsNullOrEmpty(machine.slotId)
+                || !bySlot.TryAdd(machine.slotId, machine)) return false;
+        }
+
+        EMachineAvailable available = GetAvailableMachines(data.completedDays);
+        foreach (CMachineSlot slot in slots)
+        {
+            if (slot == null || string.IsNullOrEmpty(slot.SlotId)
+                || !bySlot.TryGetValue(slot.SlotId, out MachineSaveData saved) || !slot.CanRestore(saved, available))
+                return false;
+        }
+
+        if (data.completedDays == 0 && !data.machines.Exists(machine =>
+            machine.machineId > 0 && CMachineSO.FindById(machine.machineId).InstallationCondition == EMachineAvailable.Coffee))
+            return false;
+
+        return true;
+    }
+
+    private void ApplyCheckpoint(CSaveData data, IReadOnlyList<CMachineSlot> slots,
+        Dictionary<string, MachineSaveData> machines)
+    {
+        if (machines != null)
+        {
+            foreach (CMachineSlot slot in slots) slot.Restore(machines[slot.SlotId]);
+        }
+        CurrentDay = data.completedDays;
+        Balance = data.balance;
+        _openingWaterPlaced = data.waterPlaced;
+        _openingMilkPlaced = data.milkPlaced;
+        AcknowledgedUnlockDay = data.acknowledgedUnlockDay;
+        foreach (var entry in data.upgrades) _upgradeLevels[(int)entry.Key] = entry.Value;
+        CCustomerProgressStore.Restore(data.customers);
+    }
+
+    public void SaveCheckpoint()
+    {
+        // 영업 중에는 직전 준비 상태를 유지하고, 마감된 뒤에만 매출과 호감도를 반영한다.
+        if (!_canSave || BusinessState != EBusinessState.Closed
+            || _startedSceneHandle != UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle) return;
+
+        var data = new CSaveData
+        {
+            version = CSaveManager.Version,
+            completedDays = CompletedStoryDays,
+            balance = Balance,
+            waterPlaced = _openingWaterPlaced,
+            milkPlaced = _openingMilkPlaced,
+            acknowledgedUnlockDay = AcknowledgedUnlockDay,
+            upgrades = new Dictionary<ECafeUpgrade, int>(),
+            machines = new List<MachineSaveData>(),
+            customers = CCustomerProgressStore.Capture()
+        };
+        for (int i = 0; i < _upgradeLevels.Length; i++)
+            data.upgrades.Add((ECafeUpgrade)i, _upgradeLevels[i]);
+
+        foreach (CMachineSlot slot in _saveSlots) data.machines.Add(slot.Capture());
+        CSaveManager.TrySave(_savePath, data);
+    }
+
+    public void AcknowledgeUnlock(int day)
+    {
+        if (day != CompletedStoryDays || day <= AcknowledgedUnlockDay || day > 3) return;
+        AcknowledgedUnlockDay = day;
+        SaveCheckpoint();
+    }
+
     public bool IsMachineAvailable(EMachineAvailable machine)
     {
         return (AvailableMachines & machine) == machine;
@@ -190,6 +353,7 @@ public class CGameManager : MonoBehaviour
 
         Balance -= price;
         _upgradeLevels[(int)type]++;
+        SaveCheckpoint();
         return true;
     }
 
@@ -199,7 +363,9 @@ public class CGameManager : MonoBehaviour
     public bool IsDrinkOnDailyMenu(CDrinkSO drink) => _dailyMenu == null || _dailyMenu.Contains(drink);
 
     public int TutorialDrinkId => IsOpeningDay && ServedOrders == 0 ? OpeningEspressoId
-        : IsSecondDay && ServedOrders == 0 ? OpeningAmericanoId : -1;
+        : IsSecondDay && ServedOrders == 0 ? OpeningAmericanoId
+        : IsThirdDay && ServedOrders == 0 ? OpeningLatteId
+        : IsThirdDay && ServedOrders == 1 ? OpeningAmericanoId : -1;
 
     public void CompleteOpeningWaterPlacement()
     {
@@ -234,6 +400,7 @@ public class CGameManager : MonoBehaviour
             nextMenu = menu != null ? new HashSet<CDrinkSO>(menu) : null;
         }
 
+        SaveCheckpoint();
         _dailyMenu = nextMenu;
         CurrentDay++;
 
@@ -270,7 +437,7 @@ public class CGameManager : MonoBehaviour
     public void RecordServedOrder(int sellPrice, int drinkId)
     {
         if (!CanServeOrders || (IsWaitingForTutorialServe && drinkId != TutorialDrinkId)) return;
-        if (IsWaitingForTutorialServe) StartBusinessClock();
+        bool tutorialServe = IsWaitingForTutorialServe;
 
         // 세 번째 잔은 피버를 켜는 잔이라, 팁은 다음 잔부터 붙음
         bool feverActive = IsFeverUnlocked && FeverTimeLeft > 0f;
@@ -278,6 +445,7 @@ public class CGameManager : MonoBehaviour
         DailyRevenue += reward;
         Balance += reward;
         ServedOrders++;
+        if (tutorialServe && !IsWaitingForTutorialServe) StartBusinessClock();
 
         double now = Time.timeAsDouble;
         if (feverActive)
@@ -335,6 +503,7 @@ public class CGameManager : MonoBehaviour
         _feverDeadline = 0d;
         _feverServed = 0;
         ResetFeverChain();
+        SaveCheckpoint();
     }
 
     private void OnDestroy()

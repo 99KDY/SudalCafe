@@ -130,9 +130,9 @@ public class CCustomerOrderManager : MonoBehaviour
     /// <remarks>
     /// 같은 목록을 재사용하므로 이전 결과는 남기지 않습니다.
     /// 초기화된 손님과 기존 잔류 판정을 사용합니다. 결과 조회가 손님 상태를 바꾸면 안 됩니다.
-    /// 설정이 없을 때 결과는 빈 목록입니다. 호출부는 빈 목록을 만들어 전달합니다.
+    /// 각 손님의 RequiredAffinity를 사용합니다. 호출부는 재사용할 결과 목록을 전달합니다.
     /// </remarks>
-    public void CollectAfterHoursGuests(CRegularCustomerSettingsSO settings, List<CCustomer> result)
+    public void CollectAfterHoursGuests(List<CCustomer> result)
     {
         // TODO: 이번 마감에 남을 손님을 result에 담아 주세요.
     }
@@ -158,8 +158,9 @@ public class CCustomerOrderManager : MonoBehaviour
         return false;
     }
 
-    private void OnEnable()
+    public void BeginBusinessDay()
     {
+        EnsureCustomersLoaded();
         foreach (CCustomer customer in _customers) customer.BeginBusinessDay();
     }
 
@@ -200,7 +201,8 @@ public class CCustomerOrderManager : MonoBehaviour
 
         if (!customer.TryStartOrder(orderIndex)) return;
         CustomerDialogueData order = customer.CurrentOrder;
-        _ordersIssuedInCycle = (_ordersIssuedInCycle + 1) % (NormalOrdersPerCycle + 1);
+        if (!tutorialOrder || manager?.IsThirdDay != true)
+            _ordersIssuedInCycle = (_ordersIssuedInCycle + 1) % (NormalOrdersPerCycle + 1);
 
         _orders[emptyIndex] = customer;
         string customerName = customer.CustomerData.CustomerName;
@@ -241,8 +243,9 @@ public class CCustomerOrderManager : MonoBehaviour
             for (int menuIndex = 0; menuIndex < menus.Count; menuIndex++)
             {
                 CDrinkSO drink = menus[menuIndex]?.CustomerOrder;
-                if ((preferredDrinkId >= 0 && (drink == null || drink.Id != preferredDrinkId))
-                    || (manager != null && !manager.IsDrinkOnDailyMenu(drink)) || !CanMakeDrink(drink, available)) continue;
+                bool onMenu = preferredDrinkId >= 0 ? drink?.Id == preferredDrinkId
+                    : manager == null || manager.IsDrinkOnDailyMenu(drink);
+                if (!onMenu || !CanMakeDrink(drink, available)) continue;
 
                 // 주문 중이어도 만들 수 있는 메뉴가 있으면 이번 특별 손님 차례는 기다림
                 hasCraftableOrder = true;
