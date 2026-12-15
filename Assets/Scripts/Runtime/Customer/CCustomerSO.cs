@@ -37,6 +37,7 @@ public class CCustomerSO : ScriptableObject
     [SerializeField] private List<CustomerDialogueData> _customerLists = new List<CustomerDialogueData>();
 
     [Header("단골 설정")]
+    [Min(0)] [SerializeField] private int _requiredAffinity = 2;
     [Tooltip("단골이 된 특별 손님이 마감 뒤 처음 만났을 때 하는 대사입니다.")]
     [TextArea] [SerializeField] private string _firstAfterHoursDialogue;
     [Tooltip("첫 대화 이후에 하는 대사입니다. 비워둘 수 있습니다.")]
@@ -47,6 +48,7 @@ public class CCustomerSO : ScriptableObject
     public string CustomerName => _customerName;
     public CCustomer CustomerPrefab => _customerPrefab;
     public bool IsSpecialCustomer => _isSpecialCustomer;
+    public int RequiredAffinity => Mathf.Max(0, _requiredAffinity);
     public IReadOnlyList<CustomerDialogueData> Orders => _customerLists;
     public string FirstAfterHoursDialogue => _firstAfterHoursDialogue;
     public string RepeatAfterHoursDialogue => _repeatAfterHoursDialogue;

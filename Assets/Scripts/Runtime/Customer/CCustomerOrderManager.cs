@@ -130,9 +130,9 @@ public class CCustomerOrderManager : MonoBehaviour
     /// <remarks>
     /// 같은 목록을 재사용하므로 이전 결과는 남기지 않습니다.
     /// 초기화된 손님과 기존 잔류 판정을 사용합니다. 결과 조회가 손님 상태를 바꾸면 안 됩니다.
-    /// 설정이 없을 때 결과는 빈 목록입니다. 호출부는 빈 목록을 만들어 전달합니다.
+    /// 각 손님의 RequiredAffinity를 사용합니다. 호출부는 재사용할 결과 목록을 전달합니다.
     /// </remarks>
-    public void CollectAfterHoursGuests(CRegularCustomerSettingsSO settings, List<CCustomer> result)
+    public void CollectAfterHoursGuests(List<CCustomer> result)
     {
         // TODO: 이번 마감에 남을 손님을 result에 담아 주세요.
     }
