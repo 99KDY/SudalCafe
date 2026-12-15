@@ -42,6 +42,7 @@ public class CCafeOtter : MonoBehaviour
     [SerializeField] private Camera _workCamera;
     [SerializeField] private GameObject _workUI;
     [SerializeField] private Transform _afterHoursGuestSpot;
+    [SerializeField] private Transform _secondAfterHoursGuestSpot;
     [SerializeField] private bool _useBusinessCycle;
     [SerializeField] private Transform _standAnchor;
     [SerializeField] private BoxCollider _entryArea;
@@ -75,7 +76,7 @@ public class CCafeOtter : MonoBehaviour
     [SerializeField, Min(0.1f)] private float _titleTransitionTime = 1.35f;
 
     private readonly List<CCustomer> _afterHoursGuests = new List<CCustomer>();
-    private CCustomerActor _afterHoursActor;
+    private readonly List<CCustomerActor> _afterHoursActors = new List<CCustomerActor>(2);
     private EMode _mode;
     private float _floorY;
     private Vector3 _station;
@@ -155,32 +156,43 @@ public class CCafeOtter : MonoBehaviour
         }
     }
 
-    private void ShowAfterHoursGuest(IReadOnlyList<CCustomer> guests)
+    private void ShowAfterHoursGuests(IReadOnlyList<CCustomer> guests)
     {
-        ClearAfterHoursGuest();
-        if (_afterHoursGuestSpot == null) return;
-
+        ClearAfterHoursGuests();
         foreach (CCustomer guest in guests)
         {
             CCustomerActor prefab = guest?.CustomerData?.ActorPrefab;
             if (prefab == null) continue;
 
-            // 홀 자리 하나에는 외형이 있는 첫 손님만 세움
-            _afterHoursActor = Instantiate(prefab, _afterHoursGuestSpot, false);
-            break;
+            Transform spot = _afterHoursActors.Count == 0
+                ? _afterHoursGuestSpot : _secondAfterHoursGuestSpot;
+            if (spot == null) break;
+            _afterHoursActors.Add(Instantiate(prefab, spot, false));
+            if (_afterHoursActors.Count == 2) break;
         }
     }
 
-    private void ClearAfterHoursGuest()
+    private void SetAfterHoursGuestsVisible(bool visible)
     {
-        if (_afterHoursActor == null) return;
-        Destroy(_afterHoursActor.gameObject);
-        _afterHoursActor = null;
+        foreach (CCustomerActor actor in _afterHoursActors)
+        {
+            if (actor != null) actor.gameObject.SetActive(visible);
+        }
+    }
+
+    private void ClearAfterHoursGuests()
+    {
+        SetAfterHoursGuestsVisible(false);
+        foreach (CCustomerActor actor in _afterHoursActors)
+        {
+            if (actor != null) Destroy(actor.gameObject);
+        }
+        _afterHoursActors.Clear();
     }
 
     private void OnDestroy()
     {
-        ClearAfterHoursGuest();
+        ClearAfterHoursGuests();
         _businessUI?.RecipeBook?.Close();
         if (_shooting != null) _shooting.Launched -= OnLaunch;
         if (_audioSettings != null) Destroy(_audioSettings.gameObject);
@@ -202,7 +214,7 @@ public class CCafeOtter : MonoBehaviour
             ReturnToHall();
             _afterHoursGuests.Clear();
             _workUI.GetComponentInChildren<CCustomerOrderManager>(true)?.CollectAfterHoursGuests(_afterHoursGuests);
-            ShowAfterHoursGuest(_afterHoursGuests);
+            ShowAfterHoursGuests(_afterHoursGuests);
             return;
         }
 
@@ -387,7 +399,7 @@ public class CCafeOtter : MonoBehaviour
         if (!CanInstallMachines || IsHallModalOpen || !CanStartBusiness(manager)
             || (manager.NeedsOpeningWaterSetup && !_shooting.CanSetUpOpeningWater)) return;
 
-        if (_afterHoursActor != null) _afterHoursActor.gameObject.SetActive(false);
+        SetAfterHoursGuestsVisible(false);
         _mode = EMode.InstallingMachines;
         _controller.enabled = false;
         _hallCamera.gameObject.SetActive(false);
@@ -499,7 +511,7 @@ public class CCafeOtter : MonoBehaviour
 
         if (manager != null && manager.TryOpenBusiness(menu, CanStartSecondDay, CanStartThirdDay))
         {
-            ClearAfterHoursGuest();
+            ClearAfterHoursGuests();
             _afterHoursGuests.Clear();
             _workUI.GetComponentInChildren<CCustomerOrderManager>(true)?.BeginBusinessDay();
             _businessUI?.Menu?.FinishSelection(true);
@@ -559,7 +571,7 @@ public class CCafeOtter : MonoBehaviour
         transform.position = position;
         _controller.enabled = true;
         _mode = EMode.Hall;
-        if (_afterHoursActor != null) _afterHoursActor.gameObject.SetActive(true);
+        SetAfterHoursGuestsVisible(true);
         if (_useBusinessCycle && changeMusic) CSoundManager.Instance?.PlayBGM(EBackgroundSound.CafeClosed);
         SetWorkView(false);
         CGameManager manager = CGameManager.Instance;
