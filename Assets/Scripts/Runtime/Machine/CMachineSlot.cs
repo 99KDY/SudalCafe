@@ -14,6 +14,7 @@ public class CMachineSlot : MonoBehaviour
     private const float _contactHalfWidth = 0.40f;
     private bool _isUpgraded;
     private bool _useEnhancedOutput;
+    private bool _shownEnhancedOutput;
 
     public string SlotId => _slotId;
     public CMachine InstalledMachine => _installedMachine;
@@ -27,19 +28,23 @@ public class CMachineSlot : MonoBehaviour
         && CGameManager.Instance?.AreUpgradesUnlocked == true
         && CGameManager.Instance.IsMachineAvailable(_machineData.EnhancedCondition);
 
+    public bool CanUseEnhancedOutput => HasMachine && _isUpgraded && _machineData?.EnhancedOutput != null
+        && (CGameManager.Instance == null || CGameManager.Instance.IsMachineAvailable(_machineData.EnhancedCondition));
+
+    private bool UsesEnhancedOutput => _useEnhancedOutput && CanUseEnhancedOutput;
+
     public EMachineAvailable OutputCondition => _machineData == null ? EMachineAvailable.None
-        : _useEnhancedOutput ? _machineData.EnhancedCondition : _machineData.InstallationCondition;
+        : UsesEnhancedOutput ? _machineData.EnhancedCondition : _machineData.InstallationCondition;
 
     public CIngredientSO OutputIngredient
     {
         get
         {
-            if (!HasMachine || _machineData == null)
-            {
-                return null;
-            }
-
-            return _useEnhancedOutput ? _machineData.EnhancedOutput : _machineData.BasicOutput;
+            if (!HasMachine || _machineData == null) return null;
+            if (UsesEnhancedOutput) return _machineData.EnhancedOutput;
+            CGameManager manager = CGameManager.Instance;
+            return manager == null || manager.IsMachineAvailable(_machineData.InstallationCondition)
+                ? _machineData.BasicOutput : null;
         }
     }
 
@@ -135,7 +140,7 @@ public class CMachineSlot : MonoBehaviour
         if (data == null || data.BasicModeling == null || data.BasicOutput == null) return false;
         if (!available.HasFlag(data.InstallationCondition)) return false;
         if (!saved.upgraded) return !saved.enhancedOutput;
-        return data.UpgradeAvailable && data.EnhancedOutput != null && available.HasFlag(data.EnhancedCondition);
+        return data.UpgradeAvailable && data.EnhancedOutput != null;
     }
 
     // 설치, 강화, 출력 모드는 각각 별개다. 강화 후 일반 우유로 돌려놓은 경우도 그대로 복원.
@@ -188,7 +193,7 @@ public class CMachineSlot : MonoBehaviour
 
     public bool TryToggleOutputMode()
     {
-        if (!HasMachine || !_isUpgraded)
+        if (!CanUseEnhancedOutput)
         {
             return false;
         }
@@ -200,7 +205,15 @@ public class CMachineSlot : MonoBehaviour
     private void SetOutputMode(bool enhanced)
     {
         _useEnhancedOutput = enhanced;
-        _installedMachine.SetEnhancedMode(enhanced);
+        _shownEnhancedOutput = UsesEnhancedOutput;
+        _installedMachine.SetEnhancedMode(_shownEnhancedOutput);
+    }
+
+    private void LateUpdate()
+    {
+        if (!HasMachine || _shownEnhancedOutput == UsesEnhancedOutput) return;
+        _shownEnhancedOutput = UsesEnhancedOutput;
+        _installedMachine.SetEnhancedMode(_shownEnhancedOutput);
     }
 
     private CMachine SpawnMachine(CMachine prefab)

@@ -162,9 +162,9 @@ public class CMachineManageUI : MonoBehaviour
 
     private void ApplyAction()
     {
-        if (_state == HoldState.Waiting && _slot.TryToggleOutputMode())
+        if (_state == HoldState.Waiting && _slot.IsUpgraded)
         {
-            CGameManager.Instance?.SaveCheckpoint();
+            if (_slot.TryToggleOutputMode()) CGameManager.Instance?.SaveCheckpoint();
             ShowFeedback();
         }
         else if (_state == HoldState.Choosing)

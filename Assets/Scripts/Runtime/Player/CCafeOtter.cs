@@ -497,7 +497,7 @@ public class CCafeOtter : MonoBehaviour
         _workCamera.ResetProjectionMatrix();
         yield return null;
 
-        if (manager != null && manager.TryOpenBusiness(menu, CanStartSecondDay))
+        if (manager != null && manager.TryOpenBusiness(menu, CanStartSecondDay, CanStartThirdDay))
         {
             ClearAfterHoursGuest();
             _afterHoursGuests.Clear();
@@ -566,7 +566,7 @@ public class CCafeOtter : MonoBehaviour
         CanStartSecondDay = manager?.IsPreparingSecondDay == true && !manager.NeedsOpeningWaterSetup
             && _shooting.TryGetAmericanoLaunchPosition(out _americanoLaunchPosition);
         CanStartThirdDay = manager?.IsPreparingThirdDay == true && !manager.NeedsOpeningMilkSetup
-            && _shooting.HasInstalledMachines(CGameManager.OpeningMachines | EMachineAvailable.Milk);
+            && _shooting.CanMakeThirdDayTutorialDrinks();
         CanStartFifthDay = manager?.IsPreparingFifthDay == true
             && _shooting.TryGetEspressoLaunchPosition(out _conPannaLaunchPosition);
         SetMotion(EMotion.Idle);
