@@ -2,6 +2,7 @@ using UnityEngine;
 
 public class CMachineSlot : MonoBehaviour
 {
+    [SerializeField] private string _slotId;
     [SerializeField] private Transform _machineAnchor;
 
     [SerializeField] private CMachine _installedMachine;
@@ -14,6 +15,7 @@ public class CMachineSlot : MonoBehaviour
     private bool _isUpgraded;
     private bool _useEnhancedOutput;
 
+    public string SlotId => _slotId;
     public CMachine InstalledMachine => _installedMachine;
     public bool HasMachine => _installedMachine != null;
     public bool IsUpgraded => _isUpgraded;
@@ -108,6 +110,43 @@ public class CMachineSlot : MonoBehaviour
         Gizmos.color = OutputIngredient != null ? Color.green : Color.gray;
         Gizmos.DrawCube((start + end) * 0.5f, size);
         Gizmos.color = previousColor;
+    }
+
+    public MachineSaveData Capture()
+    {
+        return new MachineSaveData
+        {
+            slotId = _slotId,
+            machineId = HasMachine ? _machineData.Id : 0,
+            upgraded = _isUpgraded,
+            enhancedOutput = _useEnhancedOutput
+        };
+    }
+
+    public bool CanRestore(MachineSaveData saved, EMachineAvailable available)
+    {
+        if (_machineAnchor == null || saved.slotId != _slotId) return false;
+        if (saved.machineId == 0) return !saved.upgraded && !saved.enhancedOutput;
+
+        CMachineSO data = CMachineSO.FindById(saved.machineId);
+        if (data == null || data.BasicModeling == null || data.BasicOutput == null) return false;
+        if (!available.HasFlag(data.InstallationCondition)) return false;
+        if (!saved.upgraded) return !saved.enhancedOutput;
+        return data.UpgradeAvailable && data.EnhancedOutput != null && available.HasFlag(data.EnhancedCondition);
+    }
+
+    // 설치, 강화, 출력 모드는 각각 별개다. 강화 후 일반 우유로 돌려놓은 경우도 그대로 복원.
+    public void Restore(MachineSaveData saved)
+    {
+        TryRemove();
+        if (saved.machineId == 0) return;
+
+        _machineData = CMachineSO.FindById(saved.machineId);
+        CMachine prefab = saved.upgraded && _machineData.EnhancedModeling != null
+            ? _machineData.EnhancedModeling : _machineData.BasicModeling;
+        _installedMachine = SpawnMachine(prefab);
+        _isUpgraded = saved.upgraded;
+        SetOutputMode(saved.enhancedOutput);
     }
 
     public bool TryInstall(CMachine machinePrefab, CMachineSO machineData = null)

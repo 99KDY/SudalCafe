@@ -57,6 +57,12 @@ public class CMachineSO : ScriptableObject
         if (force || !_isBuilded) BuildInternal();
     }
 
+    public static CMachineSO FindById(int id)
+    {
+        Build();
+        return _machineDictionary.TryGetValue(id, out CMachineSO data) ? data : null;
+    }
+
     public static void CollectAvailableOutputs(EMachineAvailable available, HashSet<CIngredientSO> outputs)
     {
         outputs.Clear();

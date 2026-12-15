@@ -32,7 +32,6 @@ public sealed class CCafeOpeningTutorialUI
     private const float UnlockHeight = 296f;
     private RectTransform _unlockOverlay;
     private RectTransform _unlockPanel;
-    private int _acknowledgedUnlockDay;
     private int _visibleUnlockDay;
     private RawImage _unlockIcon;
     private TextMeshProUGUI _unlockTitle;
@@ -48,7 +47,7 @@ public sealed class CCafeOpeningTutorialUI
                 return 0;
 
             int day = manager.CurrentDay;
-            return day > _acknowledgedUnlockDay && day <= 3 ? day : 0;
+            return day > manager.AcknowledgedUnlockDay && day <= 3 ? day : 0;
         }
     }
 
@@ -137,7 +136,7 @@ public sealed class CCafeOpeningTutorialUI
         UnlockLabel("Label", buttonImage.rectTransform, font, "확인", 23f, Vector2.zero, new Vector2(120f, 34f));
         button.onClick.AddListener(() =>
         {
-            _acknowledgedUnlockDay = _visibleUnlockDay;
+            CGameManager.Instance.AcknowledgeUnlock(_visibleUnlockDay);
             _unlockOverlay.gameObject.SetActive(false);
             CSoundManager.Instance?.PlaySE(EEffectSound.UIClick);
         });

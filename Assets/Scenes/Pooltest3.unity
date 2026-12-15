@@ -351,6 +351,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c0a8ba38bebceac4ca76c202d6d6448d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  _slotId: S1
   _machineAnchor: {fileID: 2077458666}
   _installedMachine: {fileID: 0}
   _machineData: {fileID: 0}
@@ -534,6 +535,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c0a8ba38bebceac4ca76c202d6d6448d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  _slotId: S2
   _machineAnchor: {fileID: 16147987}
   _installedMachine: {fileID: 0}
   _machineData: {fileID: 0}
@@ -5287,6 +5289,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c0a8ba38bebceac4ca76c202d6d6448d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  _slotId: N3
   _machineAnchor: {fileID: 991911180}
   _installedMachine: {fileID: 0}
   _machineData: {fileID: 0}
@@ -5756,6 +5759,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c0a8ba38bebceac4ca76c202d6d6448d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  _slotId: N1
   _machineAnchor: {fileID: 1229491711}
   _installedMachine: {fileID: 0}
   _machineData: {fileID: 0}
@@ -6005,6 +6009,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c0a8ba38bebceac4ca76c202d6d6448d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  _slotId: N2
   _machineAnchor: {fileID: 2050859614}
   _installedMachine: {fileID: 0}
   _machineData: {fileID: 0}
@@ -6338,6 +6343,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c0a8ba38bebceac4ca76c202d6d6448d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  _slotId: E3
   _machineAnchor: {fileID: 779852023}
   _installedMachine: {fileID: 0}
   _machineData: {fileID: 0}
@@ -7643,6 +7649,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c0a8ba38bebceac4ca76c202d6d6448d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  _slotId: S3
   _machineAnchor: {fileID: 851344319}
   _installedMachine: {fileID: 0}
   _machineData: {fileID: 0}
@@ -8300,6 +8307,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c0a8ba38bebceac4ca76c202d6d6448d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  _slotId: E2
   _machineAnchor: {fileID: 1875738424}
   _installedMachine: {fileID: 519928024}
   _machineData: {fileID: 11400000, guid: dcd83b3151a4dc64c8bace2c93a0344f, type: 2}
@@ -8317,6 +8325,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: c0a8ba38bebceac4ca76c202d6d6448d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  _slotId: E1
   _machineAnchor: {fileID: 2029324250}
   _installedMachine: {fileID: 0}
   _machineData: {fileID: 0}

@@ -164,16 +164,19 @@ public class CMachineManageUI : MonoBehaviour
     {
         if (_state == HoldState.Waiting && _slot.TryToggleOutputMode())
         {
+            CGameManager.Instance?.SaveCheckpoint();
             ShowFeedback();
         }
         else if (_state == HoldState.Choosing)
         {
             if (_action == MachineAction.Upgrade && _slot.TryUpgrade())
             {
+                CGameManager.Instance?.SaveCheckpoint();
                 ShowFeedback();
             }
             else if (_action == MachineAction.Sell && _slot.TryRemove())
             {
+                CGameManager.Instance?.SaveCheckpoint();
                 _feedback = "판매 완료";
                 _feedbackUntil = Time.unscaledTime + 1.25f;
             }

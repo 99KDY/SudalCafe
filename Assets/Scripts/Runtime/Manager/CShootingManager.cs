@@ -176,6 +176,7 @@ public class CShootingManager : MonoBehaviour
         && (_machineManageUI == null || !_machineManageUI.IsHolding)
         && (_whippedCreamExperiment == null || !_whippedCreamExperiment.IsDragging);
 
+    public IReadOnlyList<CMachineSlot> MachineSlots => _machineSlots;
     public bool HasMachinePlacement => _machinePlacementUI != null;
 
     public void CollectInstalledIngredients(HashSet<CIngredientSO> ingredients)
