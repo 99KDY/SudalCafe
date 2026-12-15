@@ -330,6 +330,25 @@ public class CGameManager : MonoBehaviour
         CheckpointSaveFailed = !CSaveManager.TrySave(_savePath, data);
     }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    internal bool CanSkipTutorialForDebug =>
+        UsesStoryProgression && BusinessState == EBusinessState.Closed && CurrentDay < SparklingMachineUnlockNight;
+
+    internal bool TrySkipTutorialForDebug()
+    {
+        if (!CanSkipTutorialForDebug) return false;
+
+        // 건너뛴 진행은 이번 실행에서만 사용한다.
+        _canSave = false;
+        CheckpointSaveFailed = false;
+        CurrentDay = SparklingMachineUnlockNight;
+        AcknowledgedUnlockDay = CurrentDay;
+        _openingWaterPlaced = true;
+        _openingMilkPlaced = true;
+        return true;
+    }
+#endif
+
     public static bool IsTutorialUnlockNight(int day)
         => day == 1 || day == 2 || day == WhippedCreamUnlockNight
             || day == TeaAndShopUnlockNight || day == ChocolateUnlockNight || day == MatchaAndSteamUnlockNight

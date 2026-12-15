@@ -367,6 +367,21 @@ public class CCafeOtter : MonoBehaviour
         SetTransitionUI(true);
     }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    internal bool CanStartDayTenForDebug =>
+        !IsHallModalOpen && CanStartBusiness(CGameManager.Instance)
+        && CGameManager.Instance.CanSkipTutorialForDebug;
+
+    internal void StartDayTenForDebug()
+    {
+        if (!CanStartDayTenForDebug || !CGameManager.Instance.TrySkipTutorialForDebug()) return;
+
+        SetMotion(EMotion.Idle);
+        // 9일차 밤의 해금을 적용한 뒤 일반 개점 흐름으로 10일차를 연다.
+        StartBusinessTransition(CGameManager.Instance, null);
+    }
+#endif
+
     public void TryStartBusiness()
     {
         CGameManager manager = CGameManager.Instance;
