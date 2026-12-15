@@ -94,6 +94,9 @@ public class CCafeBusinessUI : MonoBehaviour
         CreateDayLabel(overlayRoot);
         CreateInstallationButton(overlayRoot, otter);
         CreateSaveRetryButton(overlayRoot);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        CreateDebugDayTenButton(overlayRoot);
+#endif
         if (_mobileSafeArea != null)
         {
             ((RectTransform)_startButton.transform).SetParent(overlayRoot, false);
@@ -108,6 +111,7 @@ public class CCafeBusinessUI : MonoBehaviour
         _resetCupButton.onClick.AddListener(shooting.ResetFromUI);
         if (_debugCloseButton != null)
         {
+            _debugCloseButton.transform.SetParent(overlayRoot, false);
             _debugCloseButton.onClick.AddListener(PlayClick);
             _debugCloseButton.onClick.AddListener(() => DebugCloseBusiness(shooting));
         }
@@ -157,6 +161,39 @@ public class CCafeBusinessUI : MonoBehaviour
         label.raycastTarget = false;
         CCafeSecondaryButton.ApplyLabel(label);
     }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    private Button _debugDayTenButton;
+
+    private void CreateDebugDayTenButton(RectTransform parent)
+    {
+        var image = new GameObject("Debug Day Ten", typeof(Image)).GetComponent<Image>();
+        image.gameObject.layer = parent.gameObject.layer;
+        RectTransform rect = image.rectTransform;
+        rect.SetParent(parent, false);
+        rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.one;
+        rect.sizeDelta = new Vector2(228f, 62f);
+        CCafeSecondaryButton.ApplySurface(image);
+
+        _debugDayTenButton = image.gameObject.AddComponent<Button>();
+        _debugDayTenButton.targetGraphic = image;
+        _debugDayTenButton.onClick.AddListener(PlayClick);
+        _debugDayTenButton.onClick.AddListener(_otter.StartDayTenForDebug);
+
+        var label = new GameObject("Label", typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
+        label.rectTransform.SetParent(rect, false);
+        label.rectTransform.anchorMin = Vector2.zero;
+        label.rectTransform.anchorMax = Vector2.one;
+        label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
+        label.font = _progressText.font;
+        CCafeSecondaryButton.ApplyLabel(label);
+        label.fontSize = 21f;
+        label.alignment = TextAlignmentOptions.Center;
+        label.text = "10일차 테스트\n저장 안 함";
+        label.raycastTarget = false;
+        image.gameObject.SetActive(false);
+    }
+#endif
 
     private static void PlayClick() => CSoundManager.Instance?.PlaySE(EEffectSound.UIClick);
 
@@ -229,6 +266,14 @@ public class CCafeBusinessUI : MonoBehaviour
             if (_recipeBookButton.gameObject.activeSelf != show) _recipeBookButton.gameObject.SetActive(show);
             _recipeBookButton.interactable = show && _otter.CanOpenRecipeBook;
         }
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (_debugDayTenButton != null)
+        {
+            bool showDayTen = _otter != null && _otter.CanStartDayTenForDebug;
+            if (_debugDayTenButton.gameObject.activeSelf != showDayTen)
+                _debugDayTenButton.gameObject.SetActive(showDayTen);
+        }
+#endif
         bool installing = _otter != null && _otter.IsInstallingMachines;
         bool preparingWater = _otter != null && _otter.IsPreparingWater;
         bool preparingMilk = _otter != null && _otter.IsPreparingMilk;
@@ -427,6 +472,15 @@ public class CCafeBusinessUI : MonoBehaviour
         recipe.localScale = Vector3.one * badgeScale;
         recipe.anchoredPosition = day.anchoredPosition - Vector2.up * (day.rect.height * badgeScale + 12f);
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (_debugDayTenButton != null)
+        {
+            RectTransform skip = (RectTransform)_debugDayTenButton.transform;
+            skip.localScale = Vector3.one * badgeScale;
+            skip.anchoredPosition = recipe.anchoredPosition - Vector2.up * (recipe.rect.height * badgeScale + 12f);
+        }
+#endif
+
         if (_resetCupButton != null)
         {
             RectTransform reset = (RectTransform)_resetCupButton.transform;
@@ -438,8 +492,12 @@ public class CCafeBusinessUI : MonoBehaviour
         if (_debugCloseButton != null)
         {
             RectTransform debug = (RectTransform)_debugCloseButton.transform;
+            debug.anchorMin = debug.anchorMax = debug.pivot = new Vector2(1f, 0f);
             debug.localScale = Vector3.one * scale;
-            debug.anchoredPosition = recipe.anchoredPosition - Vector2.up * (recipe.rect.height * badgeScale + 12f);
+            float bottom = 26f;
+            if (mobile && _resetCupButton != null)
+                bottom += ((RectTransform)_resetCupButton.transform).rect.height * scale + 12f;
+            debug.anchoredPosition = new Vector2(-edge, bottom);
         }
     }
 
