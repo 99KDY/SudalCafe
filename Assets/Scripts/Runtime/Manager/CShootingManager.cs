@@ -493,6 +493,7 @@ public class CShootingManager : MonoBehaviour
 
     private void Update()
     {
+        if (CCafeRecipeBookUI.BlocksGameplayInput) return;
         if (IsSinking)
         {
             AdvanceSink(Time.deltaTime);
@@ -666,7 +667,8 @@ public class CShootingManager : MonoBehaviour
 
     public void ResetFromUI()
     {
-        if (!isActiveAndEnabled || _managingMachines || _cup == null || IsSinking || CAudioSettingsUI.BlocksGameplayInput) return;
+        if (!isActiveAndEnabled || _managingMachines || _cup == null || IsSinking
+            || CAudioSettingsUI.BlocksGameplayInput || CCafeRecipeBookUI.BlocksGameplayInput) return;
 
         if (_machinePlacementUI != null) _machinePlacementUI.Close();
         CancelPointerInput();

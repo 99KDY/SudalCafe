@@ -113,7 +113,13 @@ public class CCafeOtter : MonoBehaviour
     public bool CanInstallMachines => _mode == EMode.Hall && _shooting.HasMachinePlacement
         && CGameManager.Instance != null && !CGameManager.Instance.IsOpeningNight;
     public bool IsHallModalOpen => IsInstallingMachines || IsBusinessMenuOpen
-        || _businessUI?.Upgrades?.IsOpen == true || _businessUI?.IsStoryUnlockPending == true;
+        || _businessUI?.Upgrades?.IsOpen == true || _businessUI?.IsStoryUnlockPending == true
+        || _businessUI?.RecipeBook?.IsOpen == true;
+
+    public bool CanShowRecipeBook => !IsHallModalOpen && (CanStartBusiness(CGameManager.Instance)
+        || (IsWorking && CGameManager.Instance?.CanServeOrders == true && !CAudioSettingsUI.BlocksGameplayInput));
+    public bool CanOpenRecipeBook => CanShowRecipeBook
+        && (!IsWorking || (_shooting != null && (_shooting.CanPlaceMachine || _shooting.InFlight)));
 
     private void Start()
     {
@@ -148,6 +154,7 @@ public class CCafeOtter : MonoBehaviour
 
     private void OnDestroy()
     {
+        _businessUI?.RecipeBook?.Close();
         if (_shooting != null) _shooting.Launched -= OnLaunch;
         if (_audioSettings != null) Destroy(_audioSettings.gameObject);
     }
@@ -166,6 +173,12 @@ public class CCafeOtter : MonoBehaviour
             && CGameManager.Instance.BusinessState == EBusinessState.Closed)
         {
             ReturnToHall();
+            return;
+        }
+
+        if (_businessUI?.RecipeBook?.IsOpen == true)
+        {
+            if (Keyboard.current?.escapeKey.wasPressedThisFrame == true) CloseRecipeBook();
             return;
         }
 
@@ -358,6 +371,22 @@ public class CCafeOtter : MonoBehaviour
         _shooting.EndMachineInstallation();
         ReturnToHall(false);
         SetTransitionUI(true);
+    }
+
+    public void TryOpenRecipeBook()
+    {
+        if (!CanOpenRecipeBook || _businessUI == null) return;
+        if (!IsWorking) SetMotion(EMotion.Idle);
+        _businessUI.OpenRecipeBook(IsWorking);
+        _audioSettings?.SetEntryVisible(false);
+    }
+
+    public void CloseRecipeBook()
+    {
+        if (_businessUI?.RecipeBook?.IsOpen != true) return;
+        CSoundManager.Instance?.PlaySE(EEffectSound.UIClick);
+        _businessUI.RecipeBook.Close();
+        _audioSettings?.SetEntryVisible(true);
     }
 
     public void TryOpenUpgradeMenu()

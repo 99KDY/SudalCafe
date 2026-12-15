@@ -130,7 +130,7 @@ public sealed class CWhippedCreamExperiment : MonoBehaviour, IBeginDragHandler, 
     {
         if (IsDragging || e.button != PointerEventData.InputButton.Left || !CanUseWhip
             || !IsOverSource(e.pressPosition) || _tray == null || _shooting == null || !_shooting.CanPlaceMachine
-            || CAudioSettingsUI.BlocksGameplayInput
+            || CAudioSettingsUI.BlocksGameplayInput || CCafeRecipeBookUI.BlocksGameplayInput
             || CGameManager.Instance.BusinessState != EBusinessState.Open) return;
 
         _pointerId = e.pointerId;
