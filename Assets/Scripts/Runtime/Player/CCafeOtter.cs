@@ -408,6 +408,7 @@ public class CCafeOtter : MonoBehaviour
 
         if (manager != null && manager.TryOpenBusiness(menu, CanStartSecondDay))
         {
+            _workUI.GetComponentInChildren<CCustomerOrderManager>(true)?.BeginBusinessDay();
             _businessUI?.Menu?.FinishSelection(true);
             _controller.enabled = false;
             if (manager.IsSecondDay) _shooting.SetTutorialLaunchPosition(_americanoLaunchPosition);

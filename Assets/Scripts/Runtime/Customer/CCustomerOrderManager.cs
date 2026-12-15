@@ -158,8 +158,9 @@ public class CCustomerOrderManager : MonoBehaviour
         return false;
     }
 
-    private void OnEnable()
+    public void BeginBusinessDay()
     {
+        EnsureCustomersLoaded();
         foreach (CCustomer customer in _customers) customer.BeginBusinessDay();
     }
 
