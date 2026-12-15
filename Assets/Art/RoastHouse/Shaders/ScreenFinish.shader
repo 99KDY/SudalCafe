@@ -273,6 +273,8 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
             #pragma vertex vert_img
             #pragma fragment frag
 
+            static const float GUEST_INK_CLASS = 8;
+
             sampler2D _ShadeTex;
             sampler2D _FogTex;
             sampler2D _GlowTex;
@@ -311,6 +313,9 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
 
                 float4 nc = tex2D(_InkNormals, uv);
                 float cls = floor(nc.a + .5);
+
+                if (cls == GUEST_INK_CLASS) return float4(col, 1);
+
                 float3 p0 = PaintView(uv);
                 float3 n0 = normalize(nc.xyz);
                 float dist = length(p0);
@@ -329,7 +334,7 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
                         float4 ni = tex2D(_InkNormals, uv + o);
                         float ci = floor(ni.a + .5);
 
-                        if (abs(ci - 2) < .5 && abs(cls - 2) > .5) continue;
+                        if (ci == GUEST_INK_CLASS || (abs(ci - 2) < .5 && abs(cls - 2) > .5)) continue;
 
                         float3 pi = PaintView(uv + o);
                         float far = step(pi.z, p0.z - 1e-4);
