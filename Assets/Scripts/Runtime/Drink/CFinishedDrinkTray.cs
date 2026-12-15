@@ -310,11 +310,11 @@ public class CFinishedDrinkTray : MonoBehaviour
         _cupModels[index].position = position + Vector3.up * _cupBottomOffsets[index];
     }
 
-    public void HighlightHandToppingSlots(CDrinkSO baseDrink, Vector2 point)
+    public void HighlightHandToppingSlots(System.Func<CDrinkSO, CDrinkSO> resolveTopping, Vector2 point)
     {
         for (int i = 0; i < Capacity; i++)
         {
-            _slots[i].color = CanTopSlot(i, baseDrink)
+            _slots[i].color = CanTopSlot(i, resolveTopping)
                 ? new Color32(255, 205, 118, Contains(_slots[i], point) ? (byte)128 : (byte)58)
                 : Color.clear;
         }
@@ -326,14 +326,15 @@ public class CFinishedDrinkTray : MonoBehaviour
             if (slot != null) slot.color = Color.clear;
     }
 
-    public bool TryApplyHandTopping(Vector2 point, CDrinkSO baseDrink, CDrinkSO finishedDrink)
+    public bool TryApplyHandTopping(Vector2 point, System.Func<CDrinkSO, CDrinkSO> resolveTopping)
     {
-        if (!isActiveAndEnabled || !CanUseTray || IsDragging || baseDrink == null || finishedDrink == null
-            || baseDrink == finishedDrink || !new Rect(0f, 0f, Screen.width, Screen.height).Contains(point)
+        if (!isActiveAndEnabled || !CanUseTray || IsDragging || resolveTopping == null
+            || !new Rect(0f, 0f, Screen.width, Screen.height).Contains(point)
             || (_customer != null && _customer.IsOverActiveOrder(point))) return false;
 
-        int index = FindNearestSlot(point, baseDrink);
+        int index = FindNearestSlot(point, resolveTopping);
         if (index < 0) return false;
+        CDrinkSO finishedDrink = resolveTopping(_drinks[index]);
 
         PrepareCupModel(index, finishedDrink.Model, _sourceCup, finishedDrink);
         _drinks[index] = finishedDrink;
@@ -342,8 +343,9 @@ public class CFinishedDrinkTray : MonoBehaviour
         return true;
     }
 
-    private bool CanTopSlot(int index, CDrinkSO baseDrink) => baseDrink != null && _sourceCup != null
-        && _drinks[index] == baseDrink && index != _transferSlot && _cupModels[index] != null;
+    private bool CanTopSlot(int index, System.Func<CDrinkSO, CDrinkSO> resolveTopping)
+        => _sourceCup != null && _drinks[index] != null && index != _transferSlot && _cupModels[index] != null
+            && resolveTopping(_drinks[index]) != null;
 
     public bool TryBeginDrag(Vector2 point)
     {
@@ -359,14 +361,14 @@ public class CFinishedDrinkTray : MonoBehaviour
     }
 
     // 카메라 각도에 따라 두 슬롯의 터치 영역이 겹치면 가까운 잔을 선택합니다.
-    private int FindNearestSlot(Vector2 point, CDrinkSO baseDrink = null)
+    private int FindNearestSlot(Vector2 point, System.Func<CDrinkSO, CDrinkSO> resolveTopping = null)
     {
         int nearest = -1;
         float bestDistance = float.PositiveInfinity;
         for (int i = 0; i < Capacity; i++)
         {
             if (_drinks[i] == null || i == _transferSlot
-                || (baseDrink != null && !CanTopSlot(i, baseDrink)) || !Contains(_slots[i], point)) continue;
+                || (resolveTopping != null && !CanTopSlot(i, resolveTopping)) || !Contains(_slots[i], point)) continue;
 
             Vector2 center = RectTransformUtility.WorldToScreenPoint(null, _slots[i].rectTransform.position);
             float distance = (center - point).sqrMagnitude;

@@ -27,3 +27,5 @@ MonoBehaviour:
     _customerOrder: {fileID: 11400000, guid: 60170cf575da41dab20051efacd1b133, type: 2}
   - _customerDialogue:
     _customerOrder: {fileID: 11400000, guid: 8a21725d329376a49b0f7b2cd585ddf1, type: 2}
+  - _customerDialogue:
+    _customerOrder: {fileID: 11400000, guid: 9d6792437f66496c8289cd6e4d40b1c9, type: 2}

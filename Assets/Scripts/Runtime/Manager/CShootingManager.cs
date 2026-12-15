@@ -182,13 +182,18 @@ public class CShootingManager : MonoBehaviour
     public void CollectInstalledIngredients(HashSet<CIngredientSO> ingredients)
     {
         ingredients.Clear();
+        CGameManager manager = CGameManager.Instance;
         foreach (CMachineSlot slot in _machineSlots)
         {
             if (slot == null || !slot.HasMachine || slot.MachineData == null) continue;
 
             CMachineSO data = slot.MachineData;
-            if (data.BasicOutput != null) ingredients.Add(data.BasicOutput);
-            if (slot.IsUpgraded && data.EnhancedOutput != null) ingredients.Add(data.EnhancedOutput);
+            if (data.BasicOutput != null && data.InstallationCondition != EMachineAvailable.WhippedCream
+                && (manager == null || manager.IsMachineAvailable(data.InstallationCondition)))
+                ingredients.Add(data.BasicOutput);
+            if (slot.IsUpgraded && data.EnhancedOutput != null
+                && (manager == null || manager.IsMachineAvailable(data.EnhancedCondition)))
+                ingredients.Add(data.EnhancedOutput);
         }
 
         if (_whippedCreamExperiment != null && _whippedCreamExperiment.CanUseHandWhip)
@@ -307,18 +312,30 @@ public class CShootingManager : MonoBehaviour
         return (installed & required) == required;
     }
 
+    public bool TryGetTutorialWhipPoint(out Vector2 point)
+    {
+        point = default;
+        return _whippedCreamExperiment != null && _whippedCreamExperiment.TryGetSourcePoint(out point);
+    }
+
     public bool TryGetAmericanoLaunchPosition(out Vector3 position)
+        => TryGetTutorialLaunchPosition(true, out position);
+
+    public bool TryGetEspressoLaunchPosition(out Vector3 position)
+        => TryGetTutorialLaunchPosition(false, out position);
+
+    private bool TryGetTutorialLaunchPosition(bool americano, out Vector3 position)
     {
         position = _startPosition;
-        if (!HasInstalledMachines(CGameManager.OpeningMachines)) return false;
-        if (TryGetTutorialRoute(position, true, out _, out _)) return true;
+        if (!HasInstalledMachines(americano ? CGameManager.OpeningMachines : EMachineAvailable.Coffee)) return false;
+        if (TryGetTutorialRoute(position, americano, out _, out _)) return true;
 
         // 기본 위치에서 경로가 없으면 레일의 다른 출발 위치도 확인.
         const int railSteps = 16;
         for (int i = 0; i <= railSteps; i++)
         {
             position.z = Mathf.Lerp(_centerBounds.yMin, _centerBounds.yMax, i / (float)railSteps);
-            if (TryGetTutorialRoute(position, true, out _, out _)) return true;
+            if (TryGetTutorialRoute(position, americano, out _, out _)) return true;
         }
 
         return false;
@@ -367,7 +384,6 @@ public class CShootingManager : MonoBehaviour
         Vector3[] points, out Vector3 first, out Vector3 second)
     {
         first = second = default;
-        if (drinkId == CGameManager.OpeningEspressoId && (_openingCoffeeSlot == null || !_openingCoffeeSlot.HasMachine)) return 0;
 
         bool americano = drinkId == CGameManager.OpeningAmericanoId;
         float bestScore = float.PositiveInfinity;
@@ -1061,9 +1077,16 @@ public class CShootingManager : MonoBehaviour
         }
 
         hitMachine = nearestSlot != null && nearestSlot.HasMachine;
-        CIngredientSO ingredient = nearestSlot != null ? nearestSlot.OutputIngredient : null;
-        return _whippedCreamExperiment != null && _whippedCreamExperiment.ReplacesMachineContact(ingredient)
-            ? null : ingredient;
+        if (!hitMachine || nearestSlot.OutputCondition == EMachineAvailable.WhippedCream) return null;
+
+        CGameManager manager = CGameManager.Instance;
+        if (manager != null && !manager.IsMachineAvailable(nearestSlot.OutputCondition))
+        {
+            // 이전 저장에서 얻은 강화 모드는 재해금 전까지 기본 재료만 제공한다.
+            CMachineSO data = nearestSlot.MachineData;
+            return data != null && manager.IsMachineAvailable(data.InstallationCondition) ? data.BasicOutput : null;
+        }
+        return nearestSlot.OutputIngredient;
     }
 
     private void UpdatePredictedDrink()

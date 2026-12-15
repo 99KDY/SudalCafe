@@ -39,27 +39,28 @@ public class CCustomerOrderManager : MonoBehaviour
 
     public void BindShooting(CShootingManager shooting) => _shooting = shooting;
 
-    private EMachineAvailable RefreshAvailableIngredients(CGameManager manager)
+    private void RefreshAvailableIngredients(CGameManager manager)
     {
         if (manager?.UsesStoryProgression == true && _shooting != null)
         {
             _shooting.CollectInstalledIngredients(_availableIngredients);
-            return manager.AvailableMachines;
+            return;
         }
 
         EMachineAvailable available = manager?.UsesStoryProgression == true
             ? manager.AvailableMachines : _orderMachineAvailability;
         CMachineSO.CollectAvailableOutputs(available, _availableIngredients);
-        return available;
+        if (_whippedCreamExperiment != null && _whippedCreamExperiment.CanUseHandWhip)
+            _availableIngredients.Add(_whippedCreamExperiment.HandWhipIngredient);
     }
 
     public HashSet<CDrinkSO> GetCraftableMenu(IEnumerable<CDrinkSO> drinks)
     {
-        EMachineAvailable available = RefreshAvailableIngredients(CGameManager.Instance);
+        RefreshAvailableIngredients(CGameManager.Instance);
         var result = new HashSet<CDrinkSO>();
         foreach (CDrinkSO drink in drinks)
         {
-            if (CanMakeDrink(drink, available)) result.Add(drink);
+            if (CanMakeDrink(drink)) result.Add(drink);
         }
         return result;
     }
@@ -141,7 +142,7 @@ public class CCustomerOrderManager : MonoBehaviour
     {
         EnsureCustomersLoaded();
         CGameManager manager = CGameManager.Instance;
-        EMachineAvailable available = RefreshAvailableIngredients(manager);
+        RefreshAvailableIngredients(manager);
 
         // 영업 첫 주문은 일반 손님이라, 특별 손님 메뉴만 골랐으면 첫 주문이 들어오지 않음
         foreach (CCustomer customer in _customers)
@@ -150,7 +151,7 @@ public class CCustomerOrderManager : MonoBehaviour
             foreach (CustomerDialogueData order in customer.CustomerData.Orders)
             {
                 CDrinkSO drink = order?.CustomerOrder;
-                if (menu.Contains(drink) && CanMakeDrink(drink, available)
+                if (menu.Contains(drink) && CanMakeDrink(drink)
                     && (manager?.IsOpeningNight != true || CGameManager.IsOpeningDrink(drink))) return true;
             }
         }
@@ -201,7 +202,7 @@ public class CCustomerOrderManager : MonoBehaviour
 
         if (!customer.TryStartOrder(orderIndex)) return;
         CustomerDialogueData order = customer.CurrentOrder;
-        if (!tutorialOrder || manager?.IsThirdDay != true)
+        if (!tutorialOrder || (manager?.IsThirdDay != true && manager?.IsFifthDay != true))
             _ordersIssuedInCycle = (_ordersIssuedInCycle + 1) % (NormalOrdersPerCycle + 1);
 
         _orders[emptyIndex] = customer;
@@ -228,7 +229,7 @@ public class CCustomerOrderManager : MonoBehaviour
         orderIndex = -1;
         hasCraftableOrder = false;
         CGameManager manager = CGameManager.Instance;
-        EMachineAvailable available = RefreshAvailableIngredients(manager);
+        RefreshAvailableIngredients(manager);
 
         _eligibleCustomers.Clear();
         _eligibleMenuIndices.Clear();
@@ -245,7 +246,7 @@ public class CCustomerOrderManager : MonoBehaviour
                 CDrinkSO drink = menus[menuIndex]?.CustomerOrder;
                 bool onMenu = preferredDrinkId >= 0 ? drink?.Id == preferredDrinkId
                     : manager == null || manager.IsDrinkOnDailyMenu(drink);
-                if (!onMenu || !CanMakeDrink(drink, available)) continue;
+                if (!onMenu || !CanMakeDrink(drink)) continue;
 
                 // 주문 중이어도 만들 수 있는 메뉴가 있으면 이번 특별 손님 차례는 기다림
                 hasCraftableOrder = true;
@@ -267,10 +268,10 @@ public class CCustomerOrderManager : MonoBehaviour
         return true;
     }
 
-    private bool CanMakeDrink(CDrinkSO drink, EMachineAvailable available)
+    private bool CanMakeDrink(CDrinkSO drink)
     {
         if (drink == null || (_whippedCreamExperiment != null
-            && !_whippedCreamExperiment.CanFinishRecipe(drink, available))) return false;
+            && !_whippedCreamExperiment.CanFinishRecipe(drink))) return false;
         int ingredientCount = (drink.Ingredients?.Length ?? 0) + (drink.FinishingIngredients?.Length ?? 0);
         return ingredientCount > 0 && CanMakeWithAvailableIngredients(drink.Ingredients)
             && CanMakeWithAvailableIngredients(drink.FinishingIngredients);
