@@ -46,7 +46,7 @@ public class CCustomerOrderManager : MonoBehaviour
             _shooting.CollectInstalledIngredients(_availableIngredients);
             return;
         }
-
+        
         EMachineAvailable available = manager?.UsesStoryProgression == true
             ? manager.AvailableMachines : _orderMachineAvailability;
         CMachineSO.CollectAvailableOutputs(available, _availableIngredients);
@@ -136,6 +136,18 @@ public class CCustomerOrderManager : MonoBehaviour
     public void CollectAfterHoursGuests(List<CCustomer> result)
     {
         // TODO: 이번 마감에 남을 손님을 result에 담아 주세요.
+        if (result == null) return;                 // 손님정보을 담을 리스트가 없으면 남을 손님 없음
+        result.Clear();
+        EnsureCustomersLoaded();                    // 손님 정보 목록(데이터) 확인
+
+        foreach (CCustomer customer in _customers)  // 모든 손님을 확인
+        {
+            if (customer == null) continue;         // 손님 오브젝트가 없으면 건너뜀
+            if (customer.CanStayAfterClosing())
+            {
+                result.Add(customer);
+            }
+        }
     }
 
     public bool HasCraftableRegularOrder(HashSet<CDrinkSO> menu)
