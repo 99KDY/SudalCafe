@@ -24,6 +24,8 @@ public enum EEffectSound
     DrinkDiscard,
     UIClick,
     FeverStart,
+    DrinkComplete,
+    DrinkPerfect,
 }
 
 [Serializable]
@@ -325,6 +327,15 @@ public class CSoundManager : MonoBehaviour
         float volume = _seDict.TryGetValue(EEffectSound.CupWallBounce, out var effect) ? effect.volume : 0.55f;
         _effectSource.PlayOneShot(clip, volume);
         return true;
+    }
+
+    public void PlayDrinkCompletion(bool perfect)
+    {
+        EEffectSound soundType = perfect ? EEffectSound.DrinkPerfect : EEffectSound.DrinkComplete;
+        if (!_seDict.TryGetValue(soundType, out var effect) || effect.audioClip == null)
+            soundType = EEffectSound.CupCatch;
+
+        PlaySE(soundType);
     }
 
     public void PlaySE(EEffectSound soundType)

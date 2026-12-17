@@ -443,9 +443,7 @@ public class CCustomerOrderManager : MonoBehaviour
         _orders[servedIndex] = null;
         _orderCards[servedIndex].gameObject.SetActive(false);
         CSoundManager.Instance?.PlaySE(EEffectSound.ServeSuccess);
-        int ingredientCount = drink.Ingredients?.Length ?? 0;
-        bool minimumBounce = ingredientCount > 0 && bounceCount == ingredientCount;
-        manager?.RecordServedOrder(drink.SellPrice, drink.Id, minimumBounce);
+        manager?.RecordServedOrder(drink.SellPrice, drink.Id, drink.IsMinimumBounce(bounceCount));
         _customerFloor?.Served(customer, drink);
         return true;
     }

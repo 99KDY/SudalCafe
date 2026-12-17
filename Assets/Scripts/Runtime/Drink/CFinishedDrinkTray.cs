@@ -14,6 +14,7 @@ public class CFinishedDrinkTray : MonoBehaviour
     private const float TransferPause = 0.10f;
     private const float TransferDuration = 0.42f;
     private const float TransferLift = 0.25f;
+    private const float PerfectPopupDuration = 1f;
     private static readonly Vector2 SlotSize = new Vector2(166f, 86f);
     private static readonly Color DiscardColor = new Color32(109, 46, 36, 238);
     private static readonly Color DiscardHover = new Color32(166, 65, 43, 255);
@@ -28,6 +29,8 @@ public class CFinishedDrinkTray : MonoBehaviour
     private readonly Image[] _slots = new Image[MaxSlots];
     private readonly Image[] _icons = new Image[MaxSlots];
     private readonly TextMeshProUGUI[] _names = new TextMeshProUGUI[MaxSlots];
+    private readonly TextMeshProUGUI[] _perfectPopups = new TextMeshProUGUI[MaxSlots];
+    private readonly float[] _perfectPopupEnds = new float[MaxSlots];
     private readonly Transform[] _cupModels = new Transform[MaxSlots];
     private readonly CDrink[] _modelPrefabs = new CDrink[MaxSlots];
     private readonly MeshRenderer[][] _cupMeshes = new MeshRenderer[MaxSlots][];
@@ -109,6 +112,45 @@ public class CFinishedDrinkTray : MonoBehaviour
     {
         PositionSlots();
         if (IsTransferring && !_handCarry) AdvanceTransfer(Time.deltaTime);
+        for (int i = 0; i < Capacity; i++)
+        {
+            TextMeshProUGUI popup = _perfectPopups[i];
+            if (popup == null || !popup.enabled) continue;
+
+            float remaining = _perfectPopupEnds[i] - Time.unscaledTime;
+            popup.alpha = Mathf.Clamp01(remaining / PerfectPopupDuration);
+            popup.enabled = remaining > 0f;
+        }
+    }
+
+    private void FinishDrink(int index)
+    {
+        RefreshSlot(index);
+        bool perfect = _drinks[index].IsMinimumBounce(_bounceCounts[index]);
+        CSoundManager.Instance?.PlayDrinkCompletion(perfect);
+        if (perfect) ShowPerfectPopup(index);
+    }
+
+    private void ShowPerfectPopup(int index)
+    {
+
+        TextMeshProUGUI popup = _perfectPopups[index];
+        if (popup == null)
+        {
+            popup = CreateLabel(_slots[index].rectTransform, Vector2.up * 54f);
+            popup.name = "Perfect Drink";
+            popup.rectTransform.sizeDelta = new Vector2(176f, 38f);
+            popup.fontSize = 26f;
+            popup.color = new Color32(74, 43, 26, 255);
+            popup.outlineColor = new Color32(255, 236, 183, 255);
+            popup.outlineWidth = 0.2f;
+            _perfectPopups[index] = popup;
+        }
+
+        popup.text = "완벽한 제조!";
+        popup.alpha = 1f;
+        popup.enabled = true;
+        _perfectPopupEnds[index] = Time.unscaledTime + PerfectPopupDuration;
     }
 
     private void AdvanceTransfer(float deltaTime)
@@ -123,8 +165,7 @@ public class CFinishedDrinkTray : MonoBehaviour
         {
             _cupModels[index].position = destination;
             _transferSlot = -1;
-            RefreshSlot(index);
-            CSoundManager.Instance?.PlaySE(EEffectSound.CupCatch);
+            FinishDrink(index);
             return;
         }
 
@@ -210,8 +251,7 @@ public class CFinishedDrinkTray : MonoBehaviour
         _handCarry = false;
         _transferSlot = -1;
         PlaceCupModel(index, GetSlotPosition(index));
-        RefreshSlot(index);
-        CSoundManager.Instance?.PlaySE(EEffectSound.CupCatch);
+        FinishDrink(index);
     }
 
     private void PrepareCupModel(int index, CDrink prefab, Transform sourceCup, CDrinkSO handFinished = null)
@@ -341,7 +381,7 @@ public class CFinishedDrinkTray : MonoBehaviour
         PrepareCupModel(index, finishedDrink.Model, _sourceCup, finishedDrink);
         _drinks[index] = finishedDrink;
         PlaceCupModel(index, GetSlotPosition(index));
-        RefreshSlot(index);
+        FinishDrink(index);
         return true;
     }
 
@@ -461,6 +501,7 @@ public class CFinishedDrinkTray : MonoBehaviour
         for (int i = 0; i < MaxSlots; i++)
         {
             if (_slots[i] != null) RefreshSlot(i);
+            if (_perfectPopups[i] != null) _perfectPopups[i].enabled = false;
         }
     }
 
