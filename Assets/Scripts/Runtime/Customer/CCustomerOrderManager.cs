@@ -154,7 +154,7 @@ public class CCustomerOrderManager : MonoBehaviour
         foreach (CCustomer customer in _customers)  // 모든 손님을 확인
         {
             if (customer == null) continue;         // 손님 오브젝트가 없으면 건너뜀
-            if (customer.CanStayAfterClosing())
+            if (customer.CanStayAfterClosing())     // 이번 마감에 남을 수 있는 손님이면 결과 목록에 추가
             {
                 result.Add(customer);
             }
