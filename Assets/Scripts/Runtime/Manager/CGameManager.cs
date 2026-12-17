@@ -185,22 +185,36 @@ public class CGameManager : MonoBehaviour
             && (data == null || ValidateCheckpoint(data, slots, out _));
     }
 
-    public bool TryStartSlot(int slot, IReadOnlyList<CMachineSlot> slots, int sceneHandle)
+    public enum SlotStartResult
+    {
+        Started,
+        Unavailable,
+        ReadFailed,
+        InitialWriteFailed,
+    }
+
+    public SlotStartResult TryStartSlot(int slot, IReadOnlyList<CMachineSlot> slots, int sceneHandle)
     {
         // 슬롯 이동은 타이틀에서 새로 열린 씬에서만 한다.
-        if (!SupportsSaveSlots || _startedSceneHandle == sceneHandle || !CSaveManager.IsValidSlot(slot)) return false;
+        if (!SupportsSaveSlots || _startedSceneHandle == sceneHandle || !CSaveManager.IsValidSlot(slot)) return SlotStartResult.Unavailable;
 
         var slotIds = new HashSet<string>();
         foreach (CMachineSlot machineSlot in slots)
         {
             if (machineSlot == null || string.IsNullOrEmpty(machineSlot.SlotId) || !slotIds.Add(machineSlot.SlotId))
-                return false;
+                return SlotStartResult.Unavailable;
         }
 
-        string path = CSaveManager.GetSavePath(slot);
-        if (!CSaveManager.TryLoad(path, out CSaveData data)) return false;
+        SlotStartResult result = StartSlotFromPath(CSaveManager.GetSavePath(slot), slots, sceneHandle);
+        if (result == SlotStartResult.Started) CSaveManager.RememberStartedSlot(slot);
+        return result;
+    }
+
+    private SlotStartResult StartSlotFromPath(string path, IReadOnlyList<CMachineSlot> slots, int sceneHandle)
+    {
+        if (!CSaveManager.TryLoad(path, out CSaveData data)) return SlotStartResult.ReadFailed;
         Dictionary<string, MachineSaveData> machines = null;
-        if (data != null && !ValidateCheckpoint(data, slots, out machines)) return false;
+        if (data != null && !ValidateCheckpoint(data, slots, out machines)) return SlotStartResult.ReadFailed;
         if (data == null)
         {
             data = new CSaveData
@@ -213,7 +227,7 @@ public class CGameManager : MonoBehaviour
             };
             for (int i = 0; i < _upgradeLevels.Length; i++) data.upgrades.Add((ECafeUpgrade)i, 0);
             foreach (CMachineSlot machineSlot in slots) data.machines.Add(machineSlot.Capture());
-            if (!CSaveManager.TrySave(path, data)) return false;
+            if (!CSaveManager.TrySave(path, data, replaceExisting: false)) return SlotStartResult.InitialWriteFailed;
         }
 
         _canSave = false;
@@ -229,8 +243,8 @@ public class CGameManager : MonoBehaviour
         _saveSlots = slots;
         _startedSceneHandle = sceneHandle;
         _canSave = true;
-        CSaveManager.RememberStartedSlot(slot);
-        return true;
+        CheckpointSaveFailed = false;
+        return SlotStartResult.Started;
     }
 
     private bool ValidateCheckpoint(CSaveData data, IReadOnlyList<CMachineSlot> slots,
@@ -426,13 +440,13 @@ public class CGameManager : MonoBehaviour
         if (NeedsOpeningMilkSetup) _openingMilkPlaced = true;
     }
 
-    public bool TryOpenBusiness(IReadOnlyCollection<CDrinkSO> menu = null, bool openingRecipesReady = false,
-        bool thirdDayRecipesReady = false)
+    internal bool TryPrepareBusiness(IReadOnlyCollection<CDrinkSO> menu, bool openingRecipesReady,
+        bool thirdDayRecipesReady, out HashSet<CDrinkSO> nextMenu)
     {
+        nextMenu = null;
         if (BusinessState == EBusinessState.Open || (IsPreparingThirdDay && (NeedsOpeningMilkSetup || !thirdDayRecipesReady)))
             return false;
 
-        HashSet<CDrinkSO> nextMenu;
         if (IsOpeningNight || IsPreparingSecondDay)
         {
             bool first = IsOpeningNight;
@@ -452,7 +466,12 @@ public class CGameManager : MonoBehaviour
         }
 
         SaveCheckpoint();
-        if (CheckpointSaveFailed) return false;
+        return !CheckpointSaveFailed;
+    }
+
+    internal bool OpenPreparedBusiness(HashSet<CDrinkSO> nextMenu)
+    {
+        if (BusinessState != EBusinessState.Closed) return false;
         _dailyMenu = nextMenu;
         CurrentDay++;
 

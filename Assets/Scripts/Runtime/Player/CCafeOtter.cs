@@ -159,19 +159,26 @@ public class CCafeOtter : MonoBehaviour
         }
     }
 
-    private void ShowAfterHoursGuests(IReadOnlyList<CCustomer> guests)
+    private void ShowAfterHoursGuests(IReadOnlyList<CCustomer> guests, CCustomerOrderManager orders)
     {
         ClearAfterHoursGuests();
         foreach (CCustomer guest in guests)
         {
-            CCustomerActor prefab = guest?.CustomerData?.ActorPrefab;
-            if (prefab == null) continue;
+            if (guest == null) continue;
+            CCustomerActor staying = orders?.TakeAfterHoursActor(guest);
+            if (staying != null)
+            {
+                _afterHoursActors.Add(staying);
+                continue;
+            }
+
+            CCustomerActor prefab = guest.CustomerData?.ActorPrefab;
+            if (prefab == null || _afterHoursActors.Count >= 2) continue;
 
             Transform spot = _afterHoursActors.Count == 0
                 ? _afterHoursGuestSpot : _secondAfterHoursGuestSpot;
-            if (spot == null) break;
+            if (spot == null) continue;
             _afterHoursActors.Add(Instantiate(prefab, spot, false));
-            if (_afterHoursActors.Count == 2) break;
         }
     }
 
@@ -214,10 +221,12 @@ public class CCafeOtter : MonoBehaviour
         if (_useBusinessCycle && _mode == EMode.Work && CGameManager.Instance != null
             && CGameManager.Instance.BusinessState == EBusinessState.Closed)
         {
-            ReturnToHall();
+            var orders = _workUI.GetComponentInChildren<CCustomerOrderManager>(true);
             _afterHoursGuests.Clear();
-            _workUI.GetComponentInChildren<CCustomerOrderManager>(true)?.CollectAfterHoursGuests(_afterHoursGuests);
-            ShowAfterHoursGuests(_afterHoursGuests);
+            orders?.CollectAfterHoursGuests(_afterHoursGuests);
+            ShowAfterHoursGuests(_afterHoursGuests, orders);
+            orders?.CloseCustomerFloor();
+            ReturnToHall();
             return;
         }
 
@@ -337,11 +346,22 @@ public class CCafeOtter : MonoBehaviour
     {
         if (_mode != EMode.Title || CAudioSettingsUI.BlocksGameplayInput || _titleSaveSlots?.IsOpen == true) return;
 
-        if (_titleSaveSlots != null && !CGameManager.Instance.TryStartSlot(_titleSaveSlots.SelectedSlot,
-            _shooting.MachineSlots, gameObject.scene.handle))
+        if (_titleSaveSlots != null)
         {
-            _titleSaveSlots.Open("시작할 수 없어요. 슬롯 상태를 확인해 주세요.");
-            return;
+            CGameManager.SlotStartResult result = CGameManager.Instance.TryStartSlot(
+                _titleSaveSlots.SelectedSlot, _shooting.MachineSlots, gameObject.scene.handle);
+            if (result != CGameManager.SlotStartResult.Started)
+            {
+                _titleSaveSlots.Open(result switch
+                {
+                    CGameManager.SlotStartResult.ReadFailed =>
+                        "저장 데이터를 읽을 수 없어요. 파일 상태와 게임 버전을 확인하거나 다른 슬롯을 선택해 주세요.",
+                    CGameManager.SlotStartResult.InitialWriteFailed =>
+                        "새 게임을 저장하지 못했어요. 저장 공간과 쓰기 권한을 확인한 뒤 다시 시작해 주세요.",
+                    _ => "시작할 수 없어요. 슬롯 상태를 확인해 주세요.",
+                });
+                return;
+            }
         }
         _titleSaveSlots = null;
         _mode = EMode.EnteringHall;
@@ -507,9 +527,17 @@ public class CCafeOtter : MonoBehaviour
 
     private void StartBusinessTransition(CGameManager manager, HashSet<CDrinkSO> menu)
     {
+        if (manager == null || !manager.TryPrepareBusiness(menu, CanStartSecondDay, CanStartThirdDay,
+            out HashSet<CDrinkSO> nextMenu))
+        {
+            _businessUI?.Menu?.FinishSelection(false);
+            SetTransitionUI(true);
+            return;
+        }
+
         _mode = EMode.EnteringBusiness;
         SetTransitionUI(false);
-        StartCoroutine(EnterBusinessFromHall(manager, menu));
+        StartCoroutine(EnterBusinessFromHall(manager, nextMenu));
     }
 
     private IEnumerator EnterBusinessFromHall(CGameManager manager, HashSet<CDrinkSO> menu)
@@ -527,7 +555,7 @@ public class CCafeOtter : MonoBehaviour
         _workCamera.ResetProjectionMatrix();
         yield return null;
 
-        if (manager != null && manager.TryOpenBusiness(menu, CanStartSecondDay, CanStartThirdDay))
+        if (manager != null && manager.OpenPreparedBusiness(menu))
         {
             ClearAfterHoursGuests();
             _afterHoursGuests.Clear();

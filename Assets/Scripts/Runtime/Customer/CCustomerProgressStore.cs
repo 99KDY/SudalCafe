@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using UnityEngine;
 
 internal static class CCustomerProgressStore
@@ -36,9 +36,23 @@ internal static class CCustomerProgressStore
         ClearSession();
         foreach (CustomerSaveData customer in customers)
         {
-            AffinityByCustomerId[customer.customerId] = customer.affinity;
-            if (customer.firstDialogueSeen) FirstAfterHoursDialogueSeenByCustomerId.Add(customer.customerId);
+            if (customer.customerId >= 56 && customer.customerId <= 59) continue;
+            RestoreCustomer(customer.customerId, customer);
         }
+
+        // v1 저장의 이전 ID만 옮기고 이미 새 ID가 있으면 그 기록을 우선한다.
+        foreach (CustomerSaveData customer in customers)
+        {
+            if (customer.customerId < 56 || customer.customerId > 59) continue;
+            int newId = customer.customerId - 45;
+            if (!AffinityByCustomerId.ContainsKey(newId)) RestoreCustomer(newId, customer);
+        }
+    }
+
+    private static void RestoreCustomer(int id, CustomerSaveData customer)
+    {
+        AffinityByCustomerId[id] = customer.affinity;
+        if (customer.firstDialogueSeen) FirstAfterHoursDialogueSeenByCustomerId.Add(id);
     }
 
     public static int GetAffinity(int customerId)

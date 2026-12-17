@@ -500,12 +500,15 @@ public class CShootingManager : MonoBehaviour
 
     private void Update()
     {
-        if (CCafeRecipeBookUI.BlocksGameplayInput) return;
-        if (IsSinking)
+        if (CCafeRecipeBookUI.BlocksGameplayInput)
         {
-            AdvanceSink(Time.deltaTime);
+            if (_finishedDrinks != null && _finishedDrinks.IsDragging) CancelPointerInput();
             return;
         }
+
+        bool sinking = IsSinking;
+        bool flight = InFlight;
+        bool trayInputOnly = sinking || flight || (_finishedDrinks != null && _finishedDrinks.IsTransferring);
 
         bool mobile = UnityEngine.Device.Application.isMobilePlatform;
         if (_touchInputEnabled != mobile)
@@ -516,7 +519,7 @@ public class CShootingManager : MonoBehaviour
 
         bool settingsBlockInput = CAudioSettingsUI.BlocksGameplayInput;
         Keyboard keys = mobile || settingsBlockInput ? null : Keyboard.current;
-        if (!_managingMachines && keys != null && keys.rKey.wasPressedThisFrame)
+        if (!sinking && !_managingMachines && keys != null && keys.rKey.wasPressedThisFrame)
         {
             ResetFromUI();
             return;
@@ -528,20 +531,29 @@ public class CShootingManager : MonoBehaviour
             return;
         }
 
-        RefreshCupAvailability();
+        // 발사한 컵의 움직임을 먼저 처리하고, 선반에 안착한 잔은 계속 조작할 수 있다.
+        if (sinking)
+        {
+            AdvanceSink(Time.deltaTime);
+        }
+        else
+        {
+            RefreshCupAvailability();
+        }
 
-        // 컵 이동중
-        if (_nextPathPoint > 0)
+        if (!sinking && flight)
         {
             float wait = Mathf.Min(_launchDelay, Time.deltaTime);
             _launchDelay -= wait;
             float moveTime = Time.deltaTime - wait;
             if (moveTime > 0f) MoveCup(moveTime);
-
-            return;
         }
 
-        if (settingsBlockInput) return;
+        if (settingsBlockInput)
+        {
+            if (_finishedDrinks != null && _finishedDrinks.IsDragging) CancelPointerInput();
+            return;
+        }
 
         if (_whippedCreamExperiment != null && _whippedCreamExperiment.IsDragging)
         {
@@ -568,7 +580,7 @@ public class CShootingManager : MonoBehaviour
         if (pressed && (CAudioSettingsUI.IsOverEntry(pointer)
             || (_whippedCreamExperiment != null && _whippedCreamExperiment.IsOverSource(pointer)))) return;
 
-        if (_machineManageUI != null && _machineManageUI.IsHolding)
+        if (!trayInputOnly && _machineManageUI != null && _machineManageUI.IsHolding)
         {
             if (keys != null && keys.escapeKey.wasPressedThisFrame)
             {
@@ -593,11 +605,14 @@ public class CShootingManager : MonoBehaviour
             else
                 _finishedDrinks.UpdateDrag(pointer, released);
 
-            RefreshCupAvailability();
+            if (!trayInputOnly) RefreshCupAvailability();
             return;
         }
 
         if (pressed && held && _finishedDrinks != null && _finishedDrinks.TryBeginDrag(pointer)) return;
+
+        // 컵이 이번 프레임에 돌아와도 제조 중에 들어온 클릭으로 새 조준을 시작하지 않는다.
+        if (trayInputOnly) return;
 
         // 드래그 상태가 없는데, 클릭한거도 아니면 빠져나가기
         if (!pressed && _dragMode == DragMode.None)

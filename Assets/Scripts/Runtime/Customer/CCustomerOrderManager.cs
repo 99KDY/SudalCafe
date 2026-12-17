@@ -9,6 +9,7 @@ public class CCustomerOrderManager : MonoBehaviour
     private const int NormalOrdersPerCycle = 3;
     private const float OrderDelay = 3f;
     private const float CardGap = 12f;
+    private static readonly Vector2 GuestCardSize = new Vector2(310f, 102f);
 
     [SerializeField] private CCustomerSO[] _customerCatalog;
     [SerializeField] private CWhippedCreamExperiment _whippedCreamExperiment;
@@ -36,6 +37,15 @@ public class CCustomerOrderManager : MonoBehaviour
     private bool _customersLoaded;
 
     private CShootingManager _shooting;
+    private CCustomerFloor _customerFloor;
+    private Vector2 _orderCardSize;
+    private readonly int[] _positionedOrders = new int[MaxOrders];
+    private readonly Vector2[] _guestPoints = new Vector2[MaxOrders];
+
+    public CCustomerActor TakeAfterHoursActor(CCustomer customer)
+        => _customerFloor != null ? _customerFloor.TakeAfterHoursActor(customer) : null;
+
+    public void CloseCustomerFloor() => _customerFloor?.CloseBusiness();
 
     public void BindShooting(CShootingManager shooting) => _shooting = shooting;
 
@@ -83,7 +93,8 @@ public class CCustomerOrderManager : MonoBehaviour
 
         // 업그레이드로 주문 한도가 늘어나도 같은 카드 배치를 씀
         RectTransform firstCard = _orderBackground.rectTransform;
-        float spacing = firstCard.rect.height + CardGap;
+        _orderCardSize = firstCard.rect.size;
+        float spacing = _orderCardSize.y + CardGap;
         int nameIndex = _customerNameLabel != null ? _customerNameLabel.transform.GetSiblingIndex() : -1;
         int labelIndex = _orderLabel.transform.GetSiblingIndex();
         for (int i = 1; i < MaxOrders; i++)
@@ -109,7 +120,7 @@ public class CCustomerOrderManager : MonoBehaviour
         if (_customersLoaded) return;
         _customersLoaded = true;
 
-        // 손님 모델은 아직 띄우지 않고, 주문 상태를 들고 있을 오브젝트만 만듦
+        // 손님별 주문 상태는 여기서 만들고, 낮 외형은 씬의 Customer Floor가 따로 관리한다.
         var catalog = _customerCatalog != null && _customerCatalog.Length > 0
             ? _customerCatalog : Resources.LoadAll<CCustomerSO>("SODatas/CustomerSO");
         // ID를 안 넣었거나 이미 같은 번호의 손님이 있으면 건너뜀
@@ -174,11 +185,23 @@ public class CCustomerOrderManager : MonoBehaviour
     public void BeginBusinessDay()
     {
         EnsureCustomersLoaded();
+        _customerFloor = FindObjectOfType<CCustomerFloor>();
+        if (_customerFloor != null && _customerFloor.gameObject.scene != gameObject.scene) _customerFloor = null;
+        _customerFloor?.Clear();
         foreach (CCustomer customer in _customers) customer.BeginBusinessDay();
     }
 
     private void Update()
     {
+        if (_customerFloor != null)
+        {
+            for (int i = 0; i < _orders.Length; i++)
+            {
+                if (_orders[i] != null && !_orderCards[i].gameObject.activeSelf
+                    && _customerFloor.IsAtOrderSpot(_orders[i])) ShowOrderCard(i);
+            }
+        }
+
         CGameManager manager = CGameManager.Instance;
         if (manager != null && !manager.IsTakingOrders)
         {
@@ -230,7 +253,64 @@ public class CCustomerOrderManager : MonoBehaviour
         {
             _orderLabels[emptyIndex].text = customerName + "\n" + speech;
         }
-        _orderCards[emptyIndex].gameObject.SetActive(true);
+        if (_customerFloor == null || !_customerFloor.StartOrder(customer, emptyIndex, capacity)) ShowOrderCard(emptyIndex);
+    }
+
+    private void LateUpdate()
+    {
+        if (_customerFloor == null) return;
+
+        var parent = (RectTransform)_orderBackground.transform.parent;
+        Rect safe = Screen.safeArea;
+        RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, safe.min, null, out Vector2 min);
+        RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, safe.max, null, out Vector2 max);
+        const float edge = 12f;
+        Vector2 whip = default;
+        bool whipVisible = _whippedCreamExperiment != null && _whippedCreamExperiment.TryGetSourcePoint(out Vector2 whipScreen)
+            && RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, whipScreen, null, out whip);
+        float top = max.y - 128f;
+        if (whipVisible) top = Mathf.Min(top, whip.y - 81f);
+        float bottom = min.y + 64f;
+        int count = 0;
+        for (int i = 0; i < _orders.Length; i++)
+        {
+            if (_orders[i] == null || !_orderCards[i].gameObject.activeSelf
+                || !_customerFloor.TryGetOrderScreenPoint(_orders[i], out Vector2 screen)) continue;
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, screen, null, out _guestPoints[i]);
+            _positionedOrders[count++] = i;
+        }
+
+        if (count == 0) return;
+        float width = GuestCardSize.x;
+        float height = GuestCardSize.y;
+        float half = height * 0.5f;
+        float ceiling = top - half;
+        for (int row = 0; row < count; row++)
+        {
+            int i = _positionedOrders[row];
+            var rect = _orderCards[i].rectTransform;
+            Vector2 point = _guestPoints[i];
+            float roomForRemaining = bottom + half + (count - row - 1) * (height + CardGap);
+            float y = Mathf.Clamp(point.y, roomForRemaining, ceiling);
+            ceiling = y - height - CardGap;
+
+            float right = Mathf.Min(point.x - edge, max.x - edge);
+
+            rect.anchorMin = rect.anchorMax = parent.pivot;
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = new Vector2(right - width * 0.5f, y);
+            rect.sizeDelta = new Vector2(width, height);
+
+            // 이미지의 꼬리만 오른쪽을 향하게 하고 글자는 원래 방향으로 보이게 한다.
+            rect.localScale = new Vector3(-1f, 1f, 1f);
+            if (_customerNames[i] != null) _customerNames[i].rectTransform.localScale = rect.localScale;
+            _orderLabels[i].rectTransform.localScale = rect.localScale;
+        }
+    }
+
+    private void ShowOrderCard(int index)
+    {
+        _orderCards[index].gameObject.SetActive(true);
         CSoundManager.Instance?.PlaySE(EEffectSound.OrderAppear);
     }
 
@@ -251,6 +331,7 @@ public class CCustomerOrderManager : MonoBehaviour
 
             // 카드에 올라간 손님은 주문 상태와 카드가 함께 정리될 때까지 기다림.
             bool hasActiveOrder = candidate.CurrentOrder != null || System.Array.IndexOf(_orders, candidate) >= 0;
+            hasActiveOrder |= _customerFloor != null && !_customerFloor.CanOrder(candidate);
             int menuStart = _eligibleMenuIndices.Count;
             var menus = candidate.CustomerData.Orders;
             for (int menuIndex = 0; menuIndex < menus.Count; menuIndex++)
@@ -335,7 +416,11 @@ public class CCustomerOrderManager : MonoBehaviour
                 return i;
         }
 
-        return -1;
+        CCustomer guest = _customerFloor != null ? _customerFloor.FindOrderGuestAt(screenPosition) : null;
+        if (guest == null) return -1;
+
+        int index = System.Array.IndexOf(_orders, guest);
+        return index >= 0 && _orderCards[index].isActiveAndEnabled ? index : -1;
     }
 
     public bool TryServeOrder(CDrinkSO drink)
@@ -361,6 +446,7 @@ public class CCustomerOrderManager : MonoBehaviour
         _orderCards[servedIndex].gameObject.SetActive(false);
         CSoundManager.Instance?.PlaySE(EEffectSound.ServeSuccess);
         if (manager != null) manager.RecordServedOrder(drink.SellPrice, drink.Id);
+        _customerFloor?.Served(customer, drink);
         return true;
     }
 
