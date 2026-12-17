@@ -640,7 +640,7 @@ GameObject:
   - component: {fileID: 6607151713004504607}
   - component: {fileID: 8533806428855907428}
   m_Layer: 0
-  m_Name: Pooltest3WorkUI
+  m_Name: TotalUICanvas
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
