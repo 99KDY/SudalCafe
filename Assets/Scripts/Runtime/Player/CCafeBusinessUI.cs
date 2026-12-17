@@ -35,6 +35,12 @@ public class CCafeBusinessUI : MonoBehaviour
     private Button _recipeBookButton;
     private CCafeOpeningTutorialUI _openingTutorial;
     private CCafeOtter _otter;
+    private TextMeshProUGUI _startLabel;
+    private string _nightStartLabel;
+    private Transform _startCafeIcon;
+    private Sprite _startButtonSprite;
+    private ColorBlock _startButtonColors;
+    private bool _usesWalkButtonStyle;
     private CShootingManager _shooting;
     private CCustomerOrderManager _orders;
     private CCafeTutorialPointerUI _tutorialPointer;
@@ -105,7 +111,15 @@ public class CCafeBusinessUI : MonoBehaviour
 
         StyleStartButton();
         _startButton.onClick.AddListener(PlayClick);
-        _startButton.onClick.AddListener(otter.TryStartBusiness);
+        _startLabel = _startButton.transform.Find("Start Label")?.GetComponent<TextMeshProUGUI>();
+        _nightStartLabel = _startLabel != null ? _startLabel.text : "영업 시작";
+        _startButton.onClick.AddListener(() =>
+        {
+            var manager = CGameManager.Instance;
+            if (manager?.BusinessState == EBusinessState.Closed) otter.TryStartBusiness();
+            else if (otter.IsWorking) otter.TryWalkDuringBusiness();
+            else otter.TryStartManufacturing();
+        });
         _resetCupButton.onClick.AddListener(PlayClick);
         _resetCupButton.onClick.AddListener(shooting.ResetFromUI);
         if (_debugCloseButton != null)
@@ -220,8 +234,30 @@ public class CCafeBusinessUI : MonoBehaviour
         if (_tutorialPointer == null) return;
         var manager = CGameManager.Instance;
         bool clear = !_otter.IsHallModalOpen && !CAudioSettingsUI.BlocksGameplayInput;
+        if (clear && manager?.IsOpeningNight == true && _otter.CanControlHallCamera)
+        {
+            bool mobile = UnityEngine.Device.Application.isMobilePlatform;
+            Vector2 characterScreen = default;
+            if (mobile || _otter.TryGetHallCharacterScreenPoint(out characterScreen))
+            {
+                _tutorialPointer.ShowHallControls(mobile, _moveStick?.transform.parent as RectTransform,
+                    _cameraStick?.transform.parent as RectTransform, characterScreen);
+                return;
+            }
+        }
+
         RectTransform buttonHint = null;
-        if (manager != null && clear && _openingTutorial.IsDialogueVisible)
+        if (clear && IsShowingFirstPoolGuide(manager))
+        {
+            if (_startButton.isActiveAndEnabled && _otter.CanStartManufacturing)
+                buttonHint = (RectTransform)_startButton.transform;
+            else if (_otter.TryGetWorkEntryScreenPoint(out Vector2 entry))
+            {
+                _tutorialPointer.ShowWorkEntry(entry);
+                return;
+            }
+        }
+        if (buttonHint == null && manager != null && clear && _openingTutorial.IsDialogueVisible)
         {
             if (_otter.CanInstallMachines && (manager.NeedsOpeningWaterSetup || manager.NeedsOpeningMilkSetup)
                 && _installationButton.isActiveAndEnabled)
@@ -234,6 +270,10 @@ public class CCafeBusinessUI : MonoBehaviour
         _tutorialPointer.Refresh(manager, _shooting, _otter.IsWorking && clear,
             _otter.IsPreparingWater, buttonHint, _otter.IsPreparingMilk);
     }
+
+    private bool IsShowingFirstPoolGuide(CGameManager manager)
+        => manager != null && manager.IsOpeningDay && manager.IsWaitingForTutorialServe
+            && _otter != null && _otter.IsWalkingDuringBusiness;
 
     private void Refresh()
     {
@@ -286,12 +326,13 @@ public class CCafeBusinessUI : MonoBehaviour
         _openingTutorial?.Refresh(manager, hallModal || (installing && !preparingWater && !preparingMilk)
             || CAudioSettingsUI.BlocksGameplayInput, preparingWater, _otter != null && _otter.CanStartSecondDay,
             mobile, preparingMilk, preparingMilk && _shooting.GetOpeningMilkSlot() != null,
-            _otter != null && _otter.CanStartThirdDay, _otter != null && _otter.CanStartFifthDay);
+            _otter != null && _otter.CanStartThirdDay, _otter != null && _otter.CanStartFifthDay,
+            IsShowingFirstPoolGuide(manager), _otter != null && _otter.IsWorking);
         if (_dayLabel != null && (_displayedDay != manager.CurrentDay || _displayedDayState != manager.BusinessState))
         {
             _displayedDay = manager.CurrentDay;
             _displayedDayState = manager.BusinessState;
-            _dayLabel.text = $"{manager.CurrentDay}일차 {(manager.BusinessState == EBusinessState.Open ? "낮" : "밤")}";
+            _dayLabel.text = $"{manager.CurrentDay}일차 {(manager.BusinessState == EBusinessState.Closed ? "밤" : "낮")}";
         }
         if (_upgradeButton != null)
         {
@@ -305,10 +346,42 @@ public class CCafeBusinessUI : MonoBehaviour
             _balanceText.text = _displayedBalance.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " G";
         }
 
-        if (manager.BusinessState == EBusinessState.Open) RefreshBusinessClock(manager);
+        bool open = manager.BusinessState == EBusinessState.Open;
+        bool preparing = manager.BusinessState == EBusinessState.Preparing;
+        bool closed = manager.BusinessState == EBusinessState.Closed;
+        if (preparing)
+        {
+            _clockText.SetText("영업 준비 {0}초", Mathf.CeilToInt(manager.PreparationTimeLeft));
+            _businessClock.SetValue(manager.PreparationTimeLeft / CGameManager.OpeningPreparationDuration, _clockReadyColor);
+            _feverClockCard.gameObject.SetActive(false);
+            _displayedClosing = null;
+        }
+        else if (open) RefreshBusinessClock(manager);
 
-        bool showHallSticks = mobile && manager.BusinessState == EBusinessState.Closed
-            && _otter != null && _otter.CanControlHallCamera;
+        bool working = _otter != null && _otter.IsWorking;
+        bool canManufacture = _otter != null && _otter.CanStartManufacturing;
+        bool showDayButton = (open || preparing) && !hallModal && !CAudioSettingsUI.BlocksGameplayInput
+            && (canManufacture || (_otter != null && _otter.ShowWalkDuringBusiness));
+        bool showNightButton = closed && !installing && !hallModal && !CAudioSettingsUI.BlocksGameplayInput;
+        bool showStart = showNightButton || showDayButton;
+        if (_startButton.gameObject.activeSelf != showStart) _startButton.gameObject.SetActive(showStart);
+        if (showDayButton) _startButton.interactable = !working || _otter.CanWalkDuringBusiness;
+        SetWalkButtonStyle(working);
+        string startText = closed ? _nightStartLabel : working ? "카페 둘러보기" : "제조 시작";
+        if (_startLabel != null && _startLabel.text != startText) _startLabel.text = startText;
+        if (_startCafeIcon != null && _startCafeIcon.gameObject.activeSelf == working)
+            _startCafeIcon.gameObject.SetActive(!working);
+        if (_startLabel != null)
+        {
+            RectTransform labelRect = _startLabel.rectTransform;
+            Vector2 labelSize = new Vector2(working ? (mobile ? 210f : 190f) : 152f, 52f);
+            Vector2 labelPosition = working && !mobile ? new Vector2(13f, 0f) : Vector2.zero;
+            if (labelRect.sizeDelta != labelSize) labelRect.sizeDelta = labelSize;
+            if (labelRect.anchoredPosition != labelPosition) labelRect.anchoredPosition = labelPosition;
+        }
+
+        _resetCupButton.gameObject.SetActive(mobile && (open || preparing) && working);
+        bool showHallSticks = mobile && _otter != null && _otter.CanControlHallCamera;
         if (_hallSticks.activeSelf != showHallSticks)
         {
             if (!showHallSticks) ResetHallSticks();
@@ -322,11 +395,9 @@ public class CCafeBusinessUI : MonoBehaviour
         _displayedCount = manager.ServedOrders;
         _displayedMobile = mobile;
         _displayedMachineSetup = installing;
-        bool open = _displayedState == EBusinessState.Open;
-        _openPanel.SetActive(open);
-        _closedPanel.SetActive(!open && !installing);
+        _openPanel.SetActive(open || preparing);
+        _closedPanel.SetActive(closed && !installing);
         _keyboardKeycap.SetActive(!mobile);
-        _resetCupButton.gameObject.SetActive(mobile && open);
         if (_debugCloseButton != null) _debugCloseButton.gameObject.SetActive(Debug.isDebugBuild && open);
         _progressText.SetText("서빙 {0}잔", _displayedCount);
     }
@@ -431,6 +502,8 @@ public class CCafeBusinessUI : MonoBehaviour
         colors.colorMultiplier = 1f;
         _startButton.transition = Selectable.Transition.ColorTint;
         _startButton.colors = colors;
+        _startButtonColors = colors;
+        _startButtonSprite = (_startButton.targetGraphic as Image)?.sprite;
         foreach (TextMeshProUGUI label in _startButton.GetComponentsInChildren<TextMeshProUGUI>(true))
             label.color = HUDInk;
 
@@ -438,6 +511,10 @@ public class CCafeBusinessUI : MonoBehaviour
             && labelRect.TryGetComponent(out TextMeshProUGUI title))
         {
             title.fontSize *= 1.25f;
+            title.enableAutoSizing = true;
+            title.enableWordWrapping = false;
+            title.fontSizeMax = title.fontSize;
+            title.fontSizeMin = Mathf.Min(18f, title.fontSizeMax);
             title.alignment = TextAlignmentOptions.Midline;
             labelRect.anchorMin = labelRect.anchorMax = labelRect.pivot = Vector2.one * 0.5f;
             labelRect.anchoredPosition = Vector2.zero;
@@ -446,8 +523,28 @@ public class CCafeBusinessUI : MonoBehaviour
 
         if (_keyboardKeycap != null && _keyboardKeycap.transform is RectTransform keycap)
             keycap.anchoredPosition = new Vector2(-101f, 0f);
-        if (_startButton.transform.Find("Cafe Icon") is RectTransform cafeIcon)
+        _startCafeIcon = _startButton.transform.Find("Cafe Icon");
+        if (_startCafeIcon is RectTransform cafeIcon)
             cafeIcon.anchoredPosition = new Vector2(101f, 0f);
+    }
+
+    private void SetWalkButtonStyle(bool walkingButton)
+    {
+        if (_usesWalkButtonStyle == walkingButton) return;
+        _usesWalkButtonStyle = walkingButton;
+        if (_startButton.targetGraphic is Image image)
+        {
+            if (walkingButton) CCafeSecondaryButton.ApplySurface(image);
+            else
+            {
+                image.sprite = _startButtonSprite;
+                image.type = image.sprite != null && image.sprite.border != Vector4.zero
+                    ? Image.Type.Sliced : Image.Type.Simple;
+                image.pixelsPerUnitMultiplier = 2.3f;
+                image.color = Color.white;
+            }
+        }
+        _startButton.colors = walkingButton ? ColorBlock.defaultColorBlock : _startButtonColors;
     }
 
     private void LayoutHud(bool mobile, bool installing)

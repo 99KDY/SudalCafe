@@ -75,7 +75,7 @@ public class CFinishedDrinkTray : MonoBehaviour
     private int FindFreeSlot() => System.Array.IndexOf(_drinks, null, 0, Capacity);
 
     private static bool CanUseTray => CGameManager.Instance == null
-        || CGameManager.Instance.BusinessState == EBusinessState.Open;
+        || CGameManager.Instance.CanMakeDrinks;
 
     private void Awake()
     {

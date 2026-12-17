@@ -125,7 +125,7 @@ public static class CSaveManager
         }
     }
 
-    public static bool TrySave(string path, CSaveData data)
+    public static bool TrySave(string path, CSaveData data, bool replaceExisting = true)
     {
         string temp = path + ".tmp";
         try
@@ -133,7 +133,7 @@ public static class CSaveManager
             string json = JsonConvert.SerializeObject(data, Formatting.Indented);
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             File.WriteAllText(temp, json);
-            if (File.Exists(path)) File.Replace(temp, path, null);
+            if (replaceExisting && File.Exists(path)) File.Replace(temp, path, null);
             else File.Move(temp, path);
             return true;
         }

@@ -105,7 +105,7 @@ public sealed class CWhippedCreamExperiment : MonoBehaviour, IBeginDragHandler, 
     {
         if (_source == null || _sourceLabel == null) return;
 
-        bool show = CanUseWhip && CGameManager.Instance.BusinessState == EBusinessState.Open;
+        bool show = CanUseWhip && CGameManager.Instance.CanMakeDrinks;
         if (!show && IsDragging) CancelDrag();
         if (_source.gameObject.activeSelf != show) _source.gameObject.SetActive(show);
         if (_sourceLabel.gameObject.activeSelf != show) _sourceLabel.gameObject.SetActive(show);
@@ -131,7 +131,7 @@ public sealed class CWhippedCreamExperiment : MonoBehaviour, IBeginDragHandler, 
         if (IsDragging || e.button != PointerEventData.InputButton.Left || !CanUseWhip
             || !IsOverSource(e.pressPosition) || _tray == null || _shooting == null || !_shooting.CanPlaceMachine
             || CAudioSettingsUI.BlocksGameplayInput || CCafeRecipeBookUI.BlocksGameplayInput
-            || CGameManager.Instance.BusinessState != EBusinessState.Open) return;
+            || !CGameManager.Instance.CanMakeDrinks) return;
 
         _pointerId = e.pointerId;
         _ghost.gameObject.SetActive(true);

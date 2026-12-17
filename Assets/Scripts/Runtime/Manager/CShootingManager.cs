@@ -37,6 +37,8 @@ public class CShootingManager : MonoBehaviour
     [SerializeField] private Camera _viewCamera;
     [SerializeField] private MeshCollider _cupCollider;
     [SerializeField] private BoxCollider _railCollider;
+    [Tooltip("모바일에서 조준을 시작할 수 있도록 컵 둘레를 넓히는 픽셀값 (화면 짧은 변 1080 기준).")]
+    [Min(0f)] [SerializeField] private float _mobileAimPadding = 24f;
     [Header("물 경계")]
     [SerializeField] private BoxCollider _waterArea;
 
@@ -465,6 +467,9 @@ public class CShootingManager : MonoBehaviour
     public event System.Action Launched;
     public bool InFlight => _nextPathPoint > 0;
     public bool IsAiming => _dragMode == DragMode.Aim;
+    public bool CanLeaveWorkStation => !IsBusy && !IsSinking
+        && (_finishedDrinks == null || !_finishedDrinks.IsTransferring)
+        && (_catchCarrier == null || !_catchCarrier.IsBusy);
     public bool IsBusy => !CanPlaceMachine || (_machinePlacementUI != null && _machinePlacementUI.IsOpen);
     public float Charge => _shotCharge;
     public Vector3 AimDirection => new Vector3(_previewDirection.x, 0f, _previewDirection.y);
@@ -500,12 +505,15 @@ public class CShootingManager : MonoBehaviour
 
     private void Update()
     {
-        if (CCafeRecipeBookUI.BlocksGameplayInput) return;
-        if (IsSinking)
+        if (CCafeRecipeBookUI.BlocksGameplayInput)
         {
-            AdvanceSink(Time.deltaTime);
+            if (_finishedDrinks != null && _finishedDrinks.IsDragging) CancelPointerInput();
             return;
         }
+
+        bool sinking = IsSinking;
+        bool flight = InFlight;
+        bool trayInputOnly = sinking || flight || (_finishedDrinks != null && _finishedDrinks.IsTransferring);
 
         bool mobile = UnityEngine.Device.Application.isMobilePlatform;
         if (_touchInputEnabled != mobile)
@@ -516,7 +524,7 @@ public class CShootingManager : MonoBehaviour
 
         bool settingsBlockInput = CAudioSettingsUI.BlocksGameplayInput;
         Keyboard keys = mobile || settingsBlockInput ? null : Keyboard.current;
-        if (!_managingMachines && keys != null && keys.rKey.wasPressedThisFrame)
+        if (!sinking && !_managingMachines && keys != null && keys.rKey.wasPressedThisFrame)
         {
             ResetFromUI();
             return;
@@ -528,20 +536,29 @@ public class CShootingManager : MonoBehaviour
             return;
         }
 
-        RefreshCupAvailability();
+        // 발사한 컵의 움직임을 먼저 처리하고, 선반에 안착한 잔은 계속 조작할 수 있다.
+        if (sinking)
+        {
+            AdvanceSink(Time.deltaTime);
+        }
+        else
+        {
+            RefreshCupAvailability();
+        }
 
-        // 컵 이동중
-        if (_nextPathPoint > 0)
+        if (!sinking && flight)
         {
             float wait = Mathf.Min(_launchDelay, Time.deltaTime);
             _launchDelay -= wait;
             float moveTime = Time.deltaTime - wait;
             if (moveTime > 0f) MoveCup(moveTime);
-
-            return;
         }
 
-        if (settingsBlockInput) return;
+        if (settingsBlockInput)
+        {
+            if (_finishedDrinks != null && _finishedDrinks.IsDragging) CancelPointerInput();
+            return;
+        }
 
         if (_whippedCreamExperiment != null && _whippedCreamExperiment.IsDragging)
         {
@@ -568,7 +585,7 @@ public class CShootingManager : MonoBehaviour
         if (pressed && (CAudioSettingsUI.IsOverEntry(pointer)
             || (_whippedCreamExperiment != null && _whippedCreamExperiment.IsOverSource(pointer)))) return;
 
-        if (_machineManageUI != null && _machineManageUI.IsHolding)
+        if (!trayInputOnly && _machineManageUI != null && _machineManageUI.IsHolding)
         {
             if (keys != null && keys.escapeKey.wasPressedThisFrame)
             {
@@ -593,11 +610,14 @@ public class CShootingManager : MonoBehaviour
             else
                 _finishedDrinks.UpdateDrag(pointer, released);
 
-            RefreshCupAvailability();
+            if (!trayInputOnly) RefreshCupAvailability();
             return;
         }
 
         if (pressed && held && _finishedDrinks != null && _finishedDrinks.TryBeginDrag(pointer)) return;
+
+        // 컵이 이번 프레임에 돌아와도 제조 중에 들어온 클릭으로 새 조준을 시작하지 않는다.
+        if (trayInputOnly) return;
 
         // 드래그 상태가 없는데, 클릭한거도 아니면 빠져나가기
         if (!pressed && _dragMode == DragMode.None)
@@ -623,7 +643,7 @@ public class CShootingManager : MonoBehaviour
         {
             if (_machinePlacementUI == null || !_machinePlacementUI.IsOverMenu(pointer))
             {
-                BeginDrag(ray, pointer, held);
+                BeginDrag(ray, pointer, held, mobile);
             }
             return;
         }
@@ -793,13 +813,14 @@ public class CShootingManager : MonoBehaviour
             || (manager.BusinessState == EBusinessState.Open && manager.AreUpgradesUnlocked);
     }
 
-    private void BeginDrag(Ray ray, Vector2 pointer, bool held)
+    private void BeginDrag(Ray ray, Vector2 pointer, bool held, bool mobile)
     {
         CancelDrag();
         Physics.SyncTransforms();
         float rayDistance = _viewCamera.farClipPlane;
-        // 처음 드래그한게 컵
-        if (CanPrepareCup && _cupCollider.Raycast(ray, out _, rayDistance))
+        // 컵 자체는 그대로 두고, 모바일에서는 컵 근처 터치도 조준으로 받는다.
+        if (CanPrepareCup && (_cupCollider.Raycast(ray, out _, rayDistance)
+            || (mobile && IsInsideMobileAimArea(pointer))))
         {
             if (held && TryProjectOnWater(ray, out _dragStart))
             {
@@ -822,6 +843,30 @@ public class CShootingManager : MonoBehaviour
         {
             return;
         }
+    }
+
+    private bool IsInsideMobileAimArea(Vector2 pointer)
+    {
+        if (_mobileAimPadding <= 0f || !_cupCollider.enabled || !_cupCollider.gameObject.activeInHierarchy
+            || !_viewCamera.pixelRect.Contains(pointer)) return false;
+
+        Bounds bounds = _cupCollider.bounds;
+        Vector2 min = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
+        Vector2 max = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
+        for (int i = 0; i < 8; i++)
+        {
+            Vector3 corner = new Vector3((i & 1) == 0 ? bounds.min.x : bounds.max.x,
+                (i & 2) == 0 ? bounds.min.y : bounds.max.y, (i & 4) == 0 ? bounds.min.z : bounds.max.z);
+            Vector3 projected = _viewCamera.WorldToScreenPoint(corner);
+            if (projected.z <= 0f) return false;
+            min = Vector2.Min(min, projected);
+            max = Vector2.Max(max, projected);
+        }
+
+        Rect viewport = _viewCamera.pixelRect;
+        float padding = _mobileAimPadding * Mathf.Min(viewport.width, viewport.height) / 1080f;
+        Vector2 closest = new Vector2(Mathf.Clamp(pointer.x, min.x, max.x), Mathf.Clamp(pointer.y, min.y, max.y));
+        return (pointer - closest).sqrMagnitude <= padding * padding;
     }
 
     public CMachineSlot FindPlacementSlot(Vector2 screenPosition, bool openingWaterOnly = false, CMachineSlot onlySlot = null)

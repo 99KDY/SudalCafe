@@ -6,6 +6,7 @@ public enum EBusinessState
 {
     Closed,
     Open,
+    Preparing,
 }
 
 public enum ECafeUpgrade
@@ -19,6 +20,9 @@ public enum ECafeUpgrade
 
 public class CGameManager : MonoBehaviour
 {
+    public const float OpeningPreparationDuration = 10f;
+    private double _preparationDeadline;
+
     public const int FeverGoal = 3;
     public const int OpeningEspressoId = 1;
     public const int OpeningAmericanoId = 3;
@@ -75,20 +79,20 @@ public class CGameManager : MonoBehaviour
     public int CurrentDay { get; private set; }
     public int AcknowledgedUnlockDay { get; private set; }
     public bool IsOpeningNight => _useOpeningTutorial && CurrentDay == 0 && BusinessState == EBusinessState.Closed;
-    public bool IsOpeningDay => _useOpeningTutorial && CurrentDay == 1 && BusinessState == EBusinessState.Open;
+    public bool IsOpeningDay => _useOpeningTutorial && CurrentDay == 1 && BusinessState != EBusinessState.Closed;
     public bool IsPreparingSecondDay => _useOpeningTutorial && CurrentDay == 1 && BusinessState == EBusinessState.Closed;
     public bool NeedsOpeningWaterSetup => IsPreparingSecondDay && !_openingWaterPlaced;
     public bool IsPreparingThirdDay => _useOpeningTutorial && CurrentDay == 2 && BusinessState == EBusinessState.Closed;
     public bool NeedsOpeningMilkSetup => IsPreparingThirdDay && !_openingMilkPlaced;
-    public bool IsSecondDay => _useOpeningTutorial && CurrentDay == 2 && BusinessState == EBusinessState.Open;
-    public bool IsThirdDay => _useOpeningTutorial && CurrentDay == 3 && BusinessState == EBusinessState.Open;
+    public bool IsSecondDay => _useOpeningTutorial && CurrentDay == 2 && BusinessState != EBusinessState.Closed;
+    public bool IsThirdDay => _useOpeningTutorial && CurrentDay == 3 && BusinessState != EBusinessState.Closed;
     public bool IsPreparingFifthDay => _useOpeningTutorial && CurrentDay == WhippedCreamUnlockNight
         && BusinessState == EBusinessState.Closed;
     public bool IsFifthDay => _useOpeningTutorial && CurrentDay == OpeningTutorialLastDay
-        && BusinessState == EBusinessState.Open;
+        && BusinessState != EBusinessState.Closed;
     public bool IsWaitingForTutorialServe => TutorialDrinkId >= 0;
     public bool UsesStoryProgression => _useOpeningTutorial;
-    public int CompletedStoryDays => Mathf.Max(0, CurrentDay - (BusinessState == EBusinessState.Open ? 1 : 0));
+    public int CompletedStoryDays => Mathf.Max(0, CurrentDay - (BusinessState == EBusinessState.Closed ? 0 : 1));
     public bool AreUpgradesUnlocked => !_useOpeningTutorial || CompletedStoryDays >= TeaAndShopUnlockNight;
     public bool IsWhippedCreamUnlocked => !_useOpeningTutorial || CompletedStoryDays >= WhippedCreamUnlockNight;
     public EMachineAvailable AvailableMachines => GetAvailableMachines(CompletedStoryDays);
@@ -123,8 +127,11 @@ public class CGameManager : MonoBehaviour
     public int FeverMaxTip => GetUpgradeValue(ECafeUpgrade.Fever, GetUpgradeLevel(ECafeUpgrade.Fever));
     public bool IsFeverUnlocked => FeverMaxTip > 0;
 
+    public float PreparationTimeLeft => BusinessState == EBusinessState.Preparing ? TimeLeft(_preparationDeadline) : 0f;
+
     public bool IsTakingOrders => BusinessState == EBusinessState.Open && (IsWaitingForTutorialServe || Time.timeAsDouble < _orderDeadline);
     public bool CanServeOrders => BusinessState == EBusinessState.Open && (IsWaitingForTutorialServe || Time.timeAsDouble < _closeDeadline);
+    public bool CanMakeDrinks => BusinessState == EBusinessState.Preparing || CanServeOrders;
     public bool IsClosing => BusinessState == EBusinessState.Open && !IsTakingOrders;
     public float BusinessTimeLeft => IsWaitingForTutorialServe ? ActiveBusinessDuration
         : TimeLeft(IsClosing ? _closeDeadline : _orderDeadline);
@@ -185,22 +192,36 @@ public class CGameManager : MonoBehaviour
             && (data == null || ValidateCheckpoint(data, slots, out _));
     }
 
-    public bool TryStartSlot(int slot, IReadOnlyList<CMachineSlot> slots, int sceneHandle)
+    public enum SlotStartResult
+    {
+        Started,
+        Unavailable,
+        ReadFailed,
+        InitialWriteFailed,
+    }
+
+    public SlotStartResult TryStartSlot(int slot, IReadOnlyList<CMachineSlot> slots, int sceneHandle)
     {
         // 슬롯 이동은 타이틀에서 새로 열린 씬에서만 한다.
-        if (!SupportsSaveSlots || _startedSceneHandle == sceneHandle || !CSaveManager.IsValidSlot(slot)) return false;
+        if (!SupportsSaveSlots || _startedSceneHandle == sceneHandle || !CSaveManager.IsValidSlot(slot)) return SlotStartResult.Unavailable;
 
         var slotIds = new HashSet<string>();
         foreach (CMachineSlot machineSlot in slots)
         {
             if (machineSlot == null || string.IsNullOrEmpty(machineSlot.SlotId) || !slotIds.Add(machineSlot.SlotId))
-                return false;
+                return SlotStartResult.Unavailable;
         }
 
-        string path = CSaveManager.GetSavePath(slot);
-        if (!CSaveManager.TryLoad(path, out CSaveData data)) return false;
+        SlotStartResult result = StartSlotFromPath(CSaveManager.GetSavePath(slot), slots, sceneHandle);
+        if (result == SlotStartResult.Started) CSaveManager.RememberStartedSlot(slot);
+        return result;
+    }
+
+    private SlotStartResult StartSlotFromPath(string path, IReadOnlyList<CMachineSlot> slots, int sceneHandle)
+    {
+        if (!CSaveManager.TryLoad(path, out CSaveData data)) return SlotStartResult.ReadFailed;
         Dictionary<string, MachineSaveData> machines = null;
-        if (data != null && !ValidateCheckpoint(data, slots, out machines)) return false;
+        if (data != null && !ValidateCheckpoint(data, slots, out machines)) return SlotStartResult.ReadFailed;
         if (data == null)
         {
             data = new CSaveData
@@ -213,7 +234,7 @@ public class CGameManager : MonoBehaviour
             };
             for (int i = 0; i < _upgradeLevels.Length; i++) data.upgrades.Add((ECafeUpgrade)i, 0);
             foreach (CMachineSlot machineSlot in slots) data.machines.Add(machineSlot.Capture());
-            if (!CSaveManager.TrySave(path, data)) return false;
+            if (!CSaveManager.TrySave(path, data, replaceExisting: false)) return SlotStartResult.InitialWriteFailed;
         }
 
         _canSave = false;
@@ -229,8 +250,8 @@ public class CGameManager : MonoBehaviour
         _saveSlots = slots;
         _startedSceneHandle = sceneHandle;
         _canSave = true;
-        CSaveManager.RememberStartedSlot(slot);
-        return true;
+        CheckpointSaveFailed = false;
+        return SlotStartResult.Started;
     }
 
     private bool ValidateCheckpoint(CSaveData data, IReadOnlyList<CMachineSlot> slots,
@@ -426,13 +447,13 @@ public class CGameManager : MonoBehaviour
         if (NeedsOpeningMilkSetup) _openingMilkPlaced = true;
     }
 
-    public bool TryOpenBusiness(IReadOnlyCollection<CDrinkSO> menu = null, bool openingRecipesReady = false,
-        bool thirdDayRecipesReady = false)
+    internal bool TryPrepareBusiness(IReadOnlyCollection<CDrinkSO> menu, bool openingRecipesReady,
+        bool thirdDayRecipesReady, out HashSet<CDrinkSO> nextMenu)
     {
-        if (BusinessState == EBusinessState.Open || (IsPreparingThirdDay && (NeedsOpeningMilkSetup || !thirdDayRecipesReady)))
+        nextMenu = null;
+        if (BusinessState != EBusinessState.Closed || (IsPreparingThirdDay && (NeedsOpeningMilkSetup || !thirdDayRecipesReady)))
             return false;
 
-        HashSet<CDrinkSO> nextMenu;
         if (IsOpeningNight || IsPreparingSecondDay)
         {
             bool first = IsOpeningNight;
@@ -452,7 +473,12 @@ public class CGameManager : MonoBehaviour
         }
 
         SaveCheckpoint();
-        if (CheckpointSaveFailed) return false;
+        return !CheckpointSaveFailed;
+    }
+
+    internal bool StartBusinessPreparation(HashSet<CDrinkSO> nextMenu)
+    {
+        if (BusinessState != EBusinessState.Closed) return false;
         _dailyMenu = nextMenu;
         CurrentDay++;
 
@@ -461,8 +487,8 @@ public class CGameManager : MonoBehaviour
         ResetFeverChain();
         _feverDeadline = 0d;
         _feverServed = 0;
-        BusinessState = EBusinessState.Open;
-        if (!IsWaitingForTutorialServe) StartBusinessClock();
+        _preparationDeadline = Time.timeAsDouble + OpeningPreparationDuration;
+        BusinessState = EBusinessState.Preparing;
         return true;
     }
 
@@ -474,6 +500,12 @@ public class CGameManager : MonoBehaviour
 
     private void Update()
     {
+        if (BusinessState == EBusinessState.Preparing && Time.timeAsDouble >= _preparationDeadline)
+        {
+            BusinessState = EBusinessState.Open;
+            if (!IsWaitingForTutorialServe) StartBusinessClock();
+        }
+
         if (BusinessState == EBusinessState.Open && !CanServeOrders) CloseBusiness();
     }
 
@@ -550,6 +582,7 @@ public class CGameManager : MonoBehaviour
         if (BusinessState == EBusinessState.Closed) return;
 
         BusinessState = EBusinessState.Closed;
+        _preparationDeadline = 0d;
         _orderDeadline = 0d;
         _closeDeadline = 0d;
         _feverDeadline = 0d;

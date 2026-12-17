@@ -23,6 +23,14 @@ public class CustomerDialogueData
     public CDrinkSO CustomerOrder => _customerOrder;
 }
 
+[Serializable]
+public class CustomerDialogueSequence
+{
+    [TextArea] [SerializeField] private List<string> _lines = new List<string>();
+
+    public IReadOnlyList<string> Lines => _lines;
+}
+
 [CreateAssetMenu(fileName = "CustomerSO", menuName = "Sudalcafe/CustomerSO")]
 public class CCustomerSO : ScriptableObject
 {
@@ -45,6 +53,18 @@ public class CCustomerSO : ScriptableObject
     [Tooltip("첫 대화 이후에 하는 대사입니다. 비워둘 수 있습니다.")]
     [TextArea] [SerializeField] private string _repeatAfterHoursDialogue;
     [SerializeField] private ERegularCustomerReward _regularCustomerReward;
+
+    [Header("손님 대화")]
+    [TextArea] [SerializeField] private List<string> _lingeringDialogue = new List<string>();
+    [TextArea] [SerializeField] private List<string> _affinityReachedDialogue = new List<string>();
+    [TextArea] [SerializeField] private List<string> _regularFirstDialogue = new List<string>();
+    [Tooltip("후보 하나를 선택하면 그 안의 대사를 순서대로 읽습니다.")]
+    [SerializeField] private List<CustomerDialogueSequence> _regularRepeatDialogue = new List<CustomerDialogueSequence>();
+
+    public IReadOnlyList<string> LingeringDialogue => _lingeringDialogue;
+    public IReadOnlyList<string> AffinityReachedDialogue => _affinityReachedDialogue;
+    public IReadOnlyList<string> RegularFirstDialogue => _regularFirstDialogue;
+    public IReadOnlyList<CustomerDialogueSequence> RegularRepeatDialogue => _regularRepeatDialogue;
 
     public int CustomerID => _customerID;
     public string CustomerName => _customerName;
