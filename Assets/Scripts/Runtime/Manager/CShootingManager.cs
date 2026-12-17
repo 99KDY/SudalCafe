@@ -184,17 +184,13 @@ public class CShootingManager : MonoBehaviour
     public void CollectInstalledIngredients(HashSet<CIngredientSO> ingredients)
     {
         ingredients.Clear();
-        CGameManager manager = CGameManager.Instance;
         foreach (CMachineSlot slot in _machineSlots)
         {
             if (slot == null || !slot.HasMachine || slot.MachineData == null) continue;
 
-            CMachineSO data = slot.MachineData;
-            if (data.BasicOutput != null && data.InstallationCondition != EMachineAvailable.WhippedCream
-                && (manager == null || manager.IsMachineAvailable(data.InstallationCondition)))
-                ingredients.Add(data.BasicOutput);
-            if (slot.CanUseEnhancedOutput)
-                ingredients.Add(data.EnhancedOutput);
+            if (slot.MachineData.InstallationCondition != EMachineAvailable.WhippedCream
+                && slot.OutputIngredient != null)
+                ingredients.Add(slot.OutputIngredient);
         }
 
         if (_whippedCreamExperiment != null && _whippedCreamExperiment.CanUseHandWhip)
@@ -670,8 +666,7 @@ public class CShootingManager : MonoBehaviour
 
     private void UpdateMachineManagement(bool mobile)
     {
-        if (_machineManageUI == null || CGameManager.Instance?.NeedsOpeningWaterSetup == true
-            || _machinePlacementUI.IsDragging) return;
+        if (_machineManageUI == null || InFlight || _machinePlacementUI.IsDragging) return;
 
         if (!TryReadPointer(mobile, out Vector2 pointer, out bool pressed, out bool held, out bool released))
         {
@@ -688,7 +683,7 @@ public class CShootingManager : MonoBehaviour
             && (mobile || !IsOverPointerUI(pointer)))
         {
             Ray ray = _viewCamera.ScreenPointToRay(pointer);
-            _machineManageUI.TryBeginHold(ray, _viewCamera.farClipPlane, _machineSlots, pointer, _viewCamera);
+            _machineManageUI.TryBeginHold(ray, _viewCamera.farClipPlane, _machineSlots, pointer, _viewCamera, this);
         }
     }
 
@@ -807,13 +802,6 @@ public class CShootingManager : MonoBehaviour
         Launched?.Invoke();
     }
 
-    private static bool CanManageMachineDuringBusiness()
-    {
-        CGameManager manager = CGameManager.Instance;
-        return manager == null || !manager.UsesStoryProgression
-            || (manager.BusinessState == EBusinessState.Open && manager.AreUpgradesUnlocked);
-    }
-
     private void BeginDrag(Ray ray, Vector2 pointer, bool held, bool mobile)
     {
         CancelDrag();
@@ -839,8 +827,8 @@ public class CShootingManager : MonoBehaviour
             }
         }
         else if (_machineManageUI != null
-            && CanManageMachineDuringBusiness()
-            && _machineManageUI.TryBeginHold(ray, rayDistance, _machineSlots, pointer, _viewCamera))
+            && !InFlight
+            && _machineManageUI.TryBeginHold(ray, rayDistance, _machineSlots, pointer, _viewCamera, this))
         {
             return;
         }

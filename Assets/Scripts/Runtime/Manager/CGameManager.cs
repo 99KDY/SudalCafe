@@ -38,8 +38,11 @@ public class CGameManager : MonoBehaviour
     public const int ChocolateUnlockNight = 6;
     public const int MatchaAndSteamUnlockNight = 7;
     public const int SparklingModeUnlockNight = 8;
-    public const int SparklingMachineUnlockNight = 9;
+    public const int StoryEndNight = 9;
     public const EMachineAvailable OpeningMachines = EMachineAvailable.Coffee | EMachineAvailable.Water;
+    public const int ExtraMachinePrice = 100;
+    public const int MachineUpgradePrice = 50;
+    public const int MachinePurchaseLimit = 5;
     public const int StartingBalance = 10_000; // 테스트용 시작 자금
 
     [SerializeField] private EMachineAvailable _availableMachine = EMachineAvailable.None;
@@ -56,6 +59,7 @@ public class CGameManager : MonoBehaviour
     private CCafeUpgradeCatalogSO _upgradeCatalog;
 
     private IReadOnlyList<CMachineSlot> _saveSlots;
+    private readonly List<MachineSaveData> _storedMachines = new List<MachineSaveData>();
     private string _savePath;
     private bool _canSave;
     private int? _startedSceneHandle;
@@ -103,7 +107,6 @@ public class CGameManager : MonoBehaviour
         if (days >= ChocolateUnlockNight) available |= EMachineAvailable.Chocolate;
         if (days >= MatchaAndSteamUnlockNight) available |= EMachineAvailable.Matcha | EMachineAvailable.SteamedMilk;
         if (days >= SparklingModeUnlockNight) available |= EMachineAvailable.SparklingWater;
-        if (days >= SparklingMachineUnlockNight) available |= EMachineAvailable.SparklingWaterMachine;
         return available;
     }
     private float ActiveBusinessDuration => Mathf.Max(1f, CurrentDay switch
@@ -221,6 +224,7 @@ public class CGameManager : MonoBehaviour
                 balance = StartingBalance,
                 upgrades = new Dictionary<ECafeUpgrade, int>(),
                 machines = new List<MachineSaveData>(),
+                storedMachines = new List<MachineSaveData>(),
                 customers = new List<CustomerSaveData>()
             };
             for (int i = 0; i < _upgradeLevels.Length; i++) data.upgrades.Add((ECafeUpgrade)i, 0);
@@ -249,7 +253,7 @@ public class CGameManager : MonoBehaviour
     {
         bySlot = null;
         if (data.completedDays < 0 || data.completedDays == int.MaxValue || data.balance < 0
-            || data.acknowledgedUnlockDay < 0 || data.acknowledgedUnlockDay > Mathf.Min(SparklingMachineUnlockNight, data.completedDays)
+            || data.acknowledgedUnlockDay < 0 || data.acknowledgedUnlockDay > Mathf.Min(StoryEndNight, data.completedDays)
             || data.upgrades == null || data.machines == null || data.customers == null
             || data.upgrades.Count != _upgradeLevels.Length || data.machines.Count != slots.Count)
             return false;
@@ -291,9 +295,23 @@ public class CGameManager : MonoBehaviour
                 return false;
         }
 
-        if (data.completedDays == 0 && !data.machines.Exists(machine =>
-            machine.machineId > 0 && CMachineSO.FindById(machine.machineId).InstallationCondition == EMachineAvailable.Coffee))
-            return false;
+        if (data.storedMachines != null)
+        {
+            foreach (MachineSaveData saved in data.storedMachines)
+            {
+                if (saved == null || saved.slotId != string.Empty) return false;
+                CMachineSO machine = CMachineSO.FindById(saved.machineId);
+                if (machine == null || machine.Id <= 0 || machine.BasicModeling == null || machine.BasicOutput == null
+                    || machine.InstallationCondition == EMachineAvailable.WhippedCream
+                    || !available.HasFlag(machine.InstallationCondition)
+                    || (saved.enhancedOutput && !saved.upgraded)
+                    || (saved.upgraded && (!machine.UpgradeAvailable || machine.EnhancedOutput == null))) return false;
+            }
+        }
+
+        if (data.completedDays == 0 && (data.storedMachines?.Count ?? 0) == 0
+            && !data.machines.Exists(machine => machine.machineId > 0
+                && CMachineSO.FindById(machine.machineId).InstallationCondition == EMachineAvailable.Coffee)) return false;
 
         return true;
     }
@@ -311,6 +329,8 @@ public class CGameManager : MonoBehaviour
         _openingMilkPlaced = data.milkPlaced;
         AcknowledgedUnlockDay = data.acknowledgedUnlockDay;
         foreach (var entry in data.upgrades) _upgradeLevels[(int)entry.Key] = entry.Value;
+        _storedMachines.Clear();
+        if (data.storedMachines != null) _storedMachines.AddRange(data.storedMachines);
         CCustomerProgressStore.Restore(data.customers);
     }
 
@@ -332,6 +352,7 @@ public class CGameManager : MonoBehaviour
             acknowledgedUnlockDay = AcknowledgedUnlockDay,
             upgrades = new Dictionary<ECafeUpgrade, int>(),
             machines = new List<MachineSaveData>(),
+            storedMachines = new List<MachineSaveData>(_storedMachines),
             customers = CCustomerProgressStore.Capture()
         };
         for (int i = 0; i < _upgradeLevels.Length; i++)
@@ -343,7 +364,7 @@ public class CGameManager : MonoBehaviour
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
     internal bool CanSkipTutorialForDebug =>
-        UsesStoryProgression && BusinessState == EBusinessState.Closed && CurrentDay < SparklingMachineUnlockNight;
+        UsesStoryProgression && BusinessState == EBusinessState.Closed && CurrentDay < StoryEndNight;
 
     internal bool TrySkipTutorialForDebug()
     {
@@ -352,7 +373,7 @@ public class CGameManager : MonoBehaviour
         // 건너뛴 진행은 이번 실행에서만 사용한다.
         _canSave = false;
         CheckpointSaveFailed = false;
-        CurrentDay = SparklingMachineUnlockNight;
+        CurrentDay = StoryEndNight;
         AcknowledgedUnlockDay = CurrentDay;
         _openingWaterPlaced = true;
         _openingMilkPlaced = true;
@@ -363,7 +384,7 @@ public class CGameManager : MonoBehaviour
     public static bool IsTutorialUnlockNight(int day)
         => day == 1 || day == 2 || day == WhippedCreamUnlockNight
             || day == TeaAndShopUnlockNight || day == ChocolateUnlockNight || day == MatchaAndSteamUnlockNight
-            || day == SparklingModeUnlockNight || day == SparklingMachineUnlockNight;
+            || day == SparklingModeUnlockNight || day == StoryEndNight;
 
     public void AcknowledgeUnlock(int day)
     {
@@ -375,6 +396,107 @@ public class CGameManager : MonoBehaviour
     public bool IsMachineAvailable(EMachineAvailable machine)
     {
         return (AvailableMachines & machine) == machine;
+    }
+
+    public bool IsInstallableMachine(CMachineSO machine)
+        => machine != null && machine.Id > 0 && machine.BasicModeling != null && machine.BasicOutput != null
+            && machine.InstallationCondition != EMachineAvailable.WhippedCream
+            && machine.InstallationCondition != EMachineAvailable.Tea
+            && machine.InstallationCondition != EMachineAvailable.SparklingWaterMachine
+            && IsMachineAvailable(machine.InstallationCondition);
+
+    private int CountInstalledMachines(CMachineSO machine, IReadOnlyList<CMachineSlot> slots)
+    {
+        int count = 0;
+        slots = slots ?? _saveSlots;
+        if (slots != null)
+            foreach (CMachineSlot slot in slots)
+                if (slot != null && slot.HasMachine && slot.MachineData?.Id == machine.Id) count++;
+        return count;
+    }
+
+    private int CountStoredMachines(CMachineSO machine, bool? upgraded = null)
+    {
+        int count = 0;
+        foreach (MachineSaveData stored in _storedMachines)
+            if (stored.machineId == machine.Id && (!upgraded.HasValue || stored.upgraded == upgraded.Value)) count++;
+        return count;
+    }
+
+    public int GetAvailableMachineCount(CMachineSO machine, IReadOnlyList<CMachineSlot> slots = null,
+        bool upgraded = false)
+    {
+        if (!IsInstallableMachine(machine)) return 0;
+        int stored = CountStoredMachines(machine, upgraded);
+        // The free unlock copy is always basic, and only exists if no copy is owned.
+        return !upgraded && stored == 0 && CountStoredMachines(machine, true) == 0
+            && CountInstalledMachines(machine, slots) == 0 ? 1 : stored;
+    }
+
+    public int GetOwnedMachineCount(CMachineSO machine)
+        => !IsInstallableMachine(machine) ? 0
+            : Mathf.Max(1, CountInstalledMachines(machine, null) + CountStoredMachines(machine));
+
+    public bool CanBuyMachine(CMachineSO machine)
+        => BusinessState == EBusinessState.Closed && AreUpgradesUnlocked && IsInstallableMachine(machine)
+            && Balance >= ExtraMachinePrice && GetOwnedMachineCount(machine) < MachinePurchaseLimit;
+
+    public bool TryBuyMachine(CMachineSO machine)
+    {
+        if (!CanBuyMachine(machine)) return false;
+
+        // If the free copy has not been placed yet, store both copies explicitly.
+        if (CountInstalledMachines(machine, null) + CountStoredMachines(machine) == 0)
+            _storedMachines.Add(new MachineSaveData { slotId = string.Empty, machineId = machine.Id });
+
+        _storedMachines.Add(new MachineSaveData { slotId = string.Empty, machineId = machine.Id });
+        Balance -= ExtraMachinePrice;
+        SaveCheckpoint();
+        return true;
+    }
+
+    public bool TryPlaceOwnedMachine(CMachineSO machine, CMachineSlot slot, CShootingManager shooting, bool upgraded = false)
+    {
+        if (slot == null || slot.HasMachine || shooting == null || !shooting.CanPlaceMachine
+            || GetAvailableMachineCount(machine, shooting.MachineSlots, upgraded) == 0) return false;
+
+        int storedIndex = _storedMachines.FindIndex(saved => saved.machineId == machine.Id && saved.upgraded == upgraded);
+        if (storedIndex < 0) return slot.TryInstall(machine.BasicModeling, machine);
+
+        MachineSaveData saved = _storedMachines[storedIndex];
+        saved.slotId = slot.SlotId;
+        if (!slot.CanRestore(saved, AvailableMachines))
+        {
+            saved.slotId = string.Empty;
+            return false;
+        }
+
+        slot.Restore(saved, machine);
+        _storedMachines.RemoveAt(storedIndex);
+        return true;
+    }
+
+    public bool TryUpgradeMachine(CMachineSlot slot, CShootingManager shooting)
+    {
+        if (shooting == null || shooting.InFlight || slot == null || Balance < MachineUpgradePrice
+            || !slot.TryUpgrade()) return false;
+
+        Balance -= MachineUpgradePrice;
+        SaveCheckpoint();
+        return true;
+    }
+
+    public bool TryRecoverMachine(CMachineSlot slot, CShootingManager shooting)
+    {
+        if (shooting == null || shooting.InFlight || slot == null || !slot.HasMachine
+            || slot.MachineData == null || slot.MachineData.Id <= 0) return false;
+
+        MachineSaveData saved = slot.Capture();
+        saved.slotId = string.Empty;
+        if (!slot.TryRemove()) return false;
+        _storedMachines.Add(saved);
+        SaveCheckpoint();
+        return true;
     }
 
     public int GetUpgradeLevel(ECafeUpgrade type)

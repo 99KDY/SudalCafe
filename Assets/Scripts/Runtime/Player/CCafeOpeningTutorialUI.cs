@@ -173,8 +173,8 @@ public sealed class CCafeOpeningTutorialUI
                 icon = "Icon/WhippedCreamMachine";
                 break;
             case CGameManager.TeaAndShopUnlockNight:
-                _unlockTitle.text = "홍차 기계와 가게 업그레이드";
-                _unlockDescription.text = "홍차 기계를 설치하고 가게를 업그레이드할 수 있어요.";
+                _unlockTitle.text = "가게 업그레이드";
+                _unlockDescription.text = "이제 가게를 업그레이드하거나 기계를 추가로 구매할 수 있어요.";
                 icon = "Icon/MachineUpgrade";
                 break;
             case CGameManager.ChocolateUnlockNight:
@@ -193,9 +193,9 @@ public sealed class CCafeOpeningTutorialUI
                 icon = "Icon/SparklingWater";
                 break;
             default:
-                _unlockTitle.text = "탄산수 전용 기계";
-                _unlockDescription.text = "별도 기계로도 탄산수를 만들 수 있어요.\n현재 준비된 스토리는 여기까지입니다";
-                icon = "Icon/SparklingWater";
+                _unlockTitle.text = "스토리 안내";
+                _unlockDescription.text = "현재 준비된 스토리는 여기까지입니다.\n이후에도 카페를 계속 운영할 수 있어요.";
+                icon = "Icon/MachineUpgrade";
                 break;
         }
 

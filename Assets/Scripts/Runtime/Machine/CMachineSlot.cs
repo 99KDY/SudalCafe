@@ -144,12 +144,12 @@ public class CMachineSlot : MonoBehaviour
     }
 
     // 설치, 강화, 출력 모드는 각각 별개다. 강화 후 일반 우유로 돌려놓은 경우도 그대로 복원.
-    public void Restore(MachineSaveData saved)
+    public void Restore(MachineSaveData saved, CMachineSO machine = null)
     {
         TryRemove();
         if (saved.machineId == 0) return;
 
-        _machineData = CMachineSO.FindById(saved.machineId);
+        _machineData = machine != null && machine.Id == saved.machineId ? machine : CMachineSO.FindById(saved.machineId);
         CMachine prefab = saved.upgraded && _machineData.EnhancedModeling != null
             ? _machineData.EnhancedModeling : _machineData.BasicModeling;
         _installedMachine = SpawnMachine(prefab);

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -11,9 +12,9 @@ public sealed class CCafeUpgradeUI
     private const string PanelSprite = "Images/Settings/Panel";
     private const string ButtonSprite = "Images/Settings/ButtonBackground";
     private const string CloseSprite = "Images/Settings/Close";
-    private enum Tab { Shop, Snacks, Drinks }
+    private enum Tab { Shop, Snacks, Drinks, Machines }
 
-    private static readonly string[] TabNames = { "가게", "간식", "음료" };
+    private static readonly string[] TabNames = { "가게", "간식", "음료", "기계" };
     private static readonly Vector2 PanelSize = new Vector2(560f, 352f);
     private static readonly Color Unavailable = new Color32(121, 93, 77, 255);
 
@@ -28,10 +29,20 @@ public sealed class CCafeUpgradeUI
     private readonly TextMeshProUGUI[] _prices = new TextMeshProUGUI[CCafeUpgradeCatalogSO.UpgradeCount];
     private readonly Button[] _buyButtons = new Button[CCafeUpgradeCatalogSO.UpgradeCount];
 
+    private readonly TMP_FontAsset _font;
+    private readonly RectTransform _machinesPanel;
+    private readonly List<Button> _machineButtons = new List<Button>();
+    private readonly List<RawImage> _machineIcons = new List<RawImage>();
+    private readonly List<TextMeshProUGUI> _machineCounts = new List<TextMeshProUGUI>();
+    private readonly List<TextMeshProUGUI> _machineLabels = new List<TextMeshProUGUI>();
+    private readonly List<CMachineSO> _machines = new List<CMachineSO>();
+    private readonly TextMeshProUGUI _machineHint;
+
     public bool IsOpen => _overlay.gameObject.activeInHierarchy;
 
     public CCafeUpgradeUI(RectTransform parent, TMP_FontAsset font, Action close)
     {
+        _font = font;
         _overlay = MakeRect("Upgrade Overlay", parent);
         _overlay.anchorMin = Vector2.zero;
         _overlay.anchorMax = Vector2.one;
@@ -48,7 +59,7 @@ public sealed class CCafeUpgradeUI
         {
             Tab tab = (Tab)index;
             _tabButtons[index] = MakeButton("Tab " + tab, _panel, font, TabNames[index],
-                new Vector2((index - 1) * 122f, 91f), new Vector2(110f, 38f),
+                new Vector2((index - 1.5f) * 122f, 91f), new Vector2(110f, 38f),
                 () =>
                 {
                     CSoundManager.Instance?.PlaySE(EEffectSound.UIClick);
@@ -99,6 +110,13 @@ public sealed class CCafeUpgradeUI
                 if (_hovered == tileIndex) HideTooltip();
             });
         }
+
+        _machinesPanel = MakeRect("Machine Shop", _panel);
+        _machinesPanel.sizeDelta = new Vector2(520f, 220f);
+        _machinesPanel.anchoredPosition = new Vector2(0f, -40f);
+        _machineHint = Label("Machine Shop Hint", _machinesPanel, font, "", 17,
+            new Vector2(0f, -100f), new Vector2(510f, 28f), TextAlignmentOptions.Center);
+        _machinesPanel.gameObject.SetActive(false);
 
         _tooltip = MakeRect("Upgrade Tooltip", _panel);
         _tooltip.anchoredPosition = new Vector2(0f, -118f);
@@ -169,6 +187,108 @@ public sealed class CCafeUpgradeUI
             bool visible = hasData && (drink ? tab == Tab.Drinks : tab == Tab.Shop);
             _buyButtons[index].gameObject.SetActive(visible);
         }
+
+        _machinesPanel.gameObject.SetActive(tab == Tab.Machines);
+        if (tab == Tab.Machines)
+        {
+            BuildMachineCards();
+            RefreshMachineCards();
+        }
+    }
+
+    private void BuildMachineCards()
+    {
+        CGameManager manager = CGameManager.Instance;
+        if (manager == null) return;
+
+        _machines.Clear();
+        foreach (CMachineSO machine in Resources.LoadAll<CMachineSO>("SODatas/MachineSO"))
+            if (manager.IsInstallableMachine(machine)) _machines.Add(machine);
+        _machines.Sort((a, b) => a.Id.CompareTo(b.Id));
+
+        for (int i = _machineButtons.Count; i < _machines.Count; i++)
+        {
+            int index = i;
+            Button button = MakeButton("Buy Machine " + i, _machinesPanel, _font, "",
+                Vector2.zero, new Vector2(164f, 76f),
+                () =>
+                {
+                    if (index >= _machines.Count || CGameManager.Instance?.TryBuyMachine(_machines[index]) != true)
+                        return;
+                    CSoundManager.Instance?.PlaySE(EEffectSound.UIClick);
+                    RefreshMachineCards();
+                }, out TextMeshProUGUI label);
+            label.fontSizeMax = 19;
+            label.alignment = TextAlignmentOptions.MidlineLeft;
+            label.rectTransform.anchoredPosition = new Vector2(21f, 0f);
+            label.rectTransform.sizeDelta = new Vector2(106f, 48f);
+
+            RectTransform iconRect = MakeRect("Machine Icon", button.transform);
+            iconRect.anchoredPosition = new Vector2(-54f, 0f);
+            RawImage icon = iconRect.gameObject.AddComponent<RawImage>();
+            icon.raycastTarget = false;
+            _machineIcons.Add(icon);
+            _machineCounts.Add(Label("Machine Count", button.transform, _font, "", 18,
+                new Vector2(-54f, -25f), new Vector2(52f, 20f), TextAlignmentOptions.Center));
+            _machineButtons.Add(button);
+            _machineLabels.Add(label);
+        }
+
+        bool compact = _machines.Count > 6;
+        for (int i = 0; i < _machineButtons.Count; i++)
+        {
+            bool visible = i < _machines.Count;
+            _machineButtons[i].gameObject.SetActive(visible);
+            if (!visible) continue;
+
+            RectTransform card = (RectTransform)_machineButtons[i].transform;
+            card.anchoredPosition = new Vector2((i % 3 - 1) * 174f, 64f - i / 3 * (compact ? 55f : 86f));
+            card.sizeDelta = new Vector2(164f, compact ? 51f : 76f);
+            _machineCounts[i].fontSizeMax = compact ? 16f : 18f;
+            _machineLabels[i].fontSizeMax = compact ? 17f : 19f;
+            RawImage icon = _machineIcons[i];
+            icon.rectTransform.anchoredPosition = new Vector2(-54f, compact ? 8f : 10f);
+            _machineCounts[i].rectTransform.anchoredPosition = new Vector2(-54f, compact ? -15f : -25f);
+            icon.texture = Resources.Load<Texture2D>(MachineIconPath(_machines[i].InstallationCondition));
+            icon.enabled = icon.texture != null;
+            if (icon.enabled)
+            {
+                Vector2 size = new Vector2(icon.texture.width, icon.texture.height);
+                icon.rectTransform.sizeDelta = size * ((compact ? 28f : 44f) / Mathf.Max(size.x, size.y));
+            }
+        }
+    }
+
+    private static string MachineIconPath(EMachineAvailable type)
+    {
+        switch (type)
+        {
+            case EMachineAvailable.Coffee: return "Icon/CoffeeMachine";
+            case EMachineAvailable.Water: return "Icon/WaterDispenser";
+            case EMachineAvailable.Milk: return "Icon/MilkMachine";
+            case EMachineAvailable.Chocolate: return "Icon/ChocolateMachine";
+            case EMachineAvailable.Matcha: return "Icon/MatchaMachine";
+            default: return "Icon/MachineUpgrade";
+        }
+    }
+
+    private void RefreshMachineCards()
+    {
+        CGameManager manager = CGameManager.Instance;
+        if (manager == null) return;
+        for (int i = 0; i < _machines.Count; i++)
+        {
+            CMachineSO machine = _machines[i];
+            int owned = manager.GetOwnedMachineCount(machine);
+            string action = owned >= CGameManager.MachinePurchaseLimit ? "구매 한도" : $"{CGameManager.ExtraMachinePrice} G";
+            _machineLabels[i].text = $"{machine.BasicName}\n{action}";
+            _machineCounts[i].text = $"{owned}/{CGameManager.MachinePurchaseLimit}";
+            bool canBuy = manager.CanBuyMachine(machine);
+            _machineButtons[i].interactable = canBuy;
+            _machineIcons[i].color = canBuy ? Color.white : new Color(1f, 1f, 1f, 0.65f);
+        }
+        _machineHint.text = manager.Balance < CGameManager.ExtraMachinePrice
+            ? "보유금이 부족해요." : "구매한 기계는 보관함에 들어가요.";
     }
 
     private void Refresh()
