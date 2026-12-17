@@ -8037,9 +8037,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   _availableMachine: 0
   _useOpeningTutorial: 1
-  _firstDayDuration: 60
-  _secondDayDuration: 90
-  _thirdDayDuration: 120
+  _firstDayDuration: 30
+  _secondDayDuration: 45
+  _thirdDayDuration: 60
+  _fourthDayDuration: 90
+  _fifthDayDuration: 120
   _businessDuration: 180
   _closingDuration: 15
 --- !u!1001 &249882222452151826
