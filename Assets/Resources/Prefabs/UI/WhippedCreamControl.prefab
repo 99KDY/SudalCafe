@@ -1,0 +1,58 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &4345700470544878951
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1615832106962149904}
+  - component: {fileID: 4904823476073560934}
+  m_Layer: 0
+  m_Name: WhippedCreamControl
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!224 &1615832106962149904
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4345700470544878951}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0, y: 1}
+  m_AnchorMax: {x: 0, y: 1}
+  m_AnchoredPosition: {x: 112, y: -185}
+  m_SizeDelta: {x: 130, y: 118}
+  m_Pivot: {x: 0.5, y: 0.5}
+--- !u!114 &4904823476073560934
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4345700470544878951}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 84e9b47fc27d47ec8aebf4ab470bb395, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  _tray: {fileID: 0}
+  _shooting: {fileID: 0}
+  _whipMachine: {fileID: 11400000, guid: 430dcffed2eba56429351ace777701d5, type: 2}
+  _recipes:
+  - BaseDrink: {fileID: 11400000, guid: 6b3d39b6d7bd01844b872c7d752bd581, type: 2}
+    FinishedDrink: {fileID: 11400000, guid: 51ce73b5c152716499679a14dd1d14ef, type: 2}
+  - BaseDrink: {fileID: 11400000, guid: 772fc9978b57c5d4981a492af9559f3d, type: 2}
+    FinishedDrink: {fileID: 11400000, guid: 9d6792437f66496c8289cd6e4d40b1c9, type: 2}
