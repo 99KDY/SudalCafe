@@ -15,6 +15,8 @@ public class CSaveData
     public bool milkPlaced;
     public int acknowledgedUnlockDay;
     public List<MachineSaveData> machines;
+    [JsonProperty(Required = Required.Default, NullValueHandling = NullValueHandling.Ignore)]
+    public List<MachineSaveData> storedMachines;
     public List<CustomerSaveData> customers;
 }
 
@@ -37,7 +39,9 @@ public class CustomerSaveData
 
 public static class CSaveManager
 {
-    public const int Version = 1;
+    public const int Version = 2;
+    private const int LegacySodaMachineId = 6;
+    private const int WaterDispenserId = 5;
     public const int SlotCount = 3;
     private const string LastSlotKey = "SudalCafe.LastStartedSaveSlot";
 
@@ -81,8 +85,11 @@ public static class CSaveManager
         {
             string json = File.ReadAllText(path);
             CSaveData loaded = JsonConvert.DeserializeObject<CSaveData>(json);
+            if (loaded?.version == 1) UpgradeV1ToV2(loaded);
             if (loaded == null || loaded.version != Version)
                 throw new InvalidDataException($"지원하지 않는 저장 버전입니다. {loaded?.version}");
+            if (loaded.storedMachines == null)
+                throw new InvalidDataException("기계 보관함 정보가 누락되었습니다.");
 
             data = loaded;
             return true;
@@ -100,6 +107,25 @@ public static class CSaveManager
             if (logFailure) Debug.LogWarning($"수달카페 저장 파일을 읽지 못했습니다. {e.Message}");
             return false;
         }
+    }
+
+    private static void UpgradeV1ToV2(CSaveData data)
+    {
+        // v1의 설치 기계는 그대로 보유한 것으로 계산하고, 없던 보관함은 빈 상태로 시작한다.
+        if (data.storedMachines == null) data.storedMachines = new List<MachineSaveData>();
+        if (data.machines != null)
+            foreach (MachineSaveData machine in data.machines) ConvertLegacySoda(machine);
+        foreach (MachineSaveData machine in data.storedMachines) ConvertLegacySoda(machine);
+        data.version = Version;
+    }
+
+    private static void ConvertLegacySoda(MachineSaveData machine)
+    {
+        if (machine == null || machine.machineId != LegacySodaMachineId) return;
+
+        machine.machineId = WaterDispenserId;
+        machine.upgraded = true;
+        machine.enhancedOutput = true;
     }
 
     public static bool HasSave(int slot) => IsValidSlot(slot) && File.Exists(GetSavePath(slot));
@@ -130,6 +156,9 @@ public static class CSaveManager
         string temp = path + ".tmp";
         try
         {
+            if (data == null || data.version != Version || data.storedMachines == null)
+                throw new InvalidDataException("현재 버전과 기계 보관함 정보가 있어야 저장할 수 있습니다.");
+
             string json = JsonConvert.SerializeObject(data, Formatting.Indented);
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             File.WriteAllText(temp, json);

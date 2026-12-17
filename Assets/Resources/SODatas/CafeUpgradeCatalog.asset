@@ -41,17 +41,31 @@ MonoBehaviour:
       _effectValue: 6
   - _kind: 2
     _displayName: "\uD53C\uBC84"
-    _description: "\uBE60\uB974\uACE0 \uC815\uD655\uD558\uAC8C \uC11C\uBE59\uD558\uBA74
-      \uD301\uC744 \uBC1B\uC544\uC694."
+    _description: "게이지가 가득 차면 눌러서 피버를 시작할 수 있어요."
     _icon: {fileID: 21300000, guid: f1fe51e22a354560a1d81d90f1f11421, type: 3}
     _baseValue: 0
     _tiers:
     - _price: 80
-      _effectValue: 5
+      _effectValue: 2
+      _fever:
+        _duration: 15
+        _chargeBonusPercent: 0
+        _cupSpeedBonusPercent: 15
+        _orderInterval: 2.5
     - _price: 140
-      _effectValue: 9
+      _effectValue: 3
+      _fever:
+        _duration: 20
+        _chargeBonusPercent: 25
+        _cupSpeedBonusPercent: 25
+        _orderInterval: 2
     - _price: 240
-      _effectValue: 15
+      _effectValue: 5
+      _fever:
+        _duration: 30
+        _chargeBonusPercent: 50
+        _cupSpeedBonusPercent: 50
+        _orderInterval: 1.5
   - _kind: 3
     _displayName: "\uACBD\uB85C \uC548\uB0B4\uC120"
     _description: "\uC870\uC900\uD560 \uB54C \uBC18\uC0AC \uACBD\uB85C\uB97C \uB354

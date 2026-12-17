@@ -2103,7 +2103,7 @@ MonoBehaviour:
     volume: 0.55
   - soundType: 2
     audioClip: {fileID: 8300000, guid: d22100f7d23b7a64ba24c649781a7d7f, type: 3}
-    volume: 1
+    volume: 0.8584
   - soundType: 3
     audioClip: {fileID: 8300000, guid: 4366d1570656fdf4f8be767fe85df8ee, type: 3}
     volume: 1
@@ -2125,6 +2125,12 @@ MonoBehaviour:
   - soundType: 9
     audioClip: {fileID: 8300000, guid: fd6df9ee85a12314f887bb9a8a9f3965, type: 3}
     volume: 0.5
+  - soundType: 11
+    audioClip: {fileID: 8300000, guid: 7d095928aaae40cdb2390f382ed71e0f, type: 3}
+    volume: 1
+  - soundType: 12
+    audioClip: {fileID: 8300000, guid: 83a97063fd4848e7976400520993e552, type: 3}
+    volume: 1
   _bgmSource: {fileID: 310643259}
   _effectSource: {fileID: 450928819}
   _audioMixer: {fileID: 24100000, guid: e5afbee0aafbf5c4ca05c8d876bd2254, type: 2}
@@ -8031,17 +8037,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   _availableMachine: 0
   _useOpeningTutorial: 1
-  _firstDayDuration: 60
-  _secondDayDuration: 90
-  _thirdDayDuration: 120
+  _firstDayDuration: 30
+  _secondDayDuration: 45
+  _thirdDayDuration: 60
+  _fourthDayDuration: 90
+  _fifthDayDuration: 120
   _businessDuration: 180
   _closingDuration: 15
-  _feverChargeGrace: 15
-  _feverChargeDecayInterval: 5
-  _initialFeverWindow: 20
-  _feverTips: 03000000040000000500000007000000090000000b0000000f000000
-  _feverDrainStep: 0.25
-  _feverWindowFloor: 10
 --- !u!1001 &249882222452151826
 PrefabInstance:
   m_ObjectHideFlags: 0

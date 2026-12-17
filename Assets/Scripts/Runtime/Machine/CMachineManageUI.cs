@@ -4,7 +4,7 @@ using UnityEngine.SceneManagement;
 public class CMachineManageUI : MonoBehaviour
 {
     private enum HoldState { Waiting, Choosing, Canceled }
-    private enum MachineAction { None, Sell, Upgrade }
+    private enum MachineAction { None, Recover, Upgrade }
 
     private const float MenuWidth = 420f;
     private const float MenuHeight = 82f;
@@ -18,12 +18,15 @@ public class CMachineManageUI : MonoBehaviour
     private CMachineSlot _slot;
     private Vector2 _pressPosition;
     private Camera _viewCamera;
+    private CShootingManager _shooting;
     private Bounds _machineBounds;
     private float _pressTime;
     private HoldState _state;
     private MachineAction _action;
     private string _feedback;
     private float _feedbackUntil;
+    private bool CanAffordUpgrade => CGameManager.Instance != null
+        && CGameManager.Instance.Balance >= CGameManager.MachineUpgradePrice;
 
     public bool IsHolding => _slot != null;
 
@@ -47,9 +50,9 @@ public class CMachineManageUI : MonoBehaviour
         if (_menu != null) Destroy(_menu.gameObject);
     }
 
-    public bool TryBeginHold(Ray ray, float maxDistance, CMachineSlot[] slots, Vector2 pointer, Camera viewCamera)
+    public bool TryBeginHold(Ray ray, float maxDistance, CMachineSlot[] slots, Vector2 pointer, Camera viewCamera, CShootingManager shooting)
     {
-        if (!isActiveAndEnabled || _menu == null) return false;
+        if (!isActiveAndEnabled || _menu == null || shooting == null || shooting.InFlight) return false;
 
         CMachineSlot target = null;
         Bounds targetBounds = default;
@@ -81,7 +84,8 @@ public class CMachineManageUI : MonoBehaviour
         _slot = target;
         _pressPosition = pointer;
         _viewCamera = viewCamera;
-        // 기계를 팔고 나서도 결과 문구는 같은 자리에 띄워야 해서 범위 저장
+        _shooting = shooting;
+        // 회수 뒤에도 같은 위치에 결과를 표시합니다.
         _machineBounds = targetBounds;
         _pressTime = Time.unscaledTime;
         _state = HoldState.Waiting;
@@ -154,7 +158,7 @@ public class CMachineManageUI : MonoBehaviour
 
         if (direction < 0)
         {
-            return MachineAction.Sell;
+            return MachineAction.Recover;
         }
 
         return _slot.CanUpgrade ? MachineAction.Upgrade : MachineAction.None;
@@ -162,6 +166,8 @@ public class CMachineManageUI : MonoBehaviour
 
     private void ApplyAction()
     {
+        if (_shooting == null || _shooting.InFlight) return;
+
         if (_state == HoldState.Waiting && _slot.IsUpgraded)
         {
             if (_slot.TryToggleOutputMode()) CGameManager.Instance?.SaveCheckpoint();
@@ -169,15 +175,18 @@ public class CMachineManageUI : MonoBehaviour
         }
         else if (_state == HoldState.Choosing)
         {
-            if (_action == MachineAction.Upgrade && _slot.TryUpgrade())
+            if (_action == MachineAction.Upgrade)
             {
-                CGameManager.Instance?.SaveCheckpoint();
-                ShowFeedback();
+                if (CGameManager.Instance?.TryUpgradeMachine(_slot, _shooting) == true) ShowFeedback();
+                else if (_slot.CanUpgrade && !CanAffordUpgrade)
+                {
+                    _feedback = $"보유금 부족 · {CGameManager.MachineUpgradePrice} G";
+                    _feedbackUntil = Time.unscaledTime + 1.25f;
+                }
             }
-            else if (_action == MachineAction.Sell && _slot.TryRemove())
+            else if (_action == MachineAction.Recover && CGameManager.Instance?.TryRecoverMachine(_slot, _shooting) == true)
             {
-                CGameManager.Instance?.SaveCheckpoint();
-                _feedback = "판매 완료";
+                _feedback = "기계 회수 완료";
                 _feedbackUntil = Time.unscaledTime + 1.25f;
             }
         }
@@ -206,8 +215,8 @@ public class CMachineManageUI : MonoBehaviour
         _menu.SetPosition(menuRect);
         if (showActions)
         {
-            _menu.ShowActions(_action == MachineAction.Sell, _action == MachineAction.Upgrade,
-                _slot.CanUpgrade, _slot.IsUpgraded, _slot.HasUpgrade);
+            _menu.ShowActions(_action == MachineAction.Recover, _action == MachineAction.Upgrade,
+                _slot.CanUpgrade, _slot.IsUpgraded, _slot.HasUpgrade, CanAffordUpgrade);
         }
         else
         {

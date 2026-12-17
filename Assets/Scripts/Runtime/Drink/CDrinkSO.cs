@@ -59,6 +59,13 @@ public class CDrinkSO : ScriptableObject
     public CIngredientSO[] Ingredients => _ingredients;
     public CIngredientSO[] FinishingIngredients => _finishingIngredients;
 
+    public bool IsMinimumBounce(int bounceCount)
+    {
+        // Toppings and the final rail catch do not count as reflections.
+        int ingredientCount = _ingredients?.Length ?? 0;
+        return ingredientCount > 0 && bounceCount >= ingredientCount && bounceCount <= 2 * ingredientCount - 1;
+    }
+
     private static Dictionary<int, CDrinkSO> _drinkDictionary = new Dictionary<int, CDrinkSO>();
     private static readonly HashSet<CIngredientSO> _finishingIngredientSet = new HashSet<CIngredientSO>();
     private static bool _isBuilded = false;

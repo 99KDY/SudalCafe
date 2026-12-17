@@ -561,7 +561,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\u2190 \uD310\uB9E4"
+  m_text: "\u2190 \uD68C\uC218"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: b4ef8fea55166b64b8ef14709b9a94e1, type: 2}
   m_sharedMaterial: {fileID: -5562674047440489831, guid: b4ef8fea55166b64b8ef14709b9a94e1, type: 2}
