@@ -4352,24 +4352,24 @@ MonoBehaviour:
   m_GameObject: {fileID: 1762922055}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: a7fee35b86ba3fd4fbbeb585d710c3ff, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
+  m_Script: {fileID: 11500000, guid: 7dc17ca0ff844ef5a492f1fb52316615, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
   _target: {fileID: 1428246638}
-  _pitch: 30
-  _distance: 7
-  _viewSize: 2.5
-  _focusHeight: 0.58
+  _offset: {x: 1.1, y: 3.85, z: 3.3}
+  _eyeHeight: 1
   _deadZone: 0.32
   _followRate: 7
-  _occludingWalls:
-  - {fileID: 2100887601}
-  - {fileID: 2100887602}
-  - {fileID: 2100887603}
-  - {fileID: 2100887604}
-  _occludedWallOpacity: 0.14
-  _wallFadeTime: 0.18
-  _wallFadeMargin: 0.45
+  _orbitSensitivity: 0.22
+  _distanceRange: {x: 1.35, y: 6.5}
+  _pitchRange: {x: 12, y: 65}
+  _zoomSensitivity: 0.001
+  _obstacles:
+    serializedVersion: 2
+    m_Bits: 1
+  _collisionRadius: 0.09
+  _wallClearance: 0.05
+  _distanceRecoverySpeed: 5
 --- !u!20 &1762922057
 Camera:
   m_ObjectHideFlags: 0

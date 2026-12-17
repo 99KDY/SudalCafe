@@ -120,6 +120,8 @@ public class CCafeOtter : MonoBehaviour
         || _businessUI?.Upgrades?.IsOpen == true || _businessUI?.IsStoryUnlockPending == true
         || _businessUI?.RecipeBook?.IsOpen == true;
 
+    public bool CanControlHallCamera => _mode == EMode.Hall && !IsHallModalOpen && !CAudioSettingsUI.BlocksGameplayInput;
+
     public bool CanShowRecipeBook => !IsHallModalOpen && (CanStartBusiness(CGameManager.Instance)
         || (IsWorking && CGameManager.Instance?.CanServeOrders == true && !CAudioSettingsUI.BlocksGameplayInput));
     public bool CanOpenRecipeBook => CanShowRecipeBook
@@ -142,6 +144,7 @@ public class CCafeOtter : MonoBehaviour
             {
                 _businessUI = Instantiate(uiPrefab);
                 _businessUI.Bind(this, _shooting, _workUI.GetComponentInChildren<CCustomerOrderManager>(true));
+                _hallCamera.GetComponent<CHallOrbitCamera>()?.BindMobileControls(_businessUI);
             }
 
             CAudioSettingsUI settingsPrefab = Resources.Load<CAudioSettingsUI>("Prefabs/UI/AudioSettingsUI");

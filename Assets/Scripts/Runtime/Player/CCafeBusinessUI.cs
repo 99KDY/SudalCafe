@@ -15,6 +15,7 @@ public class CCafeBusinessUI : MonoBehaviour
     [SerializeField] private RectTransform _mobileSafeArea;
     [SerializeField] private GameObject _hallSticks;
     [SerializeField] private OnScreenStick _moveStick;
+    [SerializeField] private OnScreenStick _cameraStick;
     [SerializeField] private Button _resetCupButton;
     [SerializeField] private Button _debugCloseButton;
 
@@ -65,6 +66,7 @@ public class CCafeBusinessUI : MonoBehaviour
     private bool _displayedMobile;
 
     public Vector2 MoveStick => ReadStick(_moveStick);
+    public Vector2 CameraStick => ReadStick(_cameraStick);
     public bool IsStoryUnlockPending => _openingTutorial?.IsStoryUnlockPending == true;
 
     public void Bind(CCafeOtter otter, CShootingManager shooting, CCustomerOrderManager orders)
@@ -120,25 +122,29 @@ public class CCafeBusinessUI : MonoBehaviour
 
     public void OpenMenu()
     {
-        if (_hallSticks.activeSelf) ResetMoveStick();
+        if (_hallSticks.activeSelf) ResetHallSticks();
         Menu?.BeginSelection(_orders);
     }
 
     public void OpenUpgrades()
     {
-        if (_hallSticks.activeSelf) ResetMoveStick();
+        if (_hallSticks.activeSelf) ResetHallSticks();
         PlayClick();
         Upgrades?.Open();
     }
 
     public void OpenRecipeBook(bool duringBusiness)
     {
-        if (_hallSticks != null && _hallSticks.activeSelf) ResetMoveStick();
+        if (_hallSticks != null && _hallSticks.activeSelf) ResetHallSticks();
         PlayClick();
         RecipeBook?.Open(_orders, duringBusiness);
     }
 
-    private void OnDisable() => RecipeBook?.Close();
+    private void OnDisable()
+    {
+        if (_hallSticks.activeSelf) ResetHallSticks();
+        RecipeBook?.Close();
+    }
 
     private void CreateRecipeBookButton(RectTransform parent, CCafeOtter otter)
     {
@@ -304,6 +310,14 @@ public class CCafeBusinessUI : MonoBehaviour
 
         if (manager.BusinessState == EBusinessState.Open) RefreshBusinessClock(manager);
 
+        bool showHallSticks = mobile && manager.BusinessState == EBusinessState.Closed
+            && _otter != null && _otter.CanControlHallCamera;
+        if (_hallSticks.activeSelf != showHallSticks)
+        {
+            if (!showHallSticks) ResetHallSticks();
+            _hallSticks.SetActive(showHallSticks);
+        }
+
         if (_displayedCount == manager.ServedOrders && _displayedState == manager.BusinessState
             && _displayedMobile == mobile && _displayedMachineSetup == installing) return;
 
@@ -315,8 +329,6 @@ public class CCafeBusinessUI : MonoBehaviour
         _openPanel.SetActive(open);
         _closedPanel.SetActive(!open && !installing);
         _keyboardKeycap.SetActive(!mobile);
-        if (_hallSticks.activeSelf && (!mobile || open || installing)) ResetMoveStick();
-        _hallSticks.SetActive(mobile && !open && !installing);
         _resetCupButton.gameObject.SetActive(mobile && open);
         if (_debugCloseButton != null) _debugCloseButton.gameObject.SetActive(Debug.isDebugBuild && open);
         _progressText.SetText("서빙 {0}잔", _displayedCount);
@@ -757,18 +769,19 @@ public class CCafeBusinessUI : MonoBehaviour
 
     private void OnApplicationFocus(bool hasFocus)
     {
-        if (!hasFocus && _hallSticks.activeSelf) ResetMoveStick();
+        if (!hasFocus && _hallSticks.activeSelf) ResetHallSticks();
     }
 
     private void OnApplicationPause(bool paused)
     {
-        if (paused && _hallSticks.activeSelf) ResetMoveStick();
+        if (paused && _hallSticks.activeSelf) ResetHallSticks();
     }
 
-    private void ResetMoveStick()
+    private void ResetHallSticks()
     {
         // 스틱을 잡은 채 작업대로 들어가거나 앱을 나가면 가운데로 되돌림
-        _moveStick.OnPointerUp(null);
+        if (_moveStick != null && _moveStick.gameObject.activeSelf) _moveStick.OnPointerUp(null);
+        if (_cameraStick != null && _cameraStick.gameObject.activeSelf) _cameraStick.OnPointerUp(null);
     }
 
     private void FitMobileSafeArea(Rect safe, Vector2 size)
