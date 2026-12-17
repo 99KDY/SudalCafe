@@ -89,7 +89,7 @@ public class CCustomer : MonoBehaviour
         dialogue = null;
         if (!CanStayAfterClosing()) return false;   // 홀에 남을 수 없는 손님이면 대사 없음
 
-        string dialoguechoice;
+        string dialoguechoice;                      // 대화 선택지
         if (HasSeenFirstAfterHoursDialogue)
         {
             dialoguechoice = _customerData.RepeatAfterHoursDialogue;
