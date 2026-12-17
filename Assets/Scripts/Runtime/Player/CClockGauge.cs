@@ -6,7 +6,8 @@ using UnityEngine.UI;
 public sealed class CClockGauge : MaskableGraphic
 {
     private const int Segments = 64;
-    private static readonly Color32 TrackColor = new Color32(175, 137, 94, 255);
+    [SerializeField, Range(0f, 1f)] private float _previewFraction = 0.75f;
+    [SerializeField] private Color32 _trackColor = new Color32(175, 137, 94, 255);
     private float _fraction;
 
     public void SetValue(float fraction, Color tint)
@@ -23,8 +24,9 @@ public sealed class CClockGauge : MaskableGraphic
         mesh.Clear();
         Rect rect = rectTransform.rect;
         float radius = Mathf.Min(rect.width, rect.height) * 0.5f;
-        AddArc(mesh, rect.center, radius, 1f, TrackColor);
-        if (_fraction > 0f) AddArc(mesh, rect.center, radius, _fraction, color);
+        AddArc(mesh, rect.center, radius, 1f, _trackColor);
+        float fraction = Application.isPlaying ? _fraction : _previewFraction;
+        if (fraction > 0f) AddArc(mesh, rect.center, radius, fraction, color);
     }
 
     private static void AddArc(VertexHelper mesh, Vector2 center, float radius, float fraction, Color32 tint)
