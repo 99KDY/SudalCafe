@@ -23,7 +23,11 @@ public class CGameManager : MonoBehaviour
     public const float OpeningPreparationDuration = 10f;
     private double _preparationDeadline;
 
-    public const int FeverGoal = 3;
+    public const float DefaultOrderInterval = 3f;
+    // 1% = 100 단위. 18.75% 같은 강화 적용값도 오차 없이 누적한다.
+    private const int FullFeverCharge = 10000;
+    private const int ServeFeverCharge = 1000;
+    private const int MinimumBounceCharge = 500;
     public const int OpeningEspressoId = 1;
     public const int OpeningAmericanoId = 3;
     public const int OpeningLatteId = 4;
@@ -47,14 +51,6 @@ public class CGameManager : MonoBehaviour
     [SerializeField, Min(1f)] private float _businessDuration = 180f;
     [SerializeField, Min(0f)] private float _closingDuration = 15f;
 
-    [Header("피버")]
-    [SerializeField, Min(1f)] private float _feverChargeGrace = 15f;
-    [SerializeField, Min(1f)] private float _feverChargeDecayInterval = 5f;
-    [SerializeField, Min(1f)] private float _initialFeverWindow = 20f;
-    [SerializeField] private int[] _feverTips = { 3, 4, 5, 7, 9, 11, 15 };
-    [SerializeField, Min(0.01f)] private float _feverDrainStep = 0.25f;
-    [SerializeField, Min(1f)] private float _feverWindowFloor = 10f;
-
     private CCafeUpgradeCatalogSO _upgradeCatalog;
 
     private IReadOnlyList<CMachineSlot> _saveSlots;
@@ -67,10 +63,8 @@ public class CGameManager : MonoBehaviour
     private HashSet<CDrinkSO> _dailyMenu;
     private double _orderDeadline;
     private double _closeDeadline;
-    private double _feverFirstDecayAt;
     private double _feverDeadline;
-    private int _feverStreak;
-    private int _feverServed;
+    private int _feverCharge;
     private bool _openingWaterPlaced;
     private bool _openingMilkPlaced;
 
@@ -124,8 +118,16 @@ public class CGameManager : MonoBehaviour
     public int TrayCapacity => GetUpgradeValue(ECafeUpgrade.Tray, GetUpgradeLevel(ECafeUpgrade.Tray));
     public int CustomerCapacity => GetUpgradeValue(ECafeUpgrade.Customers, GetUpgradeLevel(ECafeUpgrade.Customers));
     public int PreviewBounces => GetUpgradeValue(ECafeUpgrade.PathGuide, GetUpgradeLevel(ECafeUpgrade.PathGuide));
-    public int FeverMaxTip => GetUpgradeValue(ECafeUpgrade.Fever, GetUpgradeLevel(ECafeUpgrade.Fever));
-    public bool IsFeverUnlocked => FeverMaxTip > 0;
+    public CCafeFeverSettings GetFeverSettings(int level)
+        => GetUpgradeDefinition(ECafeUpgrade.Fever)?.FeverAtLevel(level) ?? default;
+
+    private CCafeFeverSettings FeverSettings => GetFeverSettings(GetUpgradeLevel(ECafeUpgrade.Fever));
+    public bool IsFeverUnlocked => FeverSettings.Duration > 0f;
+    public bool IsFeverActive => BusinessState == EBusinessState.Open && Time.timeAsDouble < _feverDeadline;
+    public bool CanActivateFever => IsFeverUnlocked && IsTakingOrders && !IsFeverActive
+        && _feverCharge >= FullFeverCharge;
+    public float CustomerOrderInterval => IsFeverActive ? Mathf.Max(0.1f, FeverSettings.OrderInterval) : DefaultOrderInterval;
+    public float CupLaunchSpeedMultiplier => IsFeverActive ? 1f + FeverSettings.CupSpeedBonusPercent / 100f : 1f;
 
     public float PreparationTimeLeft => BusinessState == EBusinessState.Preparing ? TimeLeft(_preparationDeadline) : 0f;
 
@@ -137,27 +139,12 @@ public class CGameManager : MonoBehaviour
         : TimeLeft(IsClosing ? _closeDeadline : _orderDeadline);
     public float FeverTimeLeft => TimeLeft(_feverDeadline);
     public double FeverStartedAt { get; private set; }
-    public int FeverCombo => FeverTimeLeft > 0f ? FeverGoal + _feverServed : 0;
-    public int FeverStreak => IsFeverUnlocked && IsTakingOrders ? GetFeverCharge(Time.timeAsDouble) : 0;
     public float BusinessProgress => Mathf.Clamp01(BusinessTimeLeft /
         (IsClosing ? Mathf.Max(0.01f, _closingDuration) : ActiveBusinessDuration));
-    public float FeverProgress => FeverTimeLeft > 0f
-        ? Mathf.Clamp01(FeverTimeLeft / FeverWindow)
-        : FeverStreak / (float)FeverGoal;
-    public int FeverTip => IsFeverUnlocked && _feverTips != null && _feverTips.Length > 0
-        ? Mathf.Clamp(_feverTips[Mathf.Min(_feverServed, _feverTips.Length - 1)], 0, FeverMaxTip)
-        : 0;
-
-    // 같은 크기의 게이지를 더 빠르게 소모하도록, 리필할 때마다 실제 제한 시간을 줄임.
-    private float FeverWindow
-    {
-        get
-        {
-            float duration = Mathf.Max(1f, _initialFeverWindow);
-            float minimum = Mathf.Clamp(_feverWindowFloor, 1f, duration);
-            return Mathf.Max(minimum, duration / (1f + _feverServed * Mathf.Max(0.01f, _feverDrainStep)));
-        }
-    }
+    public float FeverProgress => IsFeverActive
+        ? Mathf.Clamp01(FeverTimeLeft / FeverSettings.Duration)
+        : _feverCharge / (float)FullFeverCharge;
+    public int FeverTip => GetUpgradeValue(ECafeUpgrade.Fever, GetUpgradeLevel(ECafeUpgrade.Fever));
 
     private static float TimeLeft(double deadline) => Mathf.Max(0f, (float)(deadline - Time.timeAsDouble));
 
@@ -242,9 +229,8 @@ public class CGameManager : MonoBehaviour
         _dailyMenu = null;
         ServedOrders = 0;
         DailyRevenue = 0;
-        _orderDeadline = _closeDeadline = _feverDeadline = FeverStartedAt = 0d;
-        _feverServed = 0;
-        ResetFeverChain();
+        _orderDeadline = _closeDeadline = 0d;
+        ResetFever();
         ApplyCheckpoint(data, slots, machines);
         _savePath = path;
         _saveSlots = slots;
@@ -484,9 +470,7 @@ public class CGameManager : MonoBehaviour
 
         ServedOrders = 0;
         DailyRevenue = 0;
-        ResetFeverChain();
-        _feverDeadline = 0d;
-        _feverServed = 0;
+        ResetFever();
         _preparationDeadline = Time.timeAsDouble + OpeningPreparationDuration;
         BusinessState = EBusinessState.Preparing;
         return true;
@@ -518,63 +502,37 @@ public class CGameManager : MonoBehaviour
         return (int)System.Math.Min(int.MaxValue, increasedPrice);
     }
 
-    public void RecordServedOrder(int sellPrice, int drinkId)
+    public void RecordServedOrder(int sellPrice, int drinkId, bool minimumBounce = false)
     {
         if (!CanServeOrders || (IsWaitingForTutorialServe && drinkId != TutorialDrinkId)) return;
         bool tutorialServe = IsWaitingForTutorialServe;
-
-        // 세 번째 잔은 피버를 켜는 잔이라, 팁은 다음 잔부터 붙음
-        bool feverActive = IsFeverUnlocked && FeverTimeLeft > 0f;
+        bool feverActive = IsFeverActive;
         int reward = GetEffectiveSellPrice(sellPrice) + (feverActive ? FeverTip : 0);
         DailyRevenue += reward;
         Balance += reward;
         ServedOrders++;
         if (tutorialServe && !IsWaitingForTutorialServe) StartBusinessClock();
 
-        double now = Time.timeAsDouble;
-        if (feverActive)
-        {
-            _feverServed++;
-            _feverDeadline = now + FeverWindow;
-            return;
-        }
+        if (!IsFeverUnlocked || feverActive || !IsTakingOrders) return;
+        int charge = ServeFeverCharge + (minimumBounce ? MinimumBounceCharge : 0);
+        charge = charge * (100 + FeverSettings.ChargeBonusPercent) / 100;
+        _feverCharge = Mathf.Min(FullFeverCharge, _feverCharge + charge);
+    }
 
-        if (!IsFeverUnlocked || !IsTakingOrders) return;
-        _feverStreak = GetFeverCharge(now) + 1;
-        _feverFirstDecayAt = now + Mathf.Max(1f, _feverChargeGrace);
-        if (_feverStreak < FeverGoal) return;
-
-        _feverServed = 0;
-        FeverStartedAt = now;
-        _feverDeadline = now + FeverWindow;
-        ResetFeverChain();
+    public bool TryActivateFever()
+    {
+        if (!CanActivateFever) return false;
+        _feverCharge = 0;
+        FeverStartedAt = Time.timeAsDouble;
+        _feverDeadline = FeverStartedAt + FeverSettings.Duration;
         CSoundManager.Instance?.PlaySE(EEffectSound.FeverStart);
+        return true;
     }
 
-    private int GetFeverCharge(double now)
+    private void ResetFever()
     {
-        if (_feverStreak == 0 || now < _feverFirstDecayAt) return _feverStreak;
-
-        // 첫 감소 시점부터 지났던 5초 구간을 더해, 화면과 서빙 판정이 같은 값을 사용.
-        double elapsed = now - _feverFirstDecayAt;
-        int lostCharges = 1 + (int)(elapsed / Mathf.Max(1f, _feverChargeDecayInterval));
-        return Mathf.Max(0, _feverStreak - lostCharges);
-    }
-
-    public void RecordIncorrectServe()
-    {
-        if (!CanServeOrders) return;
-
-        ResetFeverChain();
-        double now = Time.timeAsDouble;
-        if (now < _feverDeadline)
-            _feverDeadline = System.Math.Max(now, _feverDeadline - FeverWindow * 0.5d);
-    }
-
-    private void ResetFeverChain()
-    {
-        _feverStreak = 0;
-        _feverFirstDecayAt = 0d;
+        _feverCharge = 0;
+        _feverDeadline = FeverStartedAt = 0d;
     }
 
     public void CloseBusiness()
@@ -585,9 +543,7 @@ public class CGameManager : MonoBehaviour
         _preparationDeadline = 0d;
         _orderDeadline = 0d;
         _closeDeadline = 0d;
-        _feverDeadline = 0d;
-        _feverServed = 0;
-        ResetFeverChain();
+        ResetFever();
         SaveCheckpoint();
     }
 

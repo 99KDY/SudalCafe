@@ -62,8 +62,11 @@ public class CCafeBusinessUI : MonoBehaviour
     private readonly Image[] _feverSparks = new Image[6];
     private const float FeverBurstDuration = 0.55f;
     private bool? _displayedClosing;
-    private int _displayedFeverTip = -1;
-    private int _displayedFeverCombo = -1;
+    private Button _feverButton;
+    private Image _feverButtonBackground;
+    private Color _feverBackgroundColor;
+    private int _displayedFeverState = -1;
+    private int _displayedFeverValue = -1;
     private int _displayedBalance = -1;
     private int _displayedCount = -1;
     private EBusinessState _displayedState;
@@ -81,6 +84,7 @@ public class CCafeBusinessUI : MonoBehaviour
         _orders?.BindShooting(shooting);
         ReadHudLayout();
         CreateFeverSparks();
+        BindFeverButton();
         Menu = new CCafeMenuUI(_mobileSafeArea != null ? _mobileSafeArea : (RectTransform)transform,
             _progressText.font, () =>
             {
@@ -353,10 +357,17 @@ public class CCafeBusinessUI : MonoBehaviour
         {
             _clockText.SetText("영업 준비 {0}초", Mathf.CeilToInt(manager.PreparationTimeLeft));
             _businessClock.SetValue(manager.PreparationTimeLeft / CGameManager.OpeningPreparationDuration, _clockReadyColor);
+            SetFeverButtonReady(false);
             _feverClockCard.gameObject.SetActive(false);
+            _displayedFeverState = -1;
             _displayedClosing = null;
         }
         else if (open) RefreshBusinessClock(manager);
+        else
+        {
+            SetFeverButtonReady(false);
+            _displayedFeverState = -1;
+        }
 
         bool working = _otter != null && _otter.IsWorking;
         bool canManufacture = _otter != null && _otter.CanStartManufacturing;
@@ -633,23 +644,53 @@ public class CCafeBusinessUI : MonoBehaviour
         bool feverUnlocked = manager.IsFeverUnlocked;
         if (_feverClockCard.gameObject.activeSelf != feverUnlocked)
             _feverClockCard.gameObject.SetActive(feverUnlocked);
+        bool active = manager.IsFeverActive;
+        bool ready = manager.CanActivateFever;
+        SetFeverButtonReady(ready && !_otter.IsHallModalOpen && !CAudioSettingsUI.BlocksGameplayInput);
         if (!feverUnlocked) return;
 
-        int combo = manager.FeverCombo;
-        int tip = combo > 0 ? manager.FeverTip : -1;
-        if (closingChanged || _displayedFeverTip != tip || _displayedFeverCombo != combo)
+        int state = active ? 2 : ready ? 1 : closing ? 3 : 0;
+        int value = active ? Mathf.CeilToInt(manager.FeverTimeLeft) : Mathf.RoundToInt(manager.FeverProgress * 10000f);
+        if (_displayedFeverState != state || _displayedFeverValue != value)
         {
-            _displayedFeverTip = tip;
-            _displayedFeverCombo = combo;
-            if (combo > 0) _feverText.SetText("피버! {0} 콤보\n다음 팁 +{1} G", combo, tip);
+            _displayedFeverState = state;
+            _displayedFeverValue = value;
+            if (active) _feverText.SetText("피버 {0}초\n잔당 +{1} G", value, manager.FeverTip);
+            else if (ready) _feverText.text = "피버 시작!";
             else if (closing) _feverText.text = "신규 주문 마감";
-            else _feverText.text = "피버 준비";
+            else _feverText.text = $"피버 {value / 100f:0.##}%";
 
-            _feverText.color = tip >= 0 ? _clockActiveColor : _feverIdleColor;
+            _feverText.color = active ? _clockActiveColor : _feverIdleColor;
         }
 
-        _feverClock.SetValue(manager.FeverProgress, combo > 0 ? _clockActiveColor : _clockReadyColor);
-        RefreshFeverBurst(manager, combo > 0);
+        _feverClock.SetValue(manager.FeverProgress, active || ready ? _clockActiveColor : _clockReadyColor);
+        RefreshFeverBurst(manager, active);
+    }
+
+    private void BindFeverButton()
+    {
+        _feverButtonBackground = _feverClockCard.GetComponent<Image>();
+        if (_feverButtonBackground == null) return;
+        _feverBackgroundColor = _feverButtonBackground.color;
+        _feverButton = _feverClockCard.GetComponent<Button>();
+        if (_feverButton == null) _feverButton = _feverClockCard.gameObject.AddComponent<Button>();
+        _feverButton.targetGraphic = _feverButtonBackground;
+        _feverButton.transition = Selectable.Transition.None;
+        _feverButton.navigation = new Navigation { mode = Navigation.Mode.None };
+        _feverButton.onClick.AddListener(() =>
+        {
+            if (!_otter.IsHallModalOpen && !CAudioSettingsUI.BlocksGameplayInput)
+                CGameManager.Instance?.TryActivateFever();
+        });
+        SetFeverButtonReady(false);
+    }
+
+    private void SetFeverButtonReady(bool ready)
+    {
+        if (_feverButton == null || _feverButton.interactable == ready) return;
+        _feverButton.interactable = ready;
+        _feverButtonBackground.raycastTarget = ready;
+        _feverButtonBackground.color = ready ? new Color32(255, 220, 151, 255) : _feverBackgroundColor;
     }
 
     private Vector2 _clockPosition;

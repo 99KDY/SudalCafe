@@ -209,7 +209,12 @@ public sealed class CCafeUpgradeUI
         string status = price <= 0 ? $"{current} · 최고 단계" : $"{current} → {Describe(manager, upgrade, level + 1)}";
         if (price > manager.Balance) status += " · 보유금 부족";
         _tooltipTitle.text = $"{definition.DisplayName} · {status}";
-        _tooltipEffect.text = definition.Description;
+        if (upgrade == ECafeUpgrade.Fever)
+        {
+            var fever = manager.GetFeverSettings(price > 0 ? level + 1 : level);
+            _tooltipEffect.text = $"컵 속도 +{fever.CupSpeedBonusPercent}% · 손님 {fever.OrderInterval:0.#}초마다 · 충전량 +{fever.ChargeBonusPercent}%";
+        }
+        else _tooltipEffect.text = definition.Description;
         _tooltip.gameObject.SetActive(true);
     }
 
@@ -233,7 +238,7 @@ public sealed class CCafeUpgradeUI
         {
             case ECafeUpgrade.Tray: return $"{value}잔";
             case ECafeUpgrade.Customers: return $"{value}명";
-            case ECafeUpgrade.Fever: return level == 0 ? "잠김" : $"팁 {value} G";
+            case ECafeUpgrade.Fever: return level == 0 ? "잠김" : $"{manager.GetFeverSettings(level).Duration:0}초 / +{value}G";
             case ECafeUpgrade.DrinkPrice: return $"판매가 +{value}%";
             default: return $"{value}회";
         }

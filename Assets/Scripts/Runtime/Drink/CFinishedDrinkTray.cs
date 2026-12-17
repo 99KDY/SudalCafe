@@ -24,6 +24,7 @@ public class CFinishedDrinkTray : MonoBehaviour
     [SerializeField] private bool _showStoredDrinkIcons;
 
     private readonly CDrinkSO[] _drinks = new CDrinkSO[MaxSlots];
+    private readonly int[] _bounceCounts = new int[MaxSlots];
     private readonly Image[] _slots = new Image[MaxSlots];
     private readonly Image[] _icons = new Image[MaxSlots];
     private readonly TextMeshProUGUI[] _names = new TextMeshProUGUI[MaxSlots];
@@ -159,7 +160,7 @@ public class CFinishedDrinkTray : MonoBehaviour
         }
     }
 
-    public bool TryStore(CDrinkSO drink, Transform sourceCup)
+    public bool TryStore(CDrinkSO drink, Transform sourceCup, int bounceCount = -1)
     {
         if (!isActiveAndEnabled || !CanUseTray || IsTransferring || drink == null || sourceCup == null
             || _counter == null || _viewCamera == null) return false;
@@ -170,6 +171,7 @@ public class CFinishedDrinkTray : MonoBehaviour
         _sourceCup = sourceCup;
         PrepareCupModel(index, drink.Model, sourceCup);
         _drinks[index] = drink;
+        _bounceCounts[index] = bounceCount;
         _transferSlot = index;
         _transferTime = 0f;
         _transferStart = sourceCup.position;
@@ -183,13 +185,13 @@ public class CFinishedDrinkTray : MonoBehaviour
     /// <param name="slotPosition">컵 바닥이 닿을 칸 윗면 위치</param>
     /// <param name="bottomOffset">복사 컵 원점이 컵 바닥보다 높은 거리</param>
     public bool TryStoreByHand(CDrinkSO drink, Transform sourceCup, out Transform cupModel, out Vector3 slotPosition,
-        out float bottomOffset)
+        out float bottomOffset, int bounceCount = -1)
     {
         cupModel = null;
         slotPosition = default;
         bottomOffset = 0f;
 
-        if (!TryStore(drink, sourceCup)) return false;
+        if (!TryStore(drink, sourceCup, bounceCount)) return false;
 
         _handCarry = true;
         cupModel = _cupModels[_transferSlot];
@@ -417,7 +419,7 @@ public class CFinishedDrinkTray : MonoBehaviour
             _drinks[index] = null;
             CSoundManager.Instance?.PlaySE(EEffectSound.DrinkDiscard);
         }
-        else if (overOrder && _customer.TryServeOrder(_drinks[index]))
+        else if (overOrder && _customer.TryServeOrder(_drinks[index], _bounceCounts[index]))
         {
             _drinks[index] = null;
         }

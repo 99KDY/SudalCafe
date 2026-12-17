@@ -105,7 +105,7 @@ public class CShootingManager : MonoBehaviour
     private int _pathPointCount;
     private ContactResult _pathResult;
     private int _nextPathPoint;
-    private int _wallPianoBounceIndex;
+    private int _shotBounceCount;
     private double _distanceAlongSegment;
 
     private void Awake()
@@ -798,9 +798,10 @@ public class CShootingManager : MonoBehaviour
 
         if (_drinkMaker != null) _drinkMaker.ClearIngredients();
         // 조준이 끝나도 날아가는 동안 쓸 속도는 따로 저장해둠
-        _activeLaunchSpeed = _launchSpeed * GetSpeedMultiplier();
+        _activeLaunchSpeed = _launchSpeed * GetSpeedMultiplier()
+            * (CGameManager.Instance?.CupLaunchSpeedMultiplier ?? 1f);
         _nextPathPoint = 1;
-        _wallPianoBounceIndex = 0;
+        _shotBounceCount = 0;
         _launchDelay = 0f;
         CSoundManager.Instance?.PlaySE(EEffectSound.CupLaunch);
         Launched?.Invoke();
@@ -1038,7 +1039,7 @@ public class CShootingManager : MonoBehaviour
                 // 접촉 이후 남은 시간은 감속된 속도로 이동한다.
                 _activeLaunchSpeed *= ReflectionSpeedMultiplier;
                 var sound = CSoundManager.Instance;
-                int bounceIndex = _wallPianoBounceIndex++;
+                int bounceIndex = _shotBounceCount++;
                 if (sound != null)
                 {
                     bool playedPiano = sound.TryPlayCupWallPiano(bounceIndex);
@@ -1060,8 +1061,8 @@ public class CShootingManager : MonoBehaviour
 
             // 레일에 돌아온 완성 음료만 보관하고, 다음 빈 잔은 발사 자리에서 준비한다.
             bool stored = returnedToRail && (_catchCarrier != null
-                ? _catchCarrier.TryCatch(_drinkMaker.CurrentDrink, _cup)
-                : _finishedDrinks.TryStore(_drinkMaker.CurrentDrink, _cup));
+                ? _catchCarrier.TryCatch(_drinkMaker.CurrentDrink, _cup, _shotBounceCount)
+                : _finishedDrinks.TryStore(_drinkMaker.CurrentDrink, _cup, _shotBounceCount));
             if (!stored) CSoundManager.Instance?.PlaySE(EEffectSound.ShotFailed);
 
             if (_drinkMaker != null) _drinkMaker.ClearIngredients();

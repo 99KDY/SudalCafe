@@ -7,7 +7,6 @@ public class CCustomerOrderManager : MonoBehaviour
 {
     internal const int MaxOrders = 6;
     private const int NormalOrdersPerCycle = 3;
-    private const float OrderDelay = 3f;
     private const float CardGap = 12f;
     private static readonly Vector2 GuestCardSize = new Vector2(310f, 102f);
 
@@ -216,9 +215,9 @@ public class CCustomerOrderManager : MonoBehaviour
         int tutorialDrinkId = manager?.TutorialDrinkId ?? -1;
         if (tutorialDrinkId >= 0 && System.Array.Exists(_orders, order => order != null)) return;
 
-        // 빈칸이 있을 때만 시간을 재고 3초 지나면 위쪽 빈칸부터 채움
+        // 빈칸이 있을 때만 일반 또는 피버 간격을 잰다.
         _orderTimer += Time.deltaTime;
-        if (_orderTimer < OrderDelay)
+        if (_orderTimer < (manager?.CustomerOrderInterval ?? CGameManager.DefaultOrderInterval))
         {
             return;
         }
@@ -423,7 +422,7 @@ public class CCustomerOrderManager : MonoBehaviour
         return index >= 0 && _orderCards[index].isActiveAndEnabled ? index : -1;
     }
 
-    public bool TryServeOrder(CDrinkSO drink)
+    public bool TryServeOrder(CDrinkSO drink, int bounceCount = -1)
     {
         CGameManager manager = CGameManager.Instance;
         if (_highlightedIndex < 0 || (manager != null && !manager.CanServeOrders))
@@ -436,7 +435,6 @@ public class CCustomerOrderManager : MonoBehaviour
         if (customer == null || customer.CurrentOrder == null || drink == null) return false;
         if (!customer.TryServe(drink))
         {
-            manager?.RecordIncorrectServe();
             CSoundManager.Instance?.PlaySE(EEffectSound.ServeRejected);
             return false;
         }
@@ -445,7 +443,9 @@ public class CCustomerOrderManager : MonoBehaviour
         _orders[servedIndex] = null;
         _orderCards[servedIndex].gameObject.SetActive(false);
         CSoundManager.Instance?.PlaySE(EEffectSound.ServeSuccess);
-        if (manager != null) manager.RecordServedOrder(drink.SellPrice, drink.Id);
+        int ingredientCount = drink.Ingredients?.Length ?? 0;
+        bool minimumBounce = ingredientCount > 0 && bounceCount == ingredientCount;
+        manager?.RecordServedOrder(drink.SellPrice, drink.Id, minimumBounce);
         _customerFloor?.Served(customer, drink);
         return true;
     }

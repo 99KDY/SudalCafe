@@ -8036,12 +8036,6 @@ MonoBehaviour:
   _thirdDayDuration: 120
   _businessDuration: 180
   _closingDuration: 15
-  _feverChargeGrace: 15
-  _feverChargeDecayInterval: 5
-  _initialFeverWindow: 20
-  _feverTips: 03000000040000000500000007000000090000000b0000000f000000
-  _feverDrainStep: 0.25
-  _feverWindowFloor: 10
 --- !u!1001 &249882222452151826
 PrefabInstance:
   m_ObjectHideFlags: 0
