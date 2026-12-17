@@ -1,0 +1,104 @@
+using UnityEngine;
+
+[RequireComponent(typeof(MeshRenderer))]
+public class CCreekReflection : MonoBehaviour
+{
+    private static readonly int _REFLECTION_ID = Shader.PropertyToID("_ReflectionTex");
+
+    [SerializeField, Min(64)] private int _width = 672;
+    [SerializeField, Min(64)] private int _height = 420;
+    [Tooltip("카메라가 정지했을 때 초당 최대 반사 갱신 횟수")]
+    [SerializeField, Min(1)] private int _idleFrameRate = 20;
+
+    private MeshRenderer _surface;
+    private Camera _mirror;
+    private RenderTexture _reflection;
+    private Matrix4x4 _projection;
+    private float _nextUpdate;
+
+    private void OnEnable()
+    {
+        _surface = GetComponent<MeshRenderer>();
+    }
+
+    private void OnWillRenderObject()
+    {
+        Camera source = Camera.current;
+
+        if (!isActiveAndEnabled || source == null || source == _mirror || source.cameraType != CameraType.Game) return;
+
+        Vector3 position = source.transform.position;
+        float surfaceY = _surface.bounds.center.y;
+
+        if (position.y <= surfaceY || source.orthographic) return;
+
+        if (_mirror == null) CreateMirror();
+
+        position.y = 2f * surfaceY - position.y;
+        Vector3 forward = Vector3.Reflect(source.transform.forward, Vector3.up);
+
+        if (Time.time < _nextUpdate && _mirror.transform.position == position &&
+            _mirror.transform.forward == forward &&
+            _projection == source.projectionMatrix) return;
+
+        _mirror.transform.SetPositionAndRotation(position, Quaternion.LookRotation(forward));
+        _projection = source.projectionMatrix;
+        _mirror.projectionMatrix = _projection;
+
+        Vector3 normal = _mirror.worldToCameraMatrix.MultiplyVector(Vector3.up);
+        float distance = position.y - surfaceY;
+        Vector4 plane = new Vector4(normal.x, normal.y, normal.z, distance);
+        _mirror.projectionMatrix = _mirror.CalculateObliqueMatrix(plane);
+        _mirror.cullingMask = 1 << gameObject.layer;
+        _nextUpdate = Time.time + 1f / Mathf.Max(1, _idleFrameRate);
+
+        _surface.forceRenderingOff = true;
+
+        try
+        {
+            _mirror.Render();
+        }
+
+        finally
+        {
+            _surface.forceRenderingOff = false;
+        }
+    }
+
+    private void CreateMirror()
+    {
+        GameObject mirror = new GameObject("Creek Reflection");
+        mirror.hideFlags = HideFlags.HideAndDontSave;
+        _mirror = mirror.AddComponent<Camera>();
+        _mirror.enabled = false;
+        _mirror.cameraType = CameraType.Reflection;
+        _mirror.allowMSAA = false;
+        _mirror.useOcclusionCulling = false;
+        _mirror.clearFlags = CameraClearFlags.SolidColor;
+        _mirror.backgroundColor = new Color(0.45f, 0.58f, 0.51f);
+
+        RenderTextureFormat format = SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.RGB111110Float)
+            ? RenderTextureFormat.RGB111110Float
+            : RenderTextureFormat.DefaultHDR;
+        _reflection = new RenderTexture(_width, _height, 24, format);
+        _reflection.wrapMode = TextureWrapMode.Clamp;
+        _mirror.targetTexture = _reflection;
+
+        MaterialPropertyBlock properties = new MaterialPropertyBlock();
+        _surface.GetPropertyBlock(properties);
+        properties.SetTexture(_REFLECTION_ID, _reflection);
+        _surface.SetPropertyBlock(properties);
+    }
+
+    private void OnDisable()
+    {
+        if (_mirror == null) return;
+
+        _surface.SetPropertyBlock(null);
+        _mirror.targetTexture = null;
+        Destroy(_mirror.gameObject);
+        _reflection.Release();
+        Destroy(_reflection);
+        _mirror = null;
+    }
+}

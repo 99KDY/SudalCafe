@@ -3,12 +3,16 @@ Shader "Hidden/SudalCafe/RoastHouse/Sun Depth"
     Properties
     {
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 0
+        [HideInInspector] _DepthOp ("Depth Operation", Float) = 0
+        [HideInInspector] _DstBlend ("Destination Blend", Float) = 0
     }
     SubShader
     {
         Pass
         {
             Cull [_Cull]
+            Blend One [_DstBlend]
+            BlendOp [_DepthOp]
             ZWrite On
             ZTest LEqual
 
@@ -49,6 +53,31 @@ Shader "Hidden/SudalCafe/RoastHouse/Sun Depth"
             float4 frag(v2f i) : SV_Target
             {
                 return i.depth;
+            }
+            ENDCG
+        }
+
+        Pass
+        {
+            Cull Off
+            ZWrite Off
+            ZTest Always
+
+            CGPROGRAM
+            #pragma target 3.5
+            #pragma vertex vert_img
+            #pragma fragment frag
+            #include "UnityCG.cginc"
+            #include "RoomLight.cginc"
+
+            float4 _RoomFloorBounds;
+
+            float4 frag(v2f_img i) : SV_Target
+            {
+                float2 world = _RoomFloorBounds.xy + i.uv * _RoomFloorBounds.zw;
+                float3 p = ToPaintSpace(float3(world.x, 0, world.y));
+
+                return float4(RoomIndirect(p, float3(0, 1, 0)), 1);
             }
             ENDCG
         }

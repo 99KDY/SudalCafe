@@ -18,7 +18,13 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
     float4 _InkRes;
     float _InkOrtho;
 
-    // View-space position in Unity units (camera looks down -z).
+    float4 ReadInk(float2 uv)
+    {
+        float4 ink = tex2D(_InkNormals, uv) * 255;
+
+        return float4(ink.xyz - 128, ink.a);
+    }
+
     float3 ViewPosition(float2 uv)
     {
         float raw = SAMPLE_DEPTH_TEXTURE_LOD(_InkDepth, float4(uv, 0, 0));
@@ -49,7 +55,6 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
         ZWrite Off
         ZTest Always
 
-        // 0: contact shade
         Pass
         {
             CGPROGRAM
@@ -62,7 +67,7 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
 
             float4 frag(v2f_img i) : SV_Target
             {
-                float4 nc = tex2D(_InkNormals, i.uv);
+                float4 nc = ReadInk(i.uv);
 
                 if (nc.a < .5) return 1;
 
@@ -72,13 +77,17 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
                 float rPix = _InkOrtho > .5 ? r * _ProjScale : r * _ProjScale / max(-p.z, .1);
                 rPix = min(rPix, .12);
                 float phi = Noise(i.pos.xy) * 6.2831;
+                const float angle = 2.39996;
+                const float2x2 turn = float2x2(cos(angle), -sin(angle), sin(angle), cos(angle));
+                float2 direction = float2(cos(phi), sin(phi));
+                float2 radius = rPix * float2(_InkRes.y / _InkRes.x, 1);
                 float occ = 0;
 
                 for (int s = 0; s < 14; s++)
                 {
                     float k = (s + .5) / 14;
-                    float a = s * 2.39996 + phi;
-                    float2 o = float2(cos(a), sin(a)) * sqrt(k) * rPix * float2(_InkRes.y / _InkRes.x, 1);
+                    float2 o = direction * sqrt(k) * radius;
+                    direction = mul(turn, direction);
                     float3 v = PaintView(i.uv + o) - p;
                     float d2 = dot(v, v);
                     occ += max(0, dot(n, v) - .012 * (-p.z * .02 + 1)) / (d2 + .02) *
@@ -96,7 +105,6 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
             ENDCG
         }
 
-        // 1: depth-aware blur
         Pass
         {
             CGPROGRAM
@@ -109,14 +117,18 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
             float4 frag(v2f_img i) : SV_Target
             {
                 float d0 = PaintView(i.uv).z;
-                float4 sum = 0;
-                float weights = 0;
+                float depthScale = rcp(max(abs(d0), .2));
+                float4 sum = tex2D(_MainTex, i.uv);
+                float weights = 1;
 
+                UNITY_UNROLL
                 for (int s = -4; s <= 4; s++)
                 {
+                    if (s == 0) continue;
+
                     float2 uv = i.uv + _BlurDirection.xy * s;
-                    float dz = abs(PaintView(uv).z - d0) / max(abs(d0), .2);
-                    float w = exp(-(s * s) / 10.0) * exp(-dz * dz * 900);
+                    float dz = (PaintView(uv).z - d0) * depthScale;
+                    float w = exp(-0.1 * s * s - dz * dz * 900);
                     sum += tex2D(_MainTex, uv) * w;
                     weights += w;
                 }
@@ -126,7 +138,6 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
             ENDCG
         }
 
-        // 2: sun shafts and room haze, marched from the camera through the room box
         Pass
         {
             CGPROGRAM
@@ -141,10 +152,8 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
             float _ShaftForward;
             float _ShaftBias;
 
-            float SunLit(float3 world)
+            float SunLit(float3 c)
             {
-                float3 c = mul(_RoomSunMatrix, float4(world, 1)).xyz;
-
                 if (c.x < 0 || c.y < 0 || c.x > 1 || c.y > 1 || c.z > 1) return 0;
 
                 return step(c.z - _ShaftBias, tex2Dlod(_RoomSunDepth, float4(c.xy, 0, 0)).r);
@@ -154,7 +163,7 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
             {
                 if (_RoomSunDepthReady < .5) return 0;
 
-                float4 nc = tex2D(_InkNormals, i.uv);
+                float4 nc = ReadInk(i.uv);
                 float3 pv = ViewPosition(i.uv);
                 float3 pw = mul(_InkCamToWorld, float4(pv, 1)).xyz;
                 float3 ro = _InkOrtho > .5 ? mul(_InkCamToWorld, float4(pv.xy, 0, 1)).xyz : _InkCamPos.xyz;
@@ -164,7 +173,6 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
 
                 if (nc.a < .5) tMax = 60 / _RoomUnit;
 
-                // March only inside the room, keeping a thin gap off walls and ceiling so they do not glow.
                 float gap = .08 / _RoomUnit;
                 float3 inv = 1 / rd;
                 float3 t0 = (_RoomMin.xyz + float3(gap, 0, gap) - ro) * inv;
@@ -177,14 +185,17 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
                 if (b <= a) return 0;
 
                 float3 haze = _Haze.rgb * (b - a) * _RoomUnit;
-                const int steps = 40;
+                const int steps = 24;
                 float dt = (b - a) / steps;
                 float jitter = Noise(i.pos.xy);
+                float3 start = ro + rd * (a + jitter * dt);
+                float3 sunStart = mul(_RoomSunMatrix, float4(start, 1)).xyz;
+                float3 sunStep = mul((float3x3)_RoomSunMatrix, rd * dt);
                 float acc = 0;
 
                 for (int s = 0; s < steps; s++)
                 {
-                    acc += SunLit(ro + rd * (a + (s + jitter) * dt));
+                    acc += SunLit(sunStart + s * sunStep);
                 }
 
                 float mu = dot(rd, _RoomSunDir.xyz);
@@ -198,7 +209,6 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
             ENDCG
         }
 
-        // 3: bright parts for the glow
         Pass
         {
             CGPROGRAM
@@ -219,7 +229,6 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
             ENDCG
         }
 
-        // 4: glow down-sample
         Pass
         {
             CGPROGRAM
@@ -242,7 +251,6 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
             ENDCG
         }
 
-        // 5: glow up-sample added onto the finer level
         Pass
         {
             CGPROGRAM
@@ -253,25 +261,29 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
 
             float4 frag(v2f_img i) : SV_Target
             {
-                float2 t = _MainTex_TexelSize.xy;
-                float3 c = tex2D(_MainTex, i.uv + t * float2(-1, -1)).rgb + tex2D(_MainTex, i.uv + t * float2(1, -1)).rgb +
-                           tex2D(_MainTex, i.uv + t * float2(-1, 1)).rgb + tex2D(_MainTex, i.uv + t * float2(1, 1)).rgb;
-                c += 2 * (tex2D(_MainTex, i.uv + t * float2(-1, 0)).rgb + tex2D(_MainTex, i.uv + t * float2(1, 0)).rgb +
-                          tex2D(_MainTex, i.uv + t * float2(0, -1)).rgb + tex2D(_MainTex, i.uv + t * float2(0, 1)).rgb);
-                c += 4 * tex2D(_MainTex, i.uv).rgb;
+                float2 phase = frac(i.uv * _MainTex_TexelSize.zw - 0.5);
+                float2 weight = 1 + 2 * phase;
+                float2 low = i.uv - (phase + (1 - phase) / (4 - weight)) * _MainTex_TexelSize.xy;
+                float2 high = i.uv + (1 - phase + phase / weight) * _MainTex_TexelSize.xy;
+                weight *= 0.25;
 
-                return float4(tex2D(_BaseTex, i.uv).rgb + c / 16, 1);
+                float3 top = lerp(tex2D(_MainTex, low).rgb, tex2D(_MainTex, float2(high.x, low.y)).rgb, weight.x);
+                float3 bottom = lerp(tex2D(_MainTex, float2(low.x, high.y)).rgb, tex2D(_MainTex, high).rgb, weight.x);
+
+                return float4(tex2D(_BaseTex, i.uv).rgb + lerp(top, bottom, weight.y), 1);
             }
             ENDCG
         }
 
-        // 6: ink lines, contact shade, shafts, glow, tone and colour
         Pass
         {
             CGPROGRAM
             #pragma target 3.5
             #pragma vertex vert_img
             #pragma fragment frag
+
+            static const float BACKGROUND_INK_CLASS = 6;
+            static const float GUEST_INK_CLASS = 8;
 
             sampler2D _ShadeTex;
             sampler2D _FogTex;
@@ -309,33 +321,39 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
                 if (_MainTex_TexelSize.y < 0) uv.y = 1 - uv.y;
             #endif
 
-                float4 nc = tex2D(_InkNormals, uv);
+                float4 nc = ReadInk(uv);
                 float cls = floor(nc.a + .5);
-                float3 p0 = PaintView(uv);
-                float3 n0 = normalize(nc.xyz);
-                float dist = length(p0);
 
-                if (cls > .5)
+                if (cls == GUEST_INK_CLASS) return float4(col, 1);
+
+                UNITY_BRANCH
+                if (cls > .5 && cls != BACKGROUND_INK_CLASS && cls != 2 && _Lines > 0)
                 {
-                    // Ink: silhouettes against farther surfaces, folded edges, and borders between object kinds.
-                    float2 px = _LineWidth / _InkRes.xy;
+                    float3 p0 = PaintView(uv);
+                    float3 n0 = normalize(nc.xyz);
+                    float dist = length(p0);
+
+                    float2 px = _LineWidth * _InkRes.zw;
                     float sil = 0;
                     float crease = 0;
 
+                    float2 threshold = cls > 6.5 ? float2(.05, .11) : float2(.006, .02);
+                    float depthScale = rcp(max(-p0.z, .3));
+
+                    UNITY_UNROLL
                     for (int s = 0; s < 8; s++)
                     {
                         float a = s * .7853982;
                         float2 o = float2(cos(a), sin(a)) * px;
-                        float4 ni = tex2D(_InkNormals, uv + o);
+                        float4 ni = ReadInk(uv + o);
                         float ci = floor(ni.a + .5);
 
-                        if (abs(ci - 2) < .5 && abs(cls - 2) > .5) continue;
+                        if (ci == GUEST_INK_CLASS || ci == 2) continue;
 
                         float3 pi = PaintView(uv + o);
                         float far = step(pi.z, p0.z - 1e-4);
-                        float pd = abs(dot(pi - p0, n0)) / max(-p0.z, .3);
+                        float pd = abs(dot(pi - p0, n0)) * depthScale;
                         float background = step(ni.a, .5);
-                        float2 threshold = cls > 6.5 ? float2(.05, .11) : float2(.006, .02);
                         sil = max(sil, max(far * smoothstep(threshold.x, threshold.y, pd), background));
 
                         if (abs(ci - cls) > .5 && far > .5) sil = 1;
@@ -350,24 +368,22 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
                     float creaseWeight = cls > 3.5 && cls < 4.5 ? 0 : (cls > 6.5 ? 0 : cls > 4.5 ? .35 : .78);
                     float silWeight = cls > 2.5 && cls < 3.5 ? .55 : (cls > 6.5 ? .55 : cls > 4.5 ? .5 : 1);
 
-                    if (abs(cls - 2) < .5)
-                    {
-                        silWeight = 0;
-                        creaseWeight = 0;
-                    }
-
                     float fade = smoothstep(7, 22, dist);
                     float ink = max(sil * silWeight, crease * creaseWeight) * lerp(1, .5, fade) * _Lines;
                     col = lerp(col, col * _LineTone.rgb, ink);
+                }
+
+                if (cls > .5 && cls != BACKGROUND_INK_CLASS)
+                {
                     float ao = tex2D(_ShadeTex, uv).r;
                     col *= lerp(_AOTint.rgb, 1, lerp(1, ao, _AOStrength));
                 }
-                else
+
+                else if (cls < .5)
                 {
                     col = _Backdrop.rgb * (1 - .18 * length(uv - .5));
                 }
 
-                float otterK = abs(cls - 2) < .5 ? _OtterClean : 0;
                 float3 raw = col;
                 col += tex2D(_FogTex, uv).rgb;
                 col += tex2D(_GlowTex, uv).rgb * _Glow;
@@ -377,8 +393,15 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
                 col = lerp(l, col, _Saturation);
                 col *= lerp(_ShadowTint.rgb, 1, smoothstep(0, .45, l));
                 col = col * _GainTint.rgb + _LiftTint.rgb * (1 - l);
-                col = lerp(col, Shoulder(raw * _Exposure) * _OtterTint.rgb, otterK);
-                col *= 1 - _Vignette * smoothstep(.35, 1.05, length((uv - .5) * float2(_InkRes.x / _InkRes.y, 1) * 1.05));
+
+                UNITY_BRANCH
+                if (cls == 2)
+                {
+                    col = lerp(col, Shoulder(raw * _Exposure) * _OtterTint.rgb, _OtterClean);
+                }
+
+                col *= 1 - _Vignette * smoothstep(.35, 1.05,
+                    length((uv - .5) * float2(_InkRes.x / _InkRes.y, 1) * 1.05));
                 col = saturate(col);
 
                 float3 display = LinearToGammaSpace(col) + (Noise(i.pos.xy) - .5) / 255;
