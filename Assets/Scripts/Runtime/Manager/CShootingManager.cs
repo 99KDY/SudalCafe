@@ -37,6 +37,8 @@ public class CShootingManager : MonoBehaviour
     [SerializeField] private Camera _viewCamera;
     [SerializeField] private MeshCollider _cupCollider;
     [SerializeField] private BoxCollider _railCollider;
+    [Tooltip("모바일에서 조준을 시작할 수 있도록 컵 둘레를 넓히는 픽셀값 (화면 짧은 변 1080 기준).")]
+    [Min(0f)] [SerializeField] private float _mobileAimPadding = 24f;
     [Header("물 경계")]
     [SerializeField] private BoxCollider _waterArea;
 
@@ -465,6 +467,9 @@ public class CShootingManager : MonoBehaviour
     public event System.Action Launched;
     public bool InFlight => _nextPathPoint > 0;
     public bool IsAiming => _dragMode == DragMode.Aim;
+    public bool CanLeaveWorkStation => !IsBusy && !IsSinking
+        && (_finishedDrinks == null || !_finishedDrinks.IsTransferring)
+        && (_catchCarrier == null || !_catchCarrier.IsBusy);
     public bool IsBusy => !CanPlaceMachine || (_machinePlacementUI != null && _machinePlacementUI.IsOpen);
     public float Charge => _shotCharge;
     public Vector3 AimDirection => new Vector3(_previewDirection.x, 0f, _previewDirection.y);
@@ -638,7 +643,7 @@ public class CShootingManager : MonoBehaviour
         {
             if (_machinePlacementUI == null || !_machinePlacementUI.IsOverMenu(pointer))
             {
-                BeginDrag(ray, pointer, held);
+                BeginDrag(ray, pointer, held, mobile);
             }
             return;
         }
@@ -808,13 +813,14 @@ public class CShootingManager : MonoBehaviour
             || (manager.BusinessState == EBusinessState.Open && manager.AreUpgradesUnlocked);
     }
 
-    private void BeginDrag(Ray ray, Vector2 pointer, bool held)
+    private void BeginDrag(Ray ray, Vector2 pointer, bool held, bool mobile)
     {
         CancelDrag();
         Physics.SyncTransforms();
         float rayDistance = _viewCamera.farClipPlane;
-        // 처음 드래그한게 컵
-        if (CanPrepareCup && _cupCollider.Raycast(ray, out _, rayDistance))
+        // 컵 자체는 그대로 두고, 모바일에서는 컵 근처 터치도 조준으로 받는다.
+        if (CanPrepareCup && (_cupCollider.Raycast(ray, out _, rayDistance)
+            || (mobile && IsInsideMobileAimArea(pointer))))
         {
             if (held && TryProjectOnWater(ray, out _dragStart))
             {
@@ -837,6 +843,30 @@ public class CShootingManager : MonoBehaviour
         {
             return;
         }
+    }
+
+    private bool IsInsideMobileAimArea(Vector2 pointer)
+    {
+        if (_mobileAimPadding <= 0f || !_cupCollider.enabled || !_cupCollider.gameObject.activeInHierarchy
+            || !_viewCamera.pixelRect.Contains(pointer)) return false;
+
+        Bounds bounds = _cupCollider.bounds;
+        Vector2 min = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
+        Vector2 max = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
+        for (int i = 0; i < 8; i++)
+        {
+            Vector3 corner = new Vector3((i & 1) == 0 ? bounds.min.x : bounds.max.x,
+                (i & 2) == 0 ? bounds.min.y : bounds.max.y, (i & 4) == 0 ? bounds.min.z : bounds.max.z);
+            Vector3 projected = _viewCamera.WorldToScreenPoint(corner);
+            if (projected.z <= 0f) return false;
+            min = Vector2.Min(min, projected);
+            max = Vector2.Max(max, projected);
+        }
+
+        Rect viewport = _viewCamera.pixelRect;
+        float padding = _mobileAimPadding * Mathf.Min(viewport.width, viewport.height) / 1080f;
+        Vector2 closest = new Vector2(Mathf.Clamp(pointer.x, min.x, max.x), Mathf.Clamp(pointer.y, min.y, max.y));
+        return (pointer - closest).sqrMagnitude <= padding * padding;
     }
 
     public CMachineSlot FindPlacementSlot(Vector2 screenPosition, bool openingWaterOnly = false, CMachineSlot onlySlot = null)

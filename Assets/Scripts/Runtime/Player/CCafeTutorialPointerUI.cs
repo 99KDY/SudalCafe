@@ -14,6 +14,17 @@ public sealed class CCafeTutorialPointerUI
     private readonly TextMeshProUGUI _arrowFallback;
     private readonly Image _upperPad;
     private readonly Image _lowerPad;
+    private readonly HallControlHint _moveHint;
+    private readonly HallControlHint _cameraHint;
+    private readonly Image _cameraArrow;
+    private readonly TextMeshProUGUI _cameraArrowFallback;
+
+    private sealed class HallControlHint
+    {
+        public Image Panel;
+        public Image Icon;
+        public TextMeshProUGUI Label;
+    }
     private readonly Image[] _dots = new Image[100];
     private Vector3 _routeOrigin;
     private Vector3 _first;
@@ -41,6 +52,12 @@ public sealed class CCafeTutorialPointerUI
         _upperPad = CreateImage("Upper Water Slot", new Vector2(59f, 59f));
         _lowerPad = CreateImage("Lower Water Slot", new Vector2(59f, 59f));
         _upperPad.color = _lowerPad.color = new Color32(255, 212, 92, 115);
+        _moveHint = CreateHallHint("Hall Movement Guide", "Icon/Tutorial/WASDGuide", font);
+        _cameraHint = CreateHallHint("Hall Camera Guide", "Icon/Tutorial/MouseGuide", font);
+        _cameraArrow = CreateImage("Camera Stick Arrow", new Vector2(64f, 64f), _arrow.sprite);
+        _cameraArrowFallback = CreateText("Camera Stick Arrow Fallback", font, 38f);
+        _cameraArrowFallback.text = "←";
+        SetCameraArrow(false, Vector2.zero);
         for (int index = 0; index < _dots.Length; index++)
             _dots[index] = CreateImage("Guide Dot", new Vector2(10f, 4f));
 
@@ -49,9 +66,139 @@ public sealed class CCafeTutorialPointerUI
         _root.gameObject.SetActive(false);
     }
 
+    public void ShowHallControls(bool mobile, RectTransform moveStick, RectTransform cameraStick, Vector2 characterScreen)
+    {
+        _root.gameObject.SetActive(true);
+        if (_root.GetSiblingIndex() != _parent.childCount - 1) _root.SetAsLastSibling();
+        _upperPad.enabled = _lowerPad.enabled = false;
+        HideHand();
+        HideDots(0);
+        if (mobile)
+        {
+            float bounce = 4f * Mathf.Sin(Time.unscaledTime * 7f);
+            bool moveVisible = PlaceStickHint(_moveHint, moveStick, "이동", out Vector2 moveTarget);
+            bool cameraVisible = PlaceStickHint(_cameraHint, cameraStick, "카메라", out Vector2 cameraTarget);
+            SetArrow(moveVisible, moveTarget + Vector2.up * (36f + bounce), Vector2.down);
+            SetCameraArrow(cameraVisible, cameraTarget + Vector2.up * (36f + bounce));
+            return;
+        }
+
+        SetArrow(false, Vector2.zero, Vector2.down);
+        SetCameraArrow(false, Vector2.zero);
+        if (!TryLocal(characterScreen, out Vector2 character))
+        {
+            _moveHint.Panel.gameObject.SetActive(false);
+            _cameraHint.Panel.gameObject.SetActive(false);
+            return;
+        }
+
+        float width = Mathf.Max(1f, Mathf.Min(170f, _parent.rect.width * 0.25f));
+        float height = Mathf.Min(112f, _parent.rect.height * 0.25f);
+        float limitX = Mathf.Max(0f, (_parent.rect.width - width) * 0.5f - 10f);
+        float limitY = Mathf.Max(0f, (_parent.rect.height - height) * 0.5f - 10f);
+        float spread = width * 0.5f + 112f;
+        float y = Mathf.Clamp(character.y + 40f, -limitY, limitY);
+        PlacePcHint(_moveHint, new Vector2(Mathf.Clamp(character.x - spread, -limitX, limitX), y),
+            new Vector2(width, height), "WASD / 방향키");
+        PlacePcHint(_cameraHint, new Vector2(Mathf.Clamp(character.x + spread, -limitX, limitX), y),
+            new Vector2(width, height), "우클릭 드래그");
+    }
+
+    private HallControlHint CreateHallHint(string name, string iconPath, TMP_FontAsset font)
+    {
+        var hint = new HallControlHint
+        {
+            Panel = CreateImage(name, Vector2.zero),
+            Icon = CreateImage("Control Diagram", new Vector2(104f, 70f), Resources.Load<Sprite>(iconPath)),
+            Label = CreateText("Control Caption", font, 24f)
+        };
+        CCafeSecondaryButton.ApplySurface(hint.Panel);
+        hint.Icon.rectTransform.SetParent(hint.Panel.rectTransform, false);
+        hint.Label.rectTransform.SetParent(hint.Panel.rectTransform, false);
+        hint.Label.color = CCafeSecondaryButton.Ink;
+        hint.Label.enableAutoSizing = true;
+        hint.Label.fontSizeMin = 15f;
+        hint.Label.fontSizeMax = 24f;
+        hint.Panel.gameObject.SetActive(false);
+        return hint;
+    }
+
+    private bool PlaceStickHint(HallControlHint hint, RectTransform stick, string message, out Vector2 target)
+    {
+        target = default;
+        bool valid = stick != null && stick.gameObject.activeInHierarchy
+            && TryLocal(RectTransformUtility.WorldToScreenPoint(null,
+                stick.TransformPoint(new Vector2(stick.rect.center.x, stick.rect.yMax))), out target);
+        if (!valid)
+        {
+            hint.Panel.gameObject.SetActive(false);
+            return false;
+        }
+        float width = Mathf.Max(1f, Mathf.Min(132f, _parent.rect.width * 0.28f));
+        float maxX = Mathf.Max(0f, (_parent.rect.width - width) * 0.5f - 8f);
+        var position = new Vector2(Mathf.Clamp(target.x, -maxX, maxX), target.y + 91f);
+        Vector2 size = new Vector2(width, 46f);
+        hint.Panel.enabled = true;
+        hint.Icon.enabled = false;
+        hint.Label.color = CCafeSecondaryButton.Ink;
+        hint.Label.outlineWidth = 0f;
+        hint.Label.rectTransform.sizeDelta = size - new Vector2(12f, 6f);
+        hint.Label.rectTransform.anchoredPosition = Vector2.zero;
+        PlaceHallHint(hint, position, size, message);
+        return true;
+    }
+
+    private static void PlacePcHint(HallControlHint hint, Vector2 position, Vector2 size, string message)
+    {
+        hint.Panel.enabled = false;
+        hint.Icon.enabled = hint.Icon.sprite != null;
+        float labelHeight = Mathf.Min(35f, size.y * 0.35f);
+        hint.Icon.rectTransform.sizeDelta = new Vector2(Mathf.Min(115f, size.x), size.y - labelHeight);
+        hint.Icon.rectTransform.anchoredPosition = new Vector2(0f, labelHeight * 0.5f);
+        hint.Label.color = new Color32(255, 242, 215, 255);
+        hint.Label.outlineColor = new Color32(64, 42, 37, 255);
+        hint.Label.outlineWidth = 0.22f;
+        hint.Label.rectTransform.sizeDelta = new Vector2(size.x, labelHeight);
+        hint.Label.rectTransform.anchoredPosition = new Vector2(0f, (labelHeight - size.y) * 0.5f);
+        PlaceHallHint(hint, position, size, message);
+    }
+
+    private static void PlaceHallHint(HallControlHint hint, Vector2 position, Vector2 size, string message)
+    {
+        hint.Panel.rectTransform.sizeDelta = size;
+        hint.Panel.rectTransform.anchoredPosition = position;
+        if (hint.Label.text != message) hint.Label.text = message;
+        hint.Panel.gameObject.SetActive(true);
+    }
+
+    private void SetCameraArrow(bool visible, Vector2 position)
+        => SetArrowVisual(_cameraArrow, _cameraArrowFallback, visible, position, Vector2.down);
+
+    public void ShowWorkEntry(Vector2 screenTarget)
+    {
+        if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(_parent, screenTarget, null, out Vector2 point)) return;
+        point -= _parent.rect.center;
+        Vector2 direction = point.sqrMagnitude > 1f ? point.normalized : Vector2.down;
+        float limitX = Mathf.Max(0f, _parent.rect.width * 0.5f - 45f);
+        float limitY = Mathf.Max(0f, _parent.rect.height * 0.5f - 55f);
+        Vector2 anchor = new Vector2(Mathf.Clamp(point.x, -limitX, limitX), Mathf.Clamp(point.y, -limitY, limitY));
+        _root.SetAsLastSibling();
+        _root.gameObject.SetActive(true);
+        _moveHint.Panel.gameObject.SetActive(false);
+        _cameraHint.Panel.gameObject.SetActive(false);
+        _upperPad.enabled = _lowerPad.enabled = false;
+        SetCameraArrow(false, Vector2.zero);
+        HideHand();
+        HideDots(0);
+        SetArrow(true, anchor - direction * (29f + 5f * Mathf.Sin(Time.unscaledTime * 7f)), direction);
+    }
+
     public void Refresh(CGameManager manager, CShootingManager shooting, bool visible, bool preparingWater,
         RectTransform buttonHint = null, bool preparingMilk = false)
     {
+        _moveHint.Panel.gameObject.SetActive(false);
+        _cameraHint.Panel.gameObject.SetActive(false);
+        SetCameraArrow(false, Vector2.zero);
         _upperPad.enabled = _lowerPad.enabled = false;
         if (buttonHint != null)
         {
@@ -98,8 +245,10 @@ public sealed class CCafeTutorialPointerUI
         bool americano = drink == CGameManager.OpeningAmericanoId;
         bool thirdDay = manager.IsThirdDay;
         bool conPanna = drink == CGameManager.OpeningConPannaId;
-        if (_orders == null || !_orders.TryGetTutorialOrderPoint(drink, out Vector2 orderPoint)
-            || !TryLocal(orderPoint, out Vector2 order))
+        Vector2 order = default;
+        bool hasOrder = _orders != null && _orders.TryGetTutorialOrderPoint(drink, out Vector2 orderPoint)
+            && TryLocal(orderPoint, out order);
+        if (!hasOrder && manager.BusinessState != EBusinessState.Preparing)
         {
             _root.gameObject.SetActive(false);
             return;
@@ -110,7 +259,8 @@ public sealed class CCafeTutorialPointerUI
             _root.gameObject.SetActive(true);
             SetArrow(false, Vector2.zero, Vector2.left);
             HideDots(0);
-            ShowHand(Vector2.Lerp(tray, order, AnimationProgress()), "서빙");
+            if (hasOrder) ShowHand(Vector2.Lerp(tray, order, AnimationProgress()), "서빙");
+            else _root.gameObject.SetActive(false);
             return;
         }
 
@@ -219,12 +369,15 @@ public sealed class CCafeTutorialPointerUI
     }
 
     private void SetArrow(bool visible, Vector2 position, Vector2 direction)
+        => SetArrowVisual(_arrow, _arrowFallback, visible, position, direction);
+
+    private static void SetArrowVisual(Image arrow, TextMeshProUGUI fallback, bool visible, Vector2 position, Vector2 direction)
     {
-        _arrow.enabled = visible && _arrow.sprite != null;
-        _arrowFallback.enabled = visible && !_arrow.enabled;
+        arrow.enabled = visible && arrow.sprite != null;
+        fallback.enabled = visible && !arrow.enabled;
         Quaternion rotation = Quaternion.Euler(0f, 0f, Vector2.SignedAngle(Vector2.left, direction));
-        _arrow.rectTransform.anchoredPosition = _arrowFallback.rectTransform.anchoredPosition = position;
-        _arrow.rectTransform.localRotation = _arrowFallback.rectTransform.localRotation = rotation;
+        arrow.rectTransform.anchoredPosition = fallback.rectTransform.anchoredPosition = position;
+        arrow.rectTransform.localRotation = fallback.rectTransform.localRotation = rotation;
     }
 
     private int DrawDots(Vector2 start, Vector2 end, int count)

@@ -16,6 +16,8 @@ public sealed class CCafeOpeningTutorialUI
         public string placeWater;
         public string checkMachines;
         public string waterReady;
+        public string firstPool;
+        public string prepareEspresso;
         public string firstEspresso;
         public string firstAmericano;
         public string latteWaterBounce;
@@ -242,7 +244,8 @@ public sealed class CCafeOpeningTutorialUI
     }
 
     public void Refresh(CGameManager manager, bool modalOpen, bool preparingWater, bool americanoReady, bool mobile,
-        bool preparingMilk, bool hasMilkTarget, bool thirdDayReady, bool fifthDayReady = true)
+        bool preparingMilk, bool hasMilkTarget, bool thirdDayReady, bool fifthDayReady,
+        bool firstPoolGuide, bool manufacturing)
     {
         const int WaterUnlocked = 100;
         const int PlaceWater = 101;
@@ -255,6 +258,8 @@ public sealed class CCafeOpeningTutorialUI
         const int PlaceMilkFree = 107;
         const int WhipReady = 109;
         const int CheckWhipCoffee = 110;
+        const int FirstPool = 111;
+        const int PrepareEspresso = 112;
         int step = -1;
         if (preparingMilk)
             step = hasMilkTarget ? PlaceMilk : PlaceMilkFree;
@@ -268,7 +273,11 @@ public sealed class CCafeOpeningTutorialUI
             step = manager.NeedsOpeningWaterSetup ? WaterUnlocked : americanoReady ? WaterReady : CheckMachines;
         else if (!modalOpen && manager.IsOpeningNight)
             step = 0;
-        else if (!modalOpen && manager.BusinessState == EBusinessState.Open)
+        else if (!modalOpen && firstPoolGuide)
+            step = FirstPool;
+        else if (!modalOpen && manufacturing && manager.IsOpeningDay && manager.BusinessState == EBusinessState.Preparing)
+            step = PrepareEspresso;
+        else if (!modalOpen && manufacturing && manager.BusinessState == EBusinessState.Open)
             step = manager.TutorialDrinkId;
 
         bool stepChanged = _shownStep != step;
@@ -280,7 +289,7 @@ public sealed class CCafeOpeningTutorialUI
         }
 
         bool speech = step == 0;
-        bool top = step >= WaterUnlocked;
+        bool top = step >= WaterUnlocked && step < FirstPool;
         bool placing = step == PlaceWater || step == PlaceMilk || step == PlaceMilkFree;
         _hallDialogue = speech || (top && !placing);
         if (!_hallDialogue) _panel.gameObject.SetActive(true);
@@ -302,7 +311,8 @@ public sealed class CCafeOpeningTutorialUI
         if (!_hallDialogue)
         {
             float x = side ? 18f + width * scale * 0.5f : 0f;
-            float y = top ? -height * scale - 20f : (mobile ? 28f : 18f);
+            float y = step == FirstPool ? Mathf.Min(176f, Mathf.Max(18f, rootHeight - height * scale - 16f))
+                : top ? -height * scale - 20f : (mobile ? 28f : 18f);
             _panel.anchoredPosition = new Vector2(x, y);
         }
         if (!stepChanged) return;
@@ -317,6 +327,8 @@ public sealed class CCafeOpeningTutorialUI
             case CGameManager.OpeningLatteId: _body.text = _lines.latteWaterBounce; break;
             case CGameManager.OpeningAmericanoId: _body.text = manager.IsThirdDay
                 ? _lines.americanoMilkBounce : _lines.firstAmericano; break;
+            case FirstPool: _body.text = _lines.firstPool; break;
+            case PrepareEspresso: _body.text = _lines.prepareEspresso; break;
             case CGameManager.OpeningEspressoId: _body.text = _lines.firstEspresso; break;
             case MilkUnlocked: _body.text = _lines.milkUnlocked; break;
             case PlaceMilk: _body.text = _lines.placeMilk; break;

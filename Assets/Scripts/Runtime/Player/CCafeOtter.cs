@@ -15,7 +15,9 @@ public class CCafeOtter : MonoBehaviour
         Title,
         EnteringHall,
         EnteringBusiness,
-        InstallingMachines
+        InstallingMachines,
+        BusinessHall,
+        EnteringWork
     }
 
     private enum EMotion
@@ -46,6 +48,10 @@ public class CCafeOtter : MonoBehaviour
     [SerializeField] private bool _useBusinessCycle;
     [SerializeField] private Transform _standAnchor;
     [SerializeField] private BoxCollider _entryArea;
+    [SerializeField] private Transform _morningEntrance;
+    private Pose _initialHallPose;
+    private CanvasGroup _nightFade;
+    private Canvas _workCanvas;
     [SerializeField] private Transform _cup;
     [SerializeField] private CShootingManager _shooting;
     [SerializeField] private float _walkSpeed = 0.78f;
@@ -120,7 +126,35 @@ public class CCafeOtter : MonoBehaviour
         || _businessUI?.Upgrades?.IsOpen == true || _businessUI?.IsStoryUnlockPending == true
         || _businessUI?.RecipeBook?.IsOpen == true;
 
-    public bool CanControlHallCamera => _mode == EMode.Hall && !IsHallModalOpen && !CAudioSettingsUI.BlocksGameplayInput;
+    public bool CanControlHallCamera => (_mode == EMode.Hall || _mode == EMode.BusinessHall)
+        && !IsHallModalOpen && !CAudioSettingsUI.BlocksGameplayInput;
+
+    public bool IsWalkingDuringBusiness => _mode == EMode.BusinessHall;
+    public bool CanStartManufacturing => IsWalkingDuringBusiness && !IsHallModalOpen
+        && !CAudioSettingsUI.BlocksGameplayInput && CGameManager.Instance?.CanMakeDrinks == true
+        && _entryArea != null && _entryArea.bounds.Contains(transform.position + Vector3.up * 0.1f);
+
+    public bool ShowWalkDuringBusiness => IsWorking
+        && CGameManager.Instance is CGameManager manager && manager.CanMakeDrinks && !manager.IsWaitingForTutorialServe;
+
+    public bool CanWalkDuringBusiness => ShowWalkDuringBusiness && !IsHallModalOpen
+        && !CAudioSettingsUI.BlocksGameplayInput && _shooting.CanLeaveWorkStation;
+
+    public bool TryGetWorkEntryScreenPoint(out Vector2 point)
+    {
+        point = default;
+        if (!IsWalkingDuringBusiness || _entryArea == null || !_hallCamera.isActiveAndEnabled) return false;
+        Bounds area = _entryArea.bounds;
+        Vector3 goal = new Vector3(area.center.x, _floorY + 0.25f, area.center.z);
+        Vector3 viewport = _hallCamera.WorldToViewportPoint(goal);
+        if (viewport.z < 0f)
+        {
+            viewport.x = 1f - viewport.x;
+            viewport.y = 1f - viewport.y;
+        }
+        point = _hallCamera.ViewportToScreenPoint(viewport);
+        return true;
+    }
 
     public bool CanShowRecipeBook => !IsHallModalOpen && (CanStartBusiness(CGameManager.Instance)
         || (IsWorking && CGameManager.Instance?.CanServeOrders == true && !CAudioSettingsUI.BlocksGameplayInput));
@@ -130,6 +164,8 @@ public class CCafeOtter : MonoBehaviour
     private void Start()
     {
         _floorY = transform.position.y;
+        _initialHallPose = new Pose(transform.position, transform.rotation);
+        _workCanvas = _workUI.GetComponent<Canvas>();
         _cupOrigin = Vector3.Dot(_cup.position, _standAnchor.right);
         _shooting.Launched += OnLaunch;
         SetWorkView(false);
@@ -202,6 +238,7 @@ public class CCafeOtter : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (_nightFade != null) Destroy(_nightFade.gameObject);
         ClearAfterHoursGuests();
         _businessUI?.RecipeBook?.Close();
         if (_shooting != null) _shooting.Launched -= OnLaunch;
@@ -216,9 +253,9 @@ public class CCafeOtter : MonoBehaviour
                 _titleSaveSlots.Cancel();
             return;
         }
-        if (_mode == EMode.EnteringHall || _mode == EMode.EnteringBusiness) return;
+        if (_mode == EMode.EnteringHall || _mode == EMode.EnteringBusiness || _mode == EMode.EnteringWork) return;
 
-        if (_useBusinessCycle && _mode == EMode.Work && CGameManager.Instance != null
+        if (_useBusinessCycle && (_mode == EMode.Work || _mode == EMode.BusinessHall) && CGameManager.Instance != null
             && CGameManager.Instance.BusinessState == EBusinessState.Closed)
         {
             var orders = _workUI.GetComponentInChildren<CCustomerOrderManager>(true);
@@ -245,6 +282,18 @@ public class CCafeOtter : MonoBehaviour
         if (IsInstallingMachines)
         {
             if (keys != null && keys.escapeKey.wasPressedThisFrame) CloseMachineInstallation();
+            return;
+        }
+
+        if (_mode == EMode.BusinessHall)
+        {
+            if (pressedF && CanStartManufacturing) TryStartManufacturing();
+            else if (mobile && _businessUI != null)
+            {
+                Vector2 move = _businessUI.MoveStick;
+                MoveInHall(move, move.sqrMagnitude >= 0.85f * 0.85f);
+            }
+            else if (keys != null) MoveInHall(keys);
             return;
         }
 
@@ -298,6 +347,12 @@ public class CCafeOtter : MonoBehaviour
         if (!_useBusinessCycle && _mode == EMode.Work && pressedF && !_shooting.IsBusy)
         {
             ReturnToHall();
+            return;
+        }
+
+        if (_useBusinessCycle && pressedF && CanWalkDuringBusiness)
+        {
+            TryWalkDuringBusiness();
             return;
         }
 
@@ -443,6 +498,7 @@ public class CCafeOtter : MonoBehaviour
         _hallCamera.gameObject.SetActive(false);
         _workCamera.gameObject.SetActive(true);
         _workUI.SetActive(true);
+        if (_workCanvas != null) _workCanvas.enabled = true;
         _audioSettings?.SetEntryVisible(false);
         _shooting.BeginMachineInstallation();
     }
@@ -537,10 +593,100 @@ public class CCafeOtter : MonoBehaviour
 
         _mode = EMode.EnteringBusiness;
         SetTransitionUI(false);
-        StartCoroutine(EnterBusinessFromHall(manager, nextMenu));
+        StartCoroutine(StartNewDay(manager, nextMenu));
     }
 
-    private IEnumerator EnterBusinessFromHall(CGameManager manager, HashSet<CDrinkSO> menu)
+    private IEnumerator StartNewDay(CGameManager manager, HashSet<CDrinkSO> menu)
+    {
+        yield return FadeNight(0f, 1f);
+        ClearAfterHoursGuests();
+        _afterHoursGuests.Clear();
+        _workUI.GetComponentInChildren<CCustomerOrderManager>(true)?.BeginBusinessDay();
+        _controller.enabled = false;
+        Vector3 position = _morningEntrance != null ? _morningEntrance.position : _initialHallPose.position;
+        position.y = _floorY;
+        transform.SetPositionAndRotation(position,
+            _morningEntrance != null ? _morningEntrance.rotation : _initialHallPose.rotation);
+        _controller.enabled = true;
+        _hallCamera.gameObject.SetActive(false);
+        SetWorkView(false);
+        SetMotion(EMotion.Idle);
+
+        yield return new WaitForSecondsRealtime(0.2f);
+        yield return FadeNight(1f, 0f);
+        _nightFade.gameObject.SetActive(false);
+        if (manager != null && manager.StartBusinessPreparation(menu))
+        {
+            _mode = EMode.BusinessHall;
+            _workUI.SetActive(true);
+            if (manager.CurrentDay == 2) _shooting.SetTutorialLaunchPosition(_americanoLaunchPosition);
+            else if (manager.CurrentDay == 5) _shooting.SetTutorialLaunchPosition(_conPannaLaunchPosition);
+            CSoundManager.Instance?.PlayBGM(EBackgroundSound.CafeOpen);
+            _businessUI?.Menu?.FinishSelection(true);
+        }
+        else
+        {
+            _businessUI?.Menu?.FinishSelection(false);
+            ReturnToHall();
+        }
+        SetTransitionUI(true);
+    }
+
+    private IEnumerator FadeNight(float from, float to)
+    {
+        if (_nightFade == null)
+        {
+            var overlay = new GameObject("Night Fade", typeof(RectTransform), typeof(Canvas), typeof(CanvasGroup));
+            Canvas canvas = overlay.GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = short.MaxValue;
+            _nightFade = overlay.GetComponent<CanvasGroup>();
+            var image = new GameObject("Black", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            image.transform.SetParent(overlay.transform, false);
+            image.rectTransform.anchorMin = Vector2.zero;
+            image.rectTransform.anchorMax = Vector2.one;
+            image.rectTransform.offsetMin = image.rectTransform.offsetMax = Vector2.zero;
+            image.color = Color.black;
+            image.raycastTarget = false;
+        }
+
+        _nightFade.gameObject.SetActive(true);
+        _nightFade.alpha = from;
+        const float duration = 0.35f;
+        for (float elapsed = 0f; elapsed < duration;)
+        {
+            yield return null;
+            elapsed += Time.unscaledDeltaTime;
+            _nightFade.alpha = Mathf.Lerp(from, to, elapsed / duration);
+        }
+        _nightFade.alpha = to;
+    }
+
+    public void TryWalkDuringBusiness()
+    {
+        if (!CanWalkDuringBusiness) return;
+        _mode = EMode.BusinessHall;
+        Vector3 position = transform.position;
+        position.y = _floorY;
+        transform.position = position;
+        _controller.enabled = true;
+        // 주문 매니저를 비활성화하면 기존 주문이 취소된다. 제조 입력과 화면만 전환한다.
+        _shooting.enabled = false;
+        if (_workCanvas != null) _workCanvas.enabled = false;
+        _workCamera.gameObject.SetActive(false);
+        _hallCamera.gameObject.SetActive(true);
+        SetMotion(EMotion.Idle);
+    }
+
+    public void TryStartManufacturing()
+    {
+        if (!CanStartManufacturing) return;
+        _mode = EMode.EnteringWork;
+        _controller.enabled = false;
+        StartCoroutine(EnterWorkFromBusinessHall());
+    }
+
+    private IEnumerator EnterWorkFromBusinessHall()
     {
         Transform cameraTransform = _workCamera.transform;
         Pose workPose = new Pose(cameraTransform.position, cameraTransform.rotation);
@@ -550,34 +696,13 @@ public class CCafeOtter : MonoBehaviour
         _hallCamera.gameObject.SetActive(false);
         _workCamera.gameObject.SetActive(true);
 
-        // 이동 중에는 영업 상태가 그대로라서 컵과 주문도 계속 꺼져 있음
         yield return BlendWorkCamera(workPose, workProjection, BusinessTransitionTime);
         _workCamera.ResetProjectionMatrix();
-        yield return null;
-
-        if (manager != null && manager.OpenPreparedBusiness(menu))
-        {
-            ClearAfterHoursGuests();
-            _afterHoursGuests.Clear();
-            _workUI.GetComponentInChildren<CCustomerOrderManager>(true)?.BeginBusinessDay();
-            _businessUI?.Menu?.FinishSelection(true);
-            _controller.enabled = false;
-            if (manager.IsSecondDay) _shooting.SetTutorialLaunchPosition(_americanoLaunchPosition);
-            else if (manager.IsFifthDay) _shooting.SetTutorialLaunchPosition(_conPannaLaunchPosition);
-            _station = GetStandPosition(_cup.position);
-            transform.SetPositionAndRotation(_station, _standAnchor.rotation);
-            _mode = EMode.Work;
-            CSoundManager.Instance?.PlayBGM(EBackgroundSound.CafeOpen);
-            SetWorkView(true);
-            SetMotion(EMotion.WorkIdle);
-        }
-        else
-        {
-            _businessUI?.Menu?.FinishSelection(false);
-            ReturnToHall();
-        }
-
-        SetTransitionUI(true);
+        _station = GetStandPosition(_cup.position);
+        transform.SetPositionAndRotation(_station, _standAnchor.rotation);
+        _mode = EMode.Work;
+        SetWorkView(true);
+        SetMotion(EMotion.WorkIdle);
     }
 
     private IEnumerator BlendWorkCamera(Pose target, Matrix4x4 targetProjection, float duration)
@@ -774,6 +899,7 @@ public class CCafeOtter : MonoBehaviour
     private void SetWorkView(bool working)
     {
         _shooting.enabled = working;
+        if (_workCanvas != null) _workCanvas.enabled = working;
         _workUI.SetActive(working);
         _workCamera.gameObject.SetActive(working);
         _hallCamera.gameObject.SetActive(!working);

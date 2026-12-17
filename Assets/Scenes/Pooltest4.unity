@@ -5084,6 +5084,7 @@ MonoBehaviour:
   _useBusinessCycle: 1
   _standAnchor: {fileID: 549974881}
   _entryArea: {fileID: 898029486}
+  _morningEntrance: {fileID: 692806955}
   _cup: {fileID: 433868894}
   _shooting: {fileID: 2076140263}
   _walkSpeed: 2.34
