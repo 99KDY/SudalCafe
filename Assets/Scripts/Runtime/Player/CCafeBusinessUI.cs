@@ -15,18 +15,17 @@ public class CCafeBusinessUI : MonoBehaviour
     [SerializeField] private RectTransform _mobileSafeArea;
     [SerializeField] private GameObject _hallSticks;
     [SerializeField] private OnScreenStick _moveStick;
+    [SerializeField] private OnScreenStick _cameraStick;
     [SerializeField] private Button _resetCupButton;
     [SerializeField] private Button _debugCloseButton;
 
     private const float HudScale = 1.33f;
-    private const float ClockCardHeight = 72f;
-    private const float BusinessCardWidth = 224f;
-    private const float FeverCardWidth = 210f;
-    private const float ClockCardGap = 10f;
     private static readonly Color HUDInk = new Color32(77, 46, 30, 255);
-    private static readonly Color FeverReadyColor = new Color32(26, 105, 89, 255);
-    private static readonly Color FeverActiveColor = new Color32(141, 66, 21, 255);
-    private static readonly Color FeverSparkColor = new Color32(255, 205, 118, 255);
+    [SerializeField] private float _clockCardGap = 10f;
+    [SerializeField] private float _stackClocksBelowWidth = 1180f;
+    [SerializeField] private Color _clockReadyColor = new Color32(26, 105, 89, 255);
+    [SerializeField] private Color _clockActiveColor = new Color32(141, 66, 21, 255);
+    [SerializeField] private Color _feverSparkColor = new Color32(255, 205, 118, 255);
 
     public CCafeMenuUI Menu { get; private set; }
     public CCafeUpgradeUI Upgrades { get; private set; }
@@ -44,16 +43,16 @@ public class CCafeBusinessUI : MonoBehaviour
     private bool _displayedMachineSetup;
     private bool _displayedWaitingForTutorialServe;
     private int _displayedClosingSecond = -1;
-    private TextMeshProUGUI _dayLabel;
+    [SerializeField] private TextMeshProUGUI _dayLabel;
     private int _displayedDay = -1;
     private EBusinessState? _displayedDayState;
 
-    private TextMeshProUGUI _balanceText;
-    private TextMeshProUGUI _feverText;
-    private RectTransform _businessClockCard;
-    private RectTransform _feverClockCard;
-    private CClockGauge _businessClock;
-    private CClockGauge _feverClock;
+    [SerializeField] private TextMeshProUGUI _balanceText;
+    [SerializeField] private TextMeshProUGUI _feverText;
+    [SerializeField] private RectTransform _businessClockCard;
+    [SerializeField] private RectTransform _feverClockCard;
+    [SerializeField] private CClockGauge _businessClock;
+    [SerializeField] private CClockGauge _feverClock;
     private readonly Image[] _feverSparks = new Image[6];
     private const float FeverBurstDuration = 0.55f;
     private bool? _displayedClosing;
@@ -65,6 +64,7 @@ public class CCafeBusinessUI : MonoBehaviour
     private bool _displayedMobile;
 
     public Vector2 MoveStick => ReadStick(_moveStick);
+    public Vector2 CameraStick => ReadStick(_cameraStick);
     public bool IsStoryUnlockPending => _openingTutorial?.IsStoryUnlockPending == true;
 
     public void Bind(CCafeOtter otter, CShootingManager shooting, CCustomerOrderManager orders)
@@ -73,8 +73,8 @@ public class CCafeBusinessUI : MonoBehaviour
         _shooting = shooting;
         _orders = orders;
         _orders?.BindShooting(shooting);
-        EnsureBalanceDisplay();
-        CreateClockDisplays();
+        ReadHudLayout();
+        CreateFeverSparks();
         Menu = new CCafeMenuUI(_mobileSafeArea != null ? _mobileSafeArea : (RectTransform)transform,
             _progressText.font, () =>
             {
@@ -91,7 +91,6 @@ public class CCafeBusinessUI : MonoBehaviour
         CreateRecipeBookButton(overlayRoot, otter);
         _openingTutorial = new CCafeOpeningTutorialUI(overlayRoot, _progressText.font);
         _tutorialPointer = new CCafeTutorialPointerUI(overlayRoot, _progressText.font, orders);
-        CreateDayLabel(overlayRoot);
         CreateInstallationButton(overlayRoot, otter);
         CreateSaveRetryButton(overlayRoot);
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -120,25 +119,29 @@ public class CCafeBusinessUI : MonoBehaviour
 
     public void OpenMenu()
     {
-        if (_hallSticks.activeSelf) ResetMoveStick();
+        if (_hallSticks.activeSelf) ResetHallSticks();
         Menu?.BeginSelection(_orders);
     }
 
     public void OpenUpgrades()
     {
-        if (_hallSticks.activeSelf) ResetMoveStick();
+        if (_hallSticks.activeSelf) ResetHallSticks();
         PlayClick();
         Upgrades?.Open();
     }
 
     public void OpenRecipeBook(bool duringBusiness)
     {
-        if (_hallSticks != null && _hallSticks.activeSelf) ResetMoveStick();
+        if (_hallSticks != null && _hallSticks.activeSelf) ResetHallSticks();
         PlayClick();
         RecipeBook?.Open(_orders, duringBusiness);
     }
 
-    private void OnDisable() => RecipeBook?.Close();
+    private void OnDisable()
+    {
+        if (_hallSticks.activeSelf) ResetHallSticks();
+        RecipeBook?.Close();
+    }
 
     private void CreateRecipeBookButton(RectTransform parent, CCafeOtter otter)
     {
@@ -279,7 +282,7 @@ public class CCafeBusinessUI : MonoBehaviour
         bool preparingMilk = _otter != null && _otter.IsPreparingMilk;
         RefreshInstallationButton(manager, installing, hallModal);
         LayoutHud(mobile, installing);
-        LayoutClockCards(mobile);
+        LayoutClockCards();
         _openingTutorial?.Refresh(manager, hallModal || (installing && !preparingWater && !preparingMilk)
             || CAudioSettingsUI.BlocksGameplayInput, preparingWater, _otter != null && _otter.CanStartSecondDay,
             mobile, preparingMilk, preparingMilk && _shooting.GetOpeningMilkSlot() != null,
@@ -304,6 +307,14 @@ public class CCafeBusinessUI : MonoBehaviour
 
         if (manager.BusinessState == EBusinessState.Open) RefreshBusinessClock(manager);
 
+        bool showHallSticks = mobile && manager.BusinessState == EBusinessState.Closed
+            && _otter != null && _otter.CanControlHallCamera;
+        if (_hallSticks.activeSelf != showHallSticks)
+        {
+            if (!showHallSticks) ResetHallSticks();
+            _hallSticks.SetActive(showHallSticks);
+        }
+
         if (_displayedCount == manager.ServedOrders && _displayedState == manager.BusinessState
             && _displayedMobile == mobile && _displayedMachineSetup == installing) return;
 
@@ -315,8 +326,6 @@ public class CCafeBusinessUI : MonoBehaviour
         _openPanel.SetActive(open);
         _closedPanel.SetActive(!open && !installing);
         _keyboardKeycap.SetActive(!mobile);
-        if (_hallSticks.activeSelf && (!mobile || open || installing)) ResetMoveStick();
-        _hallSticks.SetActive(mobile && !open && !installing);
         _resetCupButton.gameObject.SetActive(mobile && open);
         if (_debugCloseButton != null) _debugCloseButton.gameObject.SetActive(Debug.isDebugBuild && open);
         _progressText.SetText("서빙 {0}잔", _displayedCount);
@@ -464,13 +473,18 @@ public class CCafeBusinessUI : MonoBehaviour
         RectTransform balance = (RectTransform)_balanceText.transform.parent;
         RectTransform day = (RectTransform)_dayLabel.transform.parent;
         float edge = mobile ? 26f : 44f;
-        float badgeScale = Mathf.Min(HudScale, Mathf.Max(0.6f, (safe.rect.width * 0.33f - edge) / balance.rect.width));
-        balance.localScale = day.localScale = Vector3.one * badgeScale;
-        balance.anchoredPosition = new Vector2(-edge, -26f);
-        day.anchoredPosition = new Vector2(-edge, -36f - balance.rect.height * badgeScale);
+        float badgeFactor = Mathf.Clamp01((safe.rect.width * 0.33f + _balancePosition.x)
+            / Mathf.Max(1f, balance.rect.width * _balanceScale.x));
+        badgeFactor = Mathf.Max(0.45f, badgeFactor);
+        SetHudScale(balance, _balanceScale, badgeFactor);
+        SetHudScale(day, _dayScale, badgeFactor);
+        Vector2 dayPosition = _dayPosition;
+        dayPosition.y = Mathf.Lerp(_balancePosition.y, _dayPosition.y, badgeFactor);
+        if (day.anchoredPosition != dayPosition) day.anchoredPosition = dayPosition;
+        float badgeScale = day.localScale.x;
         RectTransform recipe = (RectTransform)_recipeBookButton.transform;
         recipe.localScale = Vector3.one * badgeScale;
-        recipe.anchoredPosition = day.anchoredPosition - Vector2.up * (day.rect.height * badgeScale + 12f);
+        recipe.anchoredPosition = day.anchoredPosition - Vector2.up * (day.rect.height * day.localScale.y + 12f);
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         if (_debugDayTenButton != null)
@@ -517,7 +531,7 @@ public class CCafeBusinessUI : MonoBehaviour
             else _clockText.text = closing ? "마감 정리" : "영업 중";
         }
 
-        _businessClock.SetValue(manager.BusinessProgress, closing ? FeverActiveColor : FeverReadyColor);
+        _businessClock.SetValue(manager.BusinessProgress, closing ? _clockActiveColor : _clockReadyColor);
 
         bool feverUnlocked = manager.IsFeverUnlocked;
         if (_feverClockCard.gameObject.activeSelf != feverUnlocked)
@@ -534,94 +548,78 @@ public class CCafeBusinessUI : MonoBehaviour
             else if (closing) _feverText.text = "신규 주문 마감";
             else _feverText.text = "피버 준비";
 
-            _feverText.color = tip >= 0 ? FeverActiveColor : HUDInk;
+            _feverText.color = tip >= 0 ? _clockActiveColor : _feverIdleColor;
         }
 
-        _feverClock.SetValue(manager.FeverProgress, combo > 0 ? FeverActiveColor : FeverReadyColor);
+        _feverClock.SetValue(manager.FeverProgress, combo > 0 ? _clockActiveColor : _clockReadyColor);
         RefreshFeverBurst(manager, combo > 0);
     }
 
-    private void CreateClockDisplays()
+    private Vector2 _clockPosition;
+    private Vector2 _feverPosition;
+    private Vector2 _balancePosition;
+    private Vector2 _dayPosition;
+    private Vector3 _clockScale;
+    private Vector3 _balanceScale;
+    private Vector3 _dayScale;
+    private Vector3 _feverGaugeScale;
+    private Color _feverIdleColor;
+
+    private void ReadHudLayout()
     {
-        var root = (RectTransform)_openPanel.transform;
-        root.SetParent(_mobileSafeArea != null ? _mobileSafeArea : (RectTransform)transform, false);
-        AnchorClockCard(root);
-        root.sizeDelta = Vector2.zero;
-        _openPanel.GetComponent<Image>().enabled = false;
-
-        _businessClockCard = CreateClockCard(root, "Business Clock Card", BusinessCardWidth);
-        _feverClockCard = CreateClockCard(root, "Fever Clock Card", FeverCardWidth);
-        _businessClock = CreateClock(_businessClockCard, "Business Gauge");
-        _feverClock = CreateClock(_feverClockCard, "Fever Gauge");
-
-        StyleClockText(_clockText, _businessClockCard, 25f, 9f);
-        _clockText.fontSizeMin = 21f;
-        _clockText.fontSizeMax = 25f;
-        _clockText.enableAutoSizing = true;
-        StyleClockText(_progressText, _businessClockCard, 20f, -16f);
-        _feverText = new GameObject("Fever Status", typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
-        _feverText.font = _progressText.font;
-        StyleClockText(_feverText, _feverClockCard, 23f, 0f);
-        CreateFeverSparks();
+        var clocks = (RectTransform)_openPanel.transform;
+        var balance = (RectTransform)_balanceText.transform.parent;
+        var day = (RectTransform)_dayLabel.transform.parent;
+        _clockPosition = clocks.anchoredPosition;
+        _clockScale = clocks.localScale;
+        _feverPosition = _feverClockCard.anchoredPosition;
+        _balancePosition = balance.anchoredPosition;
+        _dayPosition = day.anchoredPosition;
+        _balanceScale = balance.localScale;
+        _dayScale = day.localScale;
+        _feverGaugeScale = _feverClock.rectTransform.localScale;
+        _feverIdleColor = _feverText.color;
     }
 
-    private void LayoutClockCards(bool mobile)
+    private void LayoutClockCards()
     {
         var root = (RectTransform)_openPanel.transform;
         var safe = (RectTransform)root.parent;
-        float edge = mobile ? 26f : 24f;
-        float settingsWidth = CCafeSecondaryButton.Size.x * HudScale;
-        float x = edge + settingsWidth + 14f;
-        float y = -edge;
-        // 좁은 화면에서는 위쪽 기계 쪽으로 늘리지 않고 세로로 놓습니다.
-        bool stack = safe.rect.width < 1180f || safe.rect.width < safe.rect.height * 1.45f;
-        if (x + FeverCardWidth + edge > safe.rect.width)
+        var balance = (RectTransform)_balanceText.transform.parent;
+        float rightLimit = safe.rect.width + balance.anchoredPosition.x - balance.rect.width * balance.localScale.x;
+        float businessRight = _businessClockCard.anchoredPosition.x + _businessClockCard.rect.width * _businessClockCard.localScale.x;
+        float feverWidth = _feverClockCard.rect.width * _feverClockCard.localScale.x;
+        float rowWidth = Mathf.Max(businessRight, _feverPosition.x + feverWidth) * _clockScale.x;
+        bool stack = safe.rect.width < _stackClocksBelowWidth || safe.rect.width < safe.rect.height * 1.45f
+            || _clockPosition.x + rowWidth + _clockCardGap > rightLimit;
+        Vector2 position = _clockPosition;
+        Vector2 feverPosition = _feverPosition;
+        float width = rowWidth;
+
+        if (stack)
         {
-            x = edge;
-            y -= CCafeSecondaryButton.Size.y * HudScale + ClockCardGap;
-            stack = true;
+            feverPosition = _businessClockCard.anchoredPosition
+                - Vector2.up * (_businessClockCard.rect.height * _businessClockCard.localScale.y + _clockCardGap);
+            width = Mathf.Max(businessRight, feverPosition.x + feverWidth) * _clockScale.x;
+            if (position.x + width + _clockCardGap > rightLimit)
+            {
+                // 설정 버튼 아래에서 카드와 배지가 사용할 가로 공간을 확보.
+                position.x = 24f;
+                position.y -= CCafeSecondaryButton.Size.y * HudScale + _clockCardGap;
+            }
         }
 
-        root.anchoredPosition = new Vector2(x, y);
-        _feverClockCard.anchoredPosition = stack
-            ? new Vector2(0f, -ClockCardHeight - ClockCardGap)
-            : new Vector2(BusinessCardWidth + ClockCardGap, 0f);
+        if (root.anchoredPosition != position) root.anchoredPosition = position;
+        if (_feverClockCard.anchoredPosition != feverPosition) _feverClockCard.anchoredPosition = feverPosition;
+        SetHudScale(root, _clockScale, Mathf.Clamp01((rightLimit - position.x - _clockCardGap)
+            / Mathf.Max(1f, width)));
     }
 
-    private static RectTransform CreateClockCard(RectTransform parent, string name, float width)
+    private static void SetHudScale(RectTransform rect, Vector3 original, float factor)
     {
-        var background = new GameObject(name, typeof(UnityEngine.UI.Image)).GetComponent<UnityEngine.UI.Image>();
-        var rect = background.rectTransform;
-        rect.SetParent(parent, false);
-        AnchorClockCard(rect);
-        rect.anchoredPosition = Vector2.zero;
-        rect.sizeDelta = new Vector2(width, ClockCardHeight);
-        CCafeSecondaryButton.ApplySurface(background);
-        background.pixelsPerUnitMultiplier = 2.8f;
-        background.raycastTarget = false;
-        return rect;
+        Vector3 scale = new Vector3(original.x * factor, original.y * factor, original.z);
+        if (rect.localScale != scale) rect.localScale = scale;
     }
-
-    private static void AnchorClockCard(RectTransform rect)
-    {
-        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 1f);
-    }
-
-    private static void StyleClockText(TextMeshProUGUI label, RectTransform card, float size, float y)
-    {
-        var rect = label.rectTransform;
-        rect.SetParent(card, false);
-        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 0.5f);
-        rect.anchoredPosition = new Vector2(65f, y);
-        rect.sizeDelta = new Vector2(card.rect.width - 77f, y == 0f ? 52f : 27f);
-        label.fontSize = size;
-        label.enableAutoSizing = false;
-        label.enableWordWrapping = false;
-        label.alignment = TextAlignmentOptions.MidlineLeft;
-        label.color = HUDInk;
-        label.raycastTarget = false;
-    }
-
 
     private void CreateFeverSparks()
     {
@@ -643,7 +641,7 @@ public class CCafeBusinessUI : MonoBehaviour
         float t = show ? Mathf.Clamp01(elapsed / FeverBurstDuration) : 1f;
         float fade = (1f - t) * (1f - t);
         float scale = 1f + 0.18f * fade;
-        _feverClock.rectTransform.localScale = new Vector3(scale, scale, 1f);
+        SetHudScale(_feverClock.rectTransform, _feverGaugeScale, scale);
         for (int i = 0; i < _feverSparks.Length; i++)
         {
             Image spark = _feverSparks[i];
@@ -655,120 +653,25 @@ public class CCafeBusinessUI : MonoBehaviour
             spark.rectTransform.anchoredPosition = direction * Mathf.Lerp(29f, 50f, 1f - fade);
             spark.rectTransform.localEulerAngles = new Vector3(0f, 0f, 45f + 40f * t);
             spark.rectTransform.sizeDelta = Vector2.one * Mathf.Lerp(3f, 8f, fade);
-            spark.color = new Color(FeverSparkColor.r, FeverSparkColor.g, FeverSparkColor.b, fade);
+            spark.color = new Color(_feverSparkColor.r, _feverSparkColor.g, _feverSparkColor.b, fade);
         }
-    }
-
-    private static CClockGauge CreateClock(RectTransform card, string objectName)
-    {
-        var gauge = new GameObject(objectName, typeof(CClockGauge)).GetComponent<CClockGauge>();
-        gauge.raycastTarget = false;
-        var rect = gauge.rectTransform;
-        rect.SetParent(card, false);
-        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 0.5f);
-        rect.anchoredPosition = new Vector2(12f, 0f);
-        rect.sizeDelta = Vector2.one * 44f;
-        return gauge;
-    }
-
-
-    private void CreateDayLabel(RectTransform parent)
-    {
-        var badge = new GameObject("Current Day", typeof(Image)).GetComponent<Image>();
-        badge.rectTransform.SetParent(parent, false);
-        badge.rectTransform.anchorMin = badge.rectTransform.anchorMax = new Vector2(1f, 1f);
-        badge.rectTransform.pivot = Vector2.one;
-        badge.rectTransform.anchoredPosition = new Vector2(-80f, -176f);
-        badge.rectTransform.sizeDelta = new Vector2(132f, 38f);
-        badge.sprite = Resources.Load<Sprite>("Images/Balance/Badge");
-        badge.type = badge.sprite != null && badge.sprite.border != Vector4.zero ? Image.Type.Sliced : Image.Type.Simple;
-        badge.color = badge.sprite != null ? Color.white : new Color32(255, 239, 207, 255);
-        badge.raycastTarget = false;
-
-        _dayLabel = new GameObject("Day Label", typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
-        _dayLabel.rectTransform.SetParent(badge.rectTransform, false);
-        _dayLabel.rectTransform.anchorMin = Vector2.zero;
-        _dayLabel.rectTransform.anchorMax = Vector2.one;
-        _dayLabel.rectTransform.offsetMin = _dayLabel.rectTransform.offsetMax = Vector2.zero;
-        _dayLabel.font = _progressText.font;
-        _dayLabel.fontSize = 21f;
-        _dayLabel.color = HUDInk;
-        _dayLabel.alignment = TextAlignmentOptions.Center;
-        _dayLabel.raycastTarget = false;
-    }
-
-    private void EnsureBalanceDisplay()
-    {
-        if (_balanceText != null) return;
-
-        var badge = new GameObject("Balance Badge", typeof(RectTransform), typeof(Image));
-        badge.layer = gameObject.layer;
-        RectTransform badgeRect = (RectTransform)badge.transform;
-        badgeRect.SetParent(_mobileSafeArea != null ? _mobileSafeArea : transform, false);
-        badgeRect.anchorMin = badgeRect.anchorMax = badgeRect.pivot = Vector2.one;
-        badgeRect.anchoredPosition = new Vector2(-80f, -120f);
-        badgeRect.sizeDelta = new Vector2(184f, 54f);
-
-        Image background = badge.GetComponent<Image>();
-        background.sprite = Resources.Load<Sprite>("Images/Balance/Badge");
-        if (background.sprite != null && background.sprite.border != Vector4.zero)
-            background.type = Image.Type.Sliced;
-        if (background.sprite == null)
-            background.sprite = Resources.Load<Sprite>("Images/Title/StartButtonBlank");
-        if (background.sprite == null)
-            background.color = new Color32(255, 238, 204, 255);
-        background.raycastTarget = false;
-
-        Sprite coinSprite = Resources.Load<Sprite>("Images/Balance/Coin");
-        if (coinSprite != null)
-        {
-            var coin = new GameObject("Coin", typeof(RectTransform), typeof(Image));
-            coin.layer = badge.layer;
-            RectTransform coinRect = (RectTransform)coin.transform;
-            coinRect.SetParent(badgeRect, false);
-            coinRect.anchorMin = coinRect.anchorMax = new Vector2(0f, 0.5f);
-            coinRect.anchoredPosition = new Vector2(28f, 0f);
-            coinRect.sizeDelta = new Vector2(32f, 32f);
-            Image icon = coin.GetComponent<Image>();
-            icon.sprite = coinSprite;
-            icon.preserveAspect = true;
-            icon.raycastTarget = false;
-        }
-
-        var label = new GameObject("Balance Amount", typeof(RectTransform), typeof(TextMeshProUGUI));
-        label.layer = badge.layer;
-        RectTransform labelRect = (RectTransform)label.transform;
-        labelRect.SetParent(badgeRect, false);
-        labelRect.anchorMin = Vector2.zero;
-        labelRect.anchorMax = Vector2.one;
-        labelRect.offsetMin = new Vector2(coinSprite != null ? 52f : 10f, 5f);
-        labelRect.offsetMax = new Vector2(-12f, -5f);
-        _balanceText = label.GetComponent<TextMeshProUGUI>();
-        _balanceText.font = _progressText.font;
-        _balanceText.fontSize = 26;
-        _balanceText.fontStyle = FontStyles.Bold;
-        _balanceText.enableAutoSizing = true;
-        _balanceText.fontSizeMin = 16;
-        _balanceText.fontSizeMax = 26;
-        _balanceText.alignment = TextAlignmentOptions.Center;
-        _balanceText.color = new Color32(77, 46, 30, 255);
-        _balanceText.raycastTarget = false;
     }
 
     private void OnApplicationFocus(bool hasFocus)
     {
-        if (!hasFocus && _hallSticks.activeSelf) ResetMoveStick();
+        if (!hasFocus && _hallSticks.activeSelf) ResetHallSticks();
     }
 
     private void OnApplicationPause(bool paused)
     {
-        if (paused && _hallSticks.activeSelf) ResetMoveStick();
+        if (paused && _hallSticks.activeSelf) ResetHallSticks();
     }
 
-    private void ResetMoveStick()
+    private void ResetHallSticks()
     {
         // 스틱을 잡은 채 작업대로 들어가거나 앱을 나가면 가운데로 되돌림
-        _moveStick.OnPointerUp(null);
+        if (_moveStick != null && _moveStick.gameObject.activeSelf) _moveStick.OnPointerUp(null);
+        if (_cameraStick != null && _cameraStick.gameObject.activeSelf) _cameraStick.OnPointerUp(null);
     }
 
     private void FitMobileSafeArea(Rect safe, Vector2 size)
