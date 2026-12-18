@@ -1,0 +1,114 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+[Serializable]
+public sealed class CFurnitureSaveData
+{
+    public string id;
+    public bool placed;
+    public int x, z, rotation;
+}
+
+internal sealed class CCafeFurnitureItem
+{
+    public readonly string Id, Name, Asset;
+    public readonly int Price, Width, Depth;
+    public CCafeFurnitureItem(string id, string name, string asset, int price, int width, int depth)
+    {
+        Id = id; Name = name; Asset = asset; Price = price;
+        Width = width; Depth = depth;
+    }
+}
+
+internal static class CCafeFurnitureRules
+{
+    public const float Cell = .5f;
+    public const string GramophoneId = "gramophone";
+    public static readonly CCafeFurnitureItem[] Items =
+    {
+        new CCafeFurnitureItem("bookshelf", "책장", "Bookshelf", 180, 2, 1),
+        new CCafeFurnitureItem("chess-table", "체스 테이블", "ChessTable", 240, 2, 2),
+        new CCafeFurnitureItem("yeoul-statue", "여울이 금동상", "YeoulGoldStatue", 500, 2, 2),
+        new CCafeFurnitureItem(GramophoneId, "축음기", "Gramophone", 220, 2, 1),
+        new CCafeFurnitureItem("flower-vase", "꽃병", "FlowerVase", 80, 1, 1)
+    };
+
+    // Pooltest4 decoration bands, in 0.5 m cells. Leave the counter route clear.
+    public static readonly RectInt[] FloorZones =
+    {
+        new RectInt(-31, -14, 18, 4), // South wall
+        new RectInt(-31, 8, 18, 4),   // North wall
+        new RectInt(-31, -10, 5, 18), // West wall, between the seating groups
+        new RectInt(-26, 0, 7, 5)    // Open space between the groups
+    };
+
+    public static CCafeFurnitureItem Find(string id) => Array.Find(Items, item => item.Id == id);
+    public static RectInt Footprint(CCafeFurnitureItem item, CFurnitureSaveData slot)
+        => slot.rotation % 2 == 0
+            ? new RectInt(slot.x, slot.z, item.Width, item.Depth)
+            : new RectInt(slot.x, slot.z, item.Depth, item.Width);
+
+    public static Vector3 Position(CCafeFurnitureItem item, CFurnitureSaveData slot)
+    {
+        return Floor(Footprint(item, slot).center);
+    }
+
+    public static Vector3 Floor(Vector2 point) => new Vector3(point.x * Cell, 0, point.y * Cell);
+    public static Quaternion Facing(CFurnitureSaveData slot) => Quaternion.Euler(0, slot.rotation * 90f, 0);
+
+    public static Vector2Int FriendCell(CCafeFurnitureItem item, CFurnitureSaveData slot)
+    {
+        RectInt r = Footprint(item, slot);
+        return slot.rotation switch
+        {
+            0 => new Vector2Int(r.xMin + (r.width - 1) / 2, r.yMax),
+            1 => new Vector2Int(r.xMax, r.yMin + (r.height - 1) / 2),
+            2 => new Vector2Int(r.xMin + (r.width - 1) / 2, r.yMin - 1),
+            _ => new Vector2Int(r.xMin - 1, r.yMin + (r.height - 1) / 2)
+        };
+    }
+
+    public static bool IsFloorCell(Vector2Int cell)
+    {
+        foreach (RectInt zone in FloorZones)
+            if (zone.Contains(cell)) return true;
+        return false;
+    }
+
+    public static bool Fits(CCafeFurnitureItem item, CFurnitureSaveData next, IReadOnlyList<CFurnitureSaveData> slots)
+    {
+        if (item == null || next == null || next.rotation < 0 || next.rotation > 3) return false;
+        if (next.x < -32 || next.x > -12 || next.z < -16 || next.z > 12) return false;
+        RectInt footprint = Footprint(item, next);
+        foreach (Vector2Int cell in footprint.allPositionsWithin)
+            if (!IsFloorCell(cell)) return false;
+
+        Vector2Int standing = FriendCell(item, next);
+        if (standing.x < -31 || standing.x >= -13 || standing.y < -14 || standing.y >= 12) return false;
+        foreach (CFurnitureSaveData old in slots)
+        {
+            if (!old.placed || old.id == item.Id) continue;
+            CCafeFurnitureItem other = Find(old.id);
+            if (other == null) continue;
+            RectInt rect = Footprint(other, old);
+            if (rect.Overlaps(footprint)) return false;
+            Vector2Int otherStanding = FriendCell(other, old);
+            if (rect.Contains(standing) || standing == otherStanding || footprint.Contains(otherStanding))
+                return false;
+        }
+        return true;
+    }
+
+    public static bool Validate(IReadOnlyList<CFurnitureSaveData> slots)
+    {
+        if (slots == null || slots.Count > Items.Length) return false;
+        var ids = new HashSet<string>();
+        foreach (CFurnitureSaveData slot in slots)
+        {
+            if (slot == null || Find(slot.id) == null || !ids.Add(slot.id)) return false;
+            if (slot.placed && !Fits(Find(slot.id), slot, slots)) return false;
+        }
+        return true;
+    }
+}

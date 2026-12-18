@@ -124,7 +124,25 @@ public class CCafeOtter : MonoBehaviour
         && CGameManager.Instance != null && !CGameManager.Instance.IsOpeningNight;
     public bool IsHallModalOpen => IsInstallingMachines || IsBusinessMenuOpen
         || _businessUI?.Upgrades?.IsOpen == true || _businessUI?.IsStoryUnlockPending == true
-        || _businessUI?.RecipeBook?.IsOpen == true;
+        || _businessUI?.RecipeBook?.IsOpen == true || _businessUI?.Furniture?.IsOpen == true;
+
+    internal Camera FurnitureHallCamera => _hallCamera;
+    internal bool CanUseGramophone => !CAudioSettingsUI.BlocksGameplayInput && !IsBusinessMenuOpen
+        && _businessUI?.Upgrades?.IsOpen != true && _businessUI?.RecipeBook?.IsOpen != true
+        && _businessUI?.IsStoryUnlockPending != true && CGameManager.Instance is CGameManager manager
+        && (_mode == EMode.Hall && manager.BusinessState == EBusinessState.Closed
+            || _mode == EMode.BusinessHall && manager.CanMakeDrinks);
+    internal bool CanOpenFurniture => string.Equals(gameObject.scene.name, "Pooltest4", System.StringComparison.OrdinalIgnoreCase)
+        && CanStartBusiness(CGameManager.Instance) && !IsHallModalOpen
+        && CGameManager.Instance.CanManageFurniture;
+
+    internal void SetFurnitureHud(bool visible)
+    {
+        if (!visible) SetMotion(EMotion.Idle);
+        _audioSettings?.SetEntryVisible(visible);
+    }
+
+    internal void RestoreFurnitureHud() => SetFurnitureHud(true);
 
     public bool CanControlHallCamera => (_mode == EMode.Hall || _mode == EMode.BusinessHall)
         && !IsHallModalOpen && !CAudioSettingsUI.BlocksGameplayInput;
@@ -267,6 +285,12 @@ public class CCafeOtter : MonoBehaviour
             return;
         }
 
+        if (_businessUI?.Furniture?.IsOpen == true)
+        {
+            _businessUI.Furniture.UpdateInput();
+            return;
+        }
+
         if (_businessUI?.RecipeBook?.IsOpen == true)
         {
             if (Keyboard.current?.escapeKey.wasPressedThisFrame == true) CloseRecipeBook();
@@ -278,6 +302,7 @@ public class CCafeOtter : MonoBehaviour
         bool mobile = UnityEngine.Device.Application.isMobilePlatform;
         Keyboard keys = mobile ? null : Keyboard.current;
         bool pressedF = keys != null && keys.fKey.wasPressedThisFrame;
+        if (pressedF && _businessUI?.Furniture?.TryInteractNearby() == true) return;
 
         if (IsInstallingMachines)
         {
@@ -470,13 +495,8 @@ public class CCafeOtter : MonoBehaviour
 
         SetMotion(EMotion.Idle);
         bool useStoryMenu = manager.UsesStoryProgression && manager.CurrentDay < CGameManager.OpeningTutorialLastDay && !_showDebugMenuBoard;
-        if (manager.IsOpeningNight || manager.IsPreparingSecondDay || manager.IsPreparingFifthDay || useStoryMenu)
-        {
-            StartBusinessTransition(manager, null);
-            return;
-        }
-
-        _businessUI?.OpenMenu();
+        bool confirmOnly = manager.IsOpeningNight || manager.IsPreparingSecondDay || manager.IsPreparingFifthDay || useStoryMenu;
+        _businessUI?.OpenMenu(confirmOnly);
         if (IsBusinessMenuOpen) _audioSettings?.SetEntryVisible(false);
     }
 
@@ -559,7 +579,7 @@ public class CCafeOtter : MonoBehaviour
         CGameManager manager = CGameManager.Instance;
         if (!CanStartBusiness(manager) || _businessUI?.Menu?.IsOpen != true) return;
 
-        HashSet<CDrinkSO> menu = _businessUI.Menu.CopySelection();
+        HashSet<CDrinkSO> menu = _businessUI.Menu.ConfirmationOnly ? null : _businessUI.Menu.CopySelection();
         if (menu != null)
         {
             if (menu.Count == 0)

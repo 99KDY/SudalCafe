@@ -12,6 +12,14 @@ public class CAudioSettingsUI : MonoBehaviour
     [SerializeField] private Slider _seSlider;
     [SerializeField] private TextMeshProUGUI _bgmPercent;
     [SerializeField] private TextMeshProUGUI _sePercent;
+    [SerializeField] private Button[] _bandButtons = System.Array.Empty<Button>();
+
+    private static readonly EBandInstrument[] BandInstruments =
+    {
+        EBandInstrument.Piano, EBandInstrument.Bass, EBandInstrument.Violin, EBandInstrument.Saxophone,
+    };
+    private static readonly string[] BandNames = { "피아노", "베이스", "바이올린", "색소폰" };
+    private readonly TextMeshProUGUI[] _bandLabels = new TextMeshProUGUI[BandNames.Length];
 
     private static CAudioSettingsUI _current;
     private CSoundManager _soundManager;
@@ -35,6 +43,14 @@ public class CAudioSettingsUI : MonoBehaviour
         _closeButton.onClick.AddListener(Close);
         _bgmSlider.onValueChanged.AddListener(UpdateBgmPercent);
         _seSlider.onValueChanged.AddListener(UpdateSePercent);
+        for (int i = 0; i < Mathf.Min(_bandButtons.Length, BandInstruments.Length); i++)
+        {
+            Button button = _bandButtons[i];
+            if (button == null) continue;
+            _bandLabels[i] = button.GetComponentInChildren<TextMeshProUGUI>(true);
+            int index = i;
+            button.onClick.AddListener(() => ToggleBandInstrument(index));
+        }
     }
 
     private void LateUpdate()
@@ -57,6 +73,7 @@ public class CAudioSettingsUI : MonoBehaviour
         _soundManager = CSoundManager.Instance;
         if (_soundManager != null) _soundManager.BindVolumeSliders(_bgmSlider, _seSlider);
         RefreshPercentages();
+        RefreshBandButtons();
     }
 
     public void SetEntryVisible(bool visible) => _openButton.gameObject.SetActive(visible);
@@ -67,9 +84,31 @@ public class CAudioSettingsUI : MonoBehaviour
 
         if (_shooting != null) _shooting.CancelGameplayInput();
         RefreshPercentages();
+        RefreshBandButtons();
         _openButton.gameObject.SetActive(false);
         _modal.SetActive(true);
         if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(_bgmSlider.gameObject);
+    }
+
+    private void ToggleBandInstrument(int index)
+    {
+        if (_soundManager == null) return;
+        EBandInstrument instrument = BandInstruments[index];
+        _soundManager.SetBandInstrumentEnabled(instrument, !_soundManager.IsBandInstrumentEnabled(instrument));
+        RefreshBandButtons();
+    }
+
+    private void RefreshBandButtons()
+    {
+        for (int i = 0; i < Mathf.Min(_bandButtons.Length, BandInstruments.Length); i++)
+        {
+            Button button = _bandButtons[i];
+            if (button == null) continue;
+            bool enabled = _soundManager?.IsBandInstrumentEnabled(BandInstruments[i]) == true;
+            if (_bandLabels[i] != null) _bandLabels[i].text = BandNames[i] + (enabled ? " 켬" : " 끔");
+            if (button.image != null)
+                button.image.color = enabled ? new Color32(205, 238, 210, 255) : Color.white;
+        }
     }
 
     private void RefreshPercentages()

@@ -19,13 +19,14 @@ public sealed class CCafeMenuUI
     private readonly Dictionary<CDrinkSO, Toggle> _toggles = new Dictionary<CDrinkSO, Toggle>();
     private readonly RectTransform _overlay;
     private readonly RectTransform _panel;
-    private readonly TextMeshProUGUI _message;
+    private readonly TextMeshProUGUI _title, _notice, _message;
     private readonly ScrollRect _scroll;
     private readonly GridLayoutGroup _grid;
     private Vector2 _lastLayoutSize;
     private HashSet<CDrinkSO> _previousSelection;
 
     public bool IsOpen => _overlay.gameObject.activeInHierarchy;
+    internal bool ConfirmationOnly { get; private set; }
 
     public CCafeMenuUI(RectTransform parent, TMP_FontAsset font, Action confirm, Action cancel)
     {
@@ -38,12 +39,12 @@ public sealed class CCafeMenuUI
         _panel.anchoredPosition = Vector2.zero;
         _panel.gameObject.AddComponent<Image>().color = PanelColor;
 
-        TextMeshProUGUI title = CreateText("Title", _panel, font, "오늘의 메뉴", 27);
-        title.fontStyle = FontStyles.Bold;
-        title.rectTransform.anchorMin = new Vector2(0f, 1f);
-        title.rectTransform.anchorMax = Vector2.one;
-        title.rectTransform.offsetMin = new Vector2(SidePadding, -45f);
-        title.rectTransform.offsetMax = new Vector2(-SidePadding, -8f);
+        _title = CreateText("Title", _panel, font, "오늘의 메뉴", 27);
+        _title.fontStyle = FontStyles.Bold;
+        _title.rectTransform.anchorMin = new Vector2(0f, 1f);
+        _title.rectTransform.anchorMax = Vector2.one;
+        _title.rectTransform.offsetMin = new Vector2(SidePadding, -45f);
+        _title.rectTransform.offsetMax = new Vector2(-SidePadding, -8f);
 
         _message = CreateText("Menu Status", _panel, font, string.Empty, 18);
         _message.color = SelectedColor;
@@ -55,17 +56,17 @@ public sealed class CCafeMenuUI
         _message.fontSizeMin = 12;
         _message.fontSizeMax = 18;
 
-        TextMeshProUGUI notice = CreateText("Test Menu Notice", _panel, font,
+        _notice = CreateText("Test Menu Notice", _panel, font,
             "테스트를 위해 메뉴를 한정합니다. 정식판은 해금된 모든 메뉴를 만들어야 합니다", 16);
-        notice.alignment = TextAlignmentOptions.Center;
-        notice.color = new Color32(226, 210, 180, 255);
-        notice.enableAutoSizing = true;
-        notice.fontSizeMin = 11;
-        notice.fontSizeMax = 16;
-        notice.rectTransform.anchorMin = Vector2.zero;
-        notice.rectTransform.anchorMax = Vector2.right;
-        notice.rectTransform.offsetMin = new Vector2(SidePadding, 48f);
-        notice.rectTransform.offsetMax = new Vector2(-SidePadding, 82f);
+        _notice.alignment = TextAlignmentOptions.Center;
+        _notice.color = new Color32(226, 210, 180, 255);
+        _notice.enableAutoSizing = true;
+        _notice.fontSizeMin = 11;
+        _notice.fontSizeMax = 16;
+        _notice.rectTransform.anchorMin = Vector2.zero;
+        _notice.rectTransform.anchorMax = Vector2.right;
+        _notice.rectTransform.offsetMin = new Vector2(SidePadding, 48f);
+        _notice.rectTransform.offsetMax = new Vector2(-SidePadding, 82f);
 
         RectTransform viewport = CreateRect("Menu List", _panel);
         Stretch(viewport, new Vector2(SidePadding, ListBottom), new Vector2(-SidePadding, -ListTop));
@@ -95,15 +96,25 @@ public sealed class CCafeMenuUI
         }
 
         AddButton(_panel, font, "Cancel Menu", "취소", false, cancel);
-        AddButton(_panel, font, "Confirm Menu", "확인", true, confirm);
+        AddButton(_panel, font, "Confirm Menu", "영업 시작", true, confirm);
         _overlay.gameObject.SetActive(false);
     }
 
     public HashSet<CDrinkSO> CopySelection() => new HashSet<CDrinkSO>(_selected);
 
+    public void BeginConfirmation()
+    {
+        if (IsOpen) return;
+        SetConfirmationMode(true);
+        _previousSelection = null;
+        _message.text = "다음 날 영업 준비를 시작해요.";
+        Open();
+    }
+
     public void BeginSelection(CCustomerOrderManager orders = null)
     {
         if (IsOpen) return;
+        SetConfirmationMode(false);
         var manager = CGameManager.Instance;
         bool isOpeningNight = manager?.IsOpeningNight == true;
         HashSet<CDrinkSO> craftable = manager?.UsesStoryProgression == true && orders != null
@@ -120,14 +131,29 @@ public sealed class CCafeMenuUI
         }
 
         _previousSelection = CopySelection();
+        Open();
+        _scroll.verticalNormalizedPosition = 1f;
+        ShowMessage(string.Empty);
+    }
+
+    private void SetConfirmationMode(bool confirmOnly)
+    {
+        ConfirmationOnly = confirmOnly;
+        _title.text = confirmOnly ? "영업을 시작할까요?" : "오늘의 메뉴";
+        _title.alignment = confirmOnly ? TextAlignmentOptions.Center : TextAlignmentOptions.Left;
+        _message.alignment = confirmOnly ? TextAlignmentOptions.Center : TextAlignmentOptions.Left;
+        _scroll.gameObject.SetActive(!confirmOnly);
+        _notice.gameObject.SetActive(!confirmOnly);
+    }
+
+    private void Open()
+    {
         _overlay.SetAsLastSibling();
         if (UnityEngine.EventSystems.EventSystem.current != null)
             UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(null);
         _overlay.gameObject.SetActive(true);
         _lastLayoutSize = Vector2.zero;
         RefreshLayout();
-        _scroll.verticalNormalizedPosition = 1f;
-        ShowMessage(string.Empty);
     }
 
     public void RefreshLayout()
@@ -135,8 +161,17 @@ public sealed class CCafeMenuUI
         if (!IsOpen) return;
 
         Vector2 available = _overlay.rect.size;
-        if (available.x <= 32f || available.y <= ListTop + ListBottom || available == _lastLayoutSize) return;
+        if (available.x <= 32f || available.y <= 32f || available == _lastLayoutSize) return;
+        if (!ConfirmationOnly && available.y <= ListTop + ListBottom) return;
         _lastLayoutSize = available;
+        if (ConfirmationOnly)
+        {
+            _panel.sizeDelta = new Vector2(440f, 176f);
+            float scale = Mathf.Min(1f, (available.x - 24f) / 440f, (available.y - 24f) / 176f);
+            _panel.localScale = Vector3.one * scale;
+            return;
+        }
+        _panel.localScale = Vector3.one;
 
         // Canvas와 모바일 안전 영역 크기를 기준으로 열과 패널 크기를 정합니다.
         bool wide = available.x >= 610f && available.x >= available.y * 1.15f;

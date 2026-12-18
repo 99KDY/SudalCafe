@@ -18,6 +18,14 @@ public class CSaveData
     [JsonProperty(Required = Required.Default, NullValueHandling = NullValueHandling.Ignore)]
     public List<MachineSaveData> storedMachines;
     public List<CustomerSaveData> customers;
+    [JsonProperty(Required = Required.Default)]
+    public List<CFurnitureSaveData> furniture = new List<CFurnitureSaveData>();
+    [JsonProperty(Required = Required.Default, NullValueHandling = NullValueHandling.Ignore)]
+    public string cafeOpenTrackId;
+    [JsonProperty(Required = Required.Default, NullValueHandling = NullValueHandling.Ignore)]
+    public string cafeClosedTrackId;
+    [JsonProperty(Required = Required.Default, NullValueHandling = NullValueHandling.Ignore)]
+    public List<string> purchasedCafeTrackIds;
 }
 
 [Serializable, JsonObject(ItemRequired = Required.Always)]
@@ -39,7 +47,7 @@ public class CustomerSaveData
 
 public static class CSaveManager
 {
-    public const int Version = 2;
+    public const int Version = 3;
     private const int LegacySodaMachineId = 6;
     private const int WaterDispenserId = 5;
     public const int SlotCount = 3;
@@ -86,6 +94,11 @@ public static class CSaveManager
             string json = File.ReadAllText(path);
             CSaveData loaded = JsonConvert.DeserializeObject<CSaveData>(json);
             if (loaded?.version == 1) UpgradeV1ToV2(loaded);
+            if (loaded?.version == 2)
+            {
+                loaded.furniture = new List<CFurnitureSaveData>();
+                loaded.version = 3;
+            }
             if (loaded == null || loaded.version != Version)
                 throw new InvalidDataException($"지원하지 않는 저장 버전입니다. {loaded?.version}");
             if (loaded.storedMachines == null)
@@ -116,7 +129,7 @@ public static class CSaveManager
         if (data.machines != null)
             foreach (MachineSaveData machine in data.machines) ConvertLegacySoda(machine);
         foreach (MachineSaveData machine in data.storedMachines) ConvertLegacySoda(machine);
-        data.version = Version;
+        data.version = 2;
     }
 
     private static void ConvertLegacySoda(MachineSaveData machine)
@@ -156,7 +169,7 @@ public static class CSaveManager
         string temp = path + ".tmp";
         try
         {
-            if (data == null || data.version != Version || data.storedMachines == null)
+            if (data == null || data.version != Version || data.storedMachines == null || !CCafeFurnitureRules.Validate(data.furniture))
                 throw new InvalidDataException("현재 버전과 기계 보관함 정보가 있어야 저장할 수 있습니다.");
 
             string json = JsonConvert.SerializeObject(data, Formatting.Indented);

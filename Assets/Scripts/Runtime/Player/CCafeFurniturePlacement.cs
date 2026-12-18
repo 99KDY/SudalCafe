@@ -1,0 +1,763 @@
+using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.UI;
+
+internal sealed class CCafeFurniturePlacement
+{
+    // View the hall as a cutaway: the roof stays in the normal scene, but this camera
+    // begins drawing below it while keeping the furniture, NPCs and floor visible.
+    private const float OverviewCameraHeight = 22f;
+    private const float OverviewCutHeight = 2.15f;
+
+    private readonly CCafeOtter _otter;
+    private readonly Camera _hallCamera;
+    private readonly TMP_FontAsset _font;
+    private readonly CCafeFurnitureUI _menu;
+    private readonly Button _shop, _arrange, _confirm, _gramophoneButton;
+    private const float GramophoneReach = 1.6f;
+    private const float GramophonePromptHeight = 1.48f;
+    private Transform _placedGramophone;
+    private bool _musicMenuOpen;
+    private readonly GameObject _tools;
+    private readonly GameObject _placed;
+    private readonly TMP_Text _hint;
+    private readonly Transform _guides;
+    private readonly RectTransform _dock, _toolbar;
+    private readonly HashSet<Vector2Int> _fixedCells = new HashSet<Vector2Int>();
+    private readonly Vector3[] _dockCorners = new Vector3[4];
+    private readonly Canvas _canvas;
+    private Mesh _floorMesh;
+    private float _zoom = 1f;
+    private Vector2 _viewCenter;
+    private bool _pressed, _dragged, _pinching, _touchSequence;
+    private Vector2 _pressAt, _lastPointer;
+    private float _pinchDistance;
+    private static readonly Vector2 DefaultCenter = new Vector2(-6.25f, -.45f);
+    private Material _marker;
+    private Camera _overview;
+    private GameObject _ghost;
+    private CCafeFurnitureItem _editing;
+    private CFurnitureSaveData _position;
+    private int _shownRevision = -1;
+    private bool _hallWasEnabled;
+    private readonly List<RaycastResult> _rayHits = new List<RaycastResult>();
+
+    private CGameManager Manager => CGameManager.Instance;
+    private Camera UiCamera => _canvas != null && _canvas.renderMode != RenderMode.ScreenSpaceOverlay
+        ? _canvas.worldCamera : null;
+    public bool IsOpen => _menu.IsOpen || _editing != null;
+
+    public CCafeFurniturePlacement(CCafeOtter otter, Camera hallCamera, RectTransform parent, TMP_FontAsset font)
+    {
+        _otter = otter; _hallCamera = hallCamera; _font = font;
+        _canvas = parent.GetComponentInParent<Canvas>()?.rootCanvas;
+        _placed = new GameObject("Placed Cafe Furniture");
+        _menu = new CCafeFurnitureUI(parent, font, Close);
+        _shop = MakeButton(parent, "가구 상점", new Vector2(0, 1), new Vector2(174, -58), OpenShop);
+        _arrange = MakeButton(parent, "가구 배치", new Vector2(0, 1), new Vector2(335, -58), OpenInventory);
+        bool mobile = UnityEngine.Device.Application.isMobilePlatform;
+        _gramophoneButton = MakeButton(parent, mobile ? "축음기" : "축음기  [F]",
+            new Vector2(.5f, .5f), Vector2.zero, () => TryInteractNearby());
+        _gramophoneButton.gameObject.SetActive(false);
+        _tools = new GameObject("Furniture Placement Controls", typeof(RectTransform));
+        var panel = (RectTransform)_tools.transform;
+        panel.SetParent(parent, false);
+        panel.anchorMin = Vector2.zero; panel.anchorMax = Vector2.one;
+        panel.offsetMin = panel.offsetMax = Vector2.zero;
+        var dockImage = new GameObject("Furniture Toolbar", typeof(Image)).GetComponent<Image>();
+        _dock = dockImage.rectTransform;
+        _dock.SetParent(panel, false);
+        _dock.anchorMin = Vector2.zero;
+        _dock.anchorMax = Vector2.right;
+        _dock.pivot = new Vector2(.5f, 0);
+        _dock.sizeDelta = new Vector2(0, 92);
+        _dock.anchoredPosition = Vector2.zero;
+        dockImage.color = new Color32(37, 51, 44, 255);
+        _toolbar = new GameObject("Furniture Actions", typeof(RectTransform)).GetComponent<RectTransform>();
+        _toolbar.SetParent(_dock, false);
+        _toolbar.sizeDelta = new Vector2(600, 92);
+        AddTool("90도 회전", -229, new Vector2(134, 49), 21, Rotate);
+        _confirm = AddTool("설치", 0, new Vector2(286, 72), 34, Commit);
+        AddTool("돌아가기", 229, new Vector2(134, 49), 21, OpenInventory);
+        var installColors = _confirm.colors;
+        installColors.normalColor = new Color32(43, 117, 87, 255);
+        installColors.highlightedColor = new Color32(55, 145, 104, 255);
+        installColors.selectedColor = installColors.highlightedColor;
+        installColors.pressedColor = new Color32(30, 89, 64, 255);
+        installColors.disabledColor = new Color32(129, 140, 131, 255);
+        _confirm.colors = installColors;
+        var installLabel = _confirm.GetComponentInChildren<TextMeshProUGUI>();
+        installLabel.color = Color.white;
+        installLabel.fontStyle = FontStyles.Bold;
+        var hintBackground = new GameObject("Placement Hint Background", typeof(Image)).GetComponent<Image>();
+        var hintRect = hintBackground.rectTransform;
+        hintRect.SetParent(panel, false);
+        hintRect.anchorMin = new Vector2(.20f, 1);
+        hintRect.anchorMax = new Vector2(.80f, 1);
+        hintRect.anchoredPosition = new Vector2(0, -104);
+        hintRect.sizeDelta = new Vector2(0, 52);
+        hintBackground.color = new Color32(37, 60, 50, 240);
+        hintBackground.raycastTarget = false;
+        _hint = MakeLabel(hintRect, "Furniture placement hint", new Vector2(.5f, .5f), Vector2.zero,
+            new Vector2(0, 52), 24);
+        _hint.rectTransform.anchorMin = new Vector2(0, .5f);
+        _hint.rectTransform.anchorMax = new Vector2(1, .5f);
+        _hint.rectTransform.sizeDelta = new Vector2(-16, 52);
+        _hint.enableAutoSizing = true;
+        _hint.fontSizeMin = 15f;
+        _hint.fontSizeMax = 24f;
+        _hint.color = Color.white;
+        _hint.fontStyle = FontStyles.Bold;
+        var cue = _hint.gameObject.AddComponent<Outline>();
+        cue.effectColor = new Color(0, 0, 0, .9f);
+        cue.effectDistance = new Vector2(2, -2);
+        _tools.SetActive(false);
+        _shop.gameObject.SetActive(false);
+        _arrange.gameObject.SetActive(false);
+        _guides = new GameObject("Furniture Grid Guides").transform;
+        _guides.SetParent(_placed.transform, false);
+        _guides.gameObject.SetActive(false);
+    }
+
+    public void Refresh(bool canEnter)
+    {
+        CGameManager manager = Manager;
+        if (manager == null) return;
+        if (manager.FurnitureRevision != _shownRevision)
+        {
+            _shownRevision = manager.FurnitureRevision;
+            RefreshPlaced();
+        }
+        bool show = canEnter && !IsOpen;
+        _shop.gameObject.SetActive(show);
+        _arrange.gameObject.SetActive(show);
+        if (_musicMenuOpen)
+        {
+            if (!CanReachGramophone()) Close();
+        }
+        else if (IsOpen && !manager.CanManageFurniture) Close();
+        if (_overview != null)
+        {
+            float scale = Mathf.Clamp(_dock.rect.width / _toolbar.rect.width, .35f, 1f);
+            _toolbar.localScale = Vector3.one * scale;
+            UpdateCamera();
+        }
+    }
+
+    public void UpdateInput()
+    {
+        if (!IsOpen) return;
+        if (Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+        {
+            if (_editing != null) OpenInventory(); else Close();
+            return;
+        }
+        if (_editing == null) return;
+        if (Keyboard.current?.rKey.wasPressedThisFrame == true) Rotate();
+        if (HandleTouch()) return;
+        var mouse = Mouse.current;
+        if (mouse == null) return;
+        Vector2 pointer = mouse.position.ReadValue();
+        float scroll = mouse.scroll.y.ReadValue();
+        if (Mathf.Abs(scroll) > .01f && CanPointAtFloor(pointer))
+            ZoomAt(Mathf.Pow(1.15f, Mathf.Sign(scroll)), pointer);
+        if (mouse.leftButton.wasPressedThisFrame || mouse.rightButton.wasPressedThisFrame
+            || mouse.middleButton.wasPressedThisFrame)
+            StartPointer(pointer, !mouse.leftButton.wasPressedThisFrame);
+        else if (mouse.leftButton.isPressed || mouse.rightButton.isPressed || mouse.middleButton.isPressed)
+            MovePointer(pointer);
+        else
+            EndPointer(pointer);
+    }
+
+    private bool HandleTouch()
+    {
+        var screen = Touchscreen.current;
+        int count = 0;
+        Vector2 first = default, second = default;
+        if (screen != null)
+            foreach (var touch in screen.touches)
+            {
+                if (!touch.press.isPressed) continue;
+                if (count++ == 0) first = touch.position.ReadValue();
+                else { second = touch.position.ReadValue(); break; }
+            }
+
+        if (count >= 2)
+        {
+            Vector2 center = (first + second) * .5f;
+            float distance = Mathf.Max(1f, Vector2.Distance(first, second));
+            if (_pinching)
+            {
+                Pan(_lastPointer, center);
+                ZoomAt(distance / _pinchDistance, center);
+            }
+            else if (CanPointAtFloor(first) && CanPointAtFloor(second)) _pinching = true;
+            _touchSequence = true;
+            _pressed = false;
+            _dragged = true;
+            _lastPointer = center;
+            _pinchDistance = distance;
+            return true;
+        }
+        if (count == 1)
+        {
+            if (!_touchSequence) StartPointer(first, false);
+            else if (!_pinching) MovePointer(first);
+            _touchSequence = true;
+            return true;
+        }
+        if (!_touchSequence) return false;
+        EndPointer(_lastPointer);
+        _touchSequence = _pinching = false;
+        return true;
+    }
+
+    private bool CanPointAtFloor(Vector2 point)
+    {
+        if (!_overview.pixelRect.Contains(point)) return false;
+        if (EventSystem.current == null) return true;
+        _rayHits.Clear();
+        EventSystem.current.RaycastAll(new PointerEventData(EventSystem.current) { position = point }, _rayHits);
+        foreach (RaycastResult hit in _rayHits)
+            if (hit.module is GraphicRaycaster) return false;
+        return true;
+    }
+
+    private void StartPointer(Vector2 point, bool panOnly)
+    {
+        _pressed = CanPointAtFloor(point);
+        _dragged = panOnly;
+        _pressAt = _lastPointer = point;
+    }
+
+    private void MovePointer(Vector2 point)
+    {
+        if (!_pressed) return;
+        if (!_dragged && (point - _pressAt).sqrMagnitude < 64f) return;
+        Pan(_lastPointer, point);
+        _dragged = true;
+        _lastPointer = point;
+    }
+
+    private void EndPointer(Vector2 point)
+    {
+        if (_pressed && !_dragged && (point - _pressAt).sqrMagnitude < 64f && CanPointAtFloor(point))
+            SelectPoint(FloorPoint(point));
+        _pressed = false;
+    }
+
+    private Vector3 FloorPoint(Vector2 pointer)
+    {
+        Ray ray = _overview.ScreenPointToRay(pointer);
+        return new Vector3(ray.origin.x, 0, ray.origin.z);
+    }
+
+    private void Pan(Vector2 from, Vector2 to)
+    {
+        Vector3 delta = FloorPoint(from) - FloorPoint(to);
+        _viewCenter += new Vector2(delta.x, delta.z);
+        UpdateCamera();
+    }
+
+    private void ZoomAt(float factor, Vector2 pointer)
+    {
+        float next = Mathf.Clamp(_zoom * factor, 1f, 3.25f);
+        if (Mathf.Approximately(next, _zoom)) return;
+        Vector3 before = FloorPoint(pointer);
+        _zoom = next;
+        UpdateCamera();
+        Vector3 delta = before - FloorPoint(pointer);
+        _viewCenter += new Vector2(delta.x, delta.z);
+        UpdateCamera();
+    }
+
+    private void ResetView()
+    {
+        _viewCenter = DefaultCenter;
+        _zoom = 1f;
+        UpdateCamera();
+    }
+
+    private void UpdateCamera()
+    {
+        _dock.GetWorldCorners(_dockCorners);
+        float bottom = Mathf.Clamp(RectTransformUtility.WorldToScreenPoint(UiCamera, _dockCorners[1]).y
+            / Mathf.Max(1, Screen.height), 0f, .28f);
+        _overview.rect = new Rect(0, bottom, 1, 1 - bottom);
+        float aspect = Mathf.Max(.3f, _overview.pixelWidth / (float)Mathf.Max(1, _overview.pixelHeight));
+        _overview.aspect = aspect;
+        _overview.orthographicSize = Mathf.Max(7.05f, 10.1f / aspect) / _zoom;
+        _viewCenter.x = Mathf.Clamp(_viewCenter.x, -15.5f, 3f);
+        _viewCenter.y = Mathf.Clamp(_viewCenter.y, -7f, 6f);
+        _overview.transform.SetPositionAndRotation(new Vector3(_viewCenter.x, OverviewCameraHeight, _viewCenter.y),
+            Quaternion.Euler(90, 0, 0));
+    }
+
+    public void RefreshGramophonePrompt()
+    {
+        var rect = (RectTransform)_gramophoneButton.transform;
+        Vector2 position = default;
+        bool show = !IsOpen && TryGetGramophonePromptPosition(out position);
+        if (_gramophoneButton.gameObject.activeSelf != show) _gramophoneButton.gameObject.SetActive(show);
+        if (show) rect.anchoredPosition = position;
+    }
+
+    private bool TryGetGramophonePromptPosition(out Vector2 position)
+    {
+        position = default;
+        if (_placedGramophone == null || !CanReachGramophone() || _hallCamera == null || !_hallCamera.isActiveAndEnabled) return false;
+
+        Vector3 anchor = _placedGramophone.position + Vector3.up * GramophonePromptHeight;
+        Vector3 screen = _hallCamera.WorldToScreenPoint(anchor);
+        if (screen.z <= 0f || !_hallCamera.pixelRect.Contains(screen)) return false;
+
+        var button = (RectTransform)_gramophoneButton.transform;
+        var safe = (RectTransform)button.parent;
+        if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(safe, screen, UiCamera, out Vector2 local)
+            || !safe.rect.Contains(local)) return false;
+
+        Vector2 margin = button.rect.size * .5f + Vector2.one * 6f;
+        Vector2 allowance = Vector2.Max(Vector2.zero, safe.rect.size * .5f - margin);
+        Vector2 anchored = local - safe.rect.center + Vector2.up * (button.rect.height * .5f);
+        position = new Vector2(Mathf.Clamp(anchored.x, -allowance.x, allowance.x),
+            Mathf.Clamp(anchored.y, -allowance.y, allowance.y));
+        return true;
+    }
+
+    private bool CanReachGramophone()
+    {
+        CFurnitureSaveData placed = Manager?.FindFurniture(CCafeFurnitureRules.GramophoneId);
+        if (placed?.placed != true || !_otter.CanUseGramophone
+            || CSoundManager.Instance == null || CSoundManager.Instance.BusinessTracks.Count == 0) return false;
+        CCafeFurnitureItem item = CCafeFurnitureRules.Find(CCafeFurnitureRules.GramophoneId);
+        Vector3 distance = _otter.transform.position - CCafeFurnitureRules.Position(item, placed);
+        distance.y = 0;
+        return distance.sqrMagnitude <= GramophoneReach * GramophoneReach;
+    }
+
+    public bool TryInteractNearby()
+    {
+        if (IsOpen || !CanReachGramophone()) return false;
+        _musicMenuOpen = true;
+        _gramophoneButton.gameObject.SetActive(false);
+        _otter.SetFurnitureHud(false);
+        ShowGramophone(Manager.BusinessState == EBusinessState.Closed
+            ? EBackgroundSound.CafeClosed : EBackgroundSound.CafeOpen);
+        return true;
+    }
+
+    private void ShowGramophone(EBackgroundSound phase, bool buying = false)
+    {
+        CSoundManager audio = CSoundManager.Instance;
+        if (!_musicMenuOpen || audio == null || !CanReachGramophone()) { Close(); return; }
+
+        string selectedId = audio.GetCafeTrack(phase)?.Id;
+        var rows = new List<FurnitureUiAction>();
+        foreach (CBusinessTrack track in audio.BusinessTracks)
+        {
+            if (track == null || !track.IsValid) continue;
+            bool owned = Manager.OwnsCafeTrack(track);
+            if (buying)
+            {
+                if (track.Price == 0) continue;
+                string price = owned ? "구매 완료" : $"{track.Price:N0} G에 구매";
+                rows.Add(new FurnitureUiAction($"{track.Title}  ·  {price}", () =>
+                {
+                    if (CanReachGramophone() && Manager.TryBuyCafeTrack(track.Id))
+                        ShowGramophone(phase, true);
+                }, !owned && Manager.Balance >= track.Price));
+                continue;
+            }
+
+            bool selected = owned && track.Id == selectedId;
+            var style = selected ? EFurnitureUiRowStyle.SelectedTrack
+                : (owned ? EFurnitureUiRowStyle.Track : EFurnitureUiRowStyle.LockedTrack);
+            rows.Add(new FurnitureUiAction(track.Title, () =>
+            {
+                if (CanReachGramophone() && Manager.TrySelectGramophoneTrack(phase, track.Id))
+                    ShowGramophone(phase);
+            }, owned && !selected, style: style));
+        }
+
+        string heading = buying ? "축음기 · 음반 구매"
+            : (phase == EBackgroundSound.CafeOpen ? "축음기 · 영업 중" : "축음기 · 영업 후");
+        _menu.Show(heading, buying ? "한 번 산 음반은 두 시간대에서 모두 쓸 수 있어요."
+            : "구매한 음반과 기본곡 중에서 재생할 곡을 고르세요.", rows,
+            new[]
+            {
+                new FurnitureUiAction("영업 중", () => ShowGramophone(EBackgroundSound.CafeOpen), buying || phase != EBackgroundSound.CafeOpen),
+                new FurnitureUiAction("영업 후", () => ShowGramophone(EBackgroundSound.CafeClosed), buying || phase != EBackgroundSound.CafeClosed),
+                new FurnitureUiAction("음반 구매", () => ShowGramophone(phase, true), !buying),
+            }, balance: buying ? (int?)Manager.Balance : null);
+    }
+
+    public void OpenShop()
+    {
+        if (!IsOpen && !_otter.CanOpenFurniture || Manager?.CanManageFurniture != true) return;
+        EndWorld();
+        _otter.SetFurnitureHud(false);
+        var rows = new List<FurnitureUiAction>();
+        foreach (CCafeFurnitureItem item in CCafeFurnitureRules.Items)
+        {
+            bool owned = Manager.FindFurniture(item.Id) != null;
+            rows.Add(new FurnitureUiAction(item.Name,
+                () => { Manager.TryBuyFurniture(item); OpenShop(); },
+                !owned && Manager.Balance >= item.Price && Resources.Load<GameObject>("Furniture/" + item.Asset) != null,
+                item.Asset, owned ? "구매 완료" : $"{item.Price} G"));
+        }
+        _menu.Show("가구 상점", "구매한 가구는 가구 배치에서 꺼낼 수 있어요.", rows,
+            new[] { new FurnitureUiAction("가구 배치", OpenInventory) }, balance: Manager.Balance);
+    }
+
+    public void OpenInventory()
+    {
+        if (!IsOpen && !_otter.CanOpenFurniture || Manager?.CanManageFurniture != true) return;
+        EndWorld();
+        _otter.SetFurnitureHud(false);
+        var rows = new List<FurnitureUiAction>();
+        foreach (CCafeFurnitureItem item in CCafeFurnitureRules.Items)
+        {
+            CFurnitureSaveData owned = Manager.FindFurniture(item.Id);
+            if (owned == null) continue;
+            rows.Add(new FurnitureUiAction(item.Name, () => BeginPlacement(item), thumbnail: item.Asset,
+                detail: owned.placed ? "설치 중" : "보관 중"));
+        }
+        if (rows.Count == 0) rows.Add(new FurnitureUiAction("구매한 가구가 없어요", null, false));
+        _menu.Show("가구 배치", "가구를 골라 홀에 놓거나 회수할 수 있어요.", rows,
+            new[] { new FurnitureUiAction("가구 상점", OpenShop) });
+    }
+
+    private void BeginPlacement(CCafeFurnitureItem item)
+    {
+        CFurnitureSaveData owned = Manager.FindFurniture(item.Id);
+        if (owned == null) return;
+        var rows = new List<FurnitureUiAction>
+        {
+            new FurnitureUiAction(owned.placed ? "옮기기" : "설치 위치 고르기", () => BeginWorld(item))
+        };
+        if (owned.placed)
+            rows.Add(new FurnitureUiAction("보관함으로 회수", () => { Manager.TryStoreFurniture(item.Id); OpenInventory(); }));
+        _menu.Show(item.Name, "초록색 구역에 놓을 수 있어요.", rows,
+            new[] { new FurnitureUiAction("가구 목록", OpenInventory) }, preview: item.Asset);
+    }
+
+    private void BeginWorld(CCafeFurnitureItem item)
+    {
+        if (Manager?.CanManageFurniture != true || _hallCamera == null) return;
+        var source = Resources.Load<GameObject>("Furniture/" + item.Asset);
+        if (source == null) return;
+        CFurnitureSaveData owned = Manager.FindFurniture(item.Id);
+        _editing = item;
+        FindFixedCells();
+        _position = new CFurnitureSaveData { id = item.Id, placed = true, rotation = owned?.rotation ?? 0 };
+        if (owned?.placed == true) { _position.x = owned.x; _position.z = owned.z; }
+        else
+        {
+            bool found = false;
+            foreach (RectInt zone in CCafeFurnitureRules.FloorZones)
+            {
+                for (int z = zone.yMin; z < zone.yMax && !found; z++)
+                    for (int x = zone.xMin; x < zone.xMax && !found; x++)
+                    {
+                        _position.x = x; _position.z = z; found = IsValid();
+                    }
+                if (found) break;
+            }
+        }
+        _menu.Close();
+        _tools.SetActive(true);
+        _tools.transform.SetAsLastSibling();
+
+        _hallWasEnabled = _hallCamera.enabled;
+        _overview = new GameObject("Furniture Top View").AddComponent<Camera>();
+        _overview.CopyFrom(_hallCamera);
+        _overview.targetTexture = null;
+        _overview.depth = _hallCamera.depth + 1;
+        _overview.orthographic = true;
+        _overview.orthographicSize = 7f;
+        _overview.ResetProjectionMatrix();
+        _overview.ResetWorldToCameraMatrix();
+        _overview.nearClipPlane = OverviewCameraHeight - OverviewCutHeight;
+        _overview.farClipPlane = 60f;
+        Canvas.ForceUpdateCanvases();
+        ResetView();
+        _hallCamera.enabled = false;
+        _ghost = Spawn(item, source, "Placement preview", _placed.transform);
+        DrawGuides();
+        Preview();
+    }
+
+    private void SelectPoint(Vector3 point)
+    {
+        RectInt footprint = CCafeFurnitureRules.Footprint(_editing, _position);
+        _position.x = Mathf.FloorToInt(point.x / CCafeFurnitureRules.Cell) - (footprint.width - 1) / 2;
+        _position.z = Mathf.FloorToInt(point.z / CCafeFurnitureRules.Cell) - (footprint.height - 1) / 2;
+        Preview();
+    }
+
+    private void Rotate()
+    {
+        if (_position == null) return;
+        _position.rotation = (_position.rotation + 1) % 4;
+        Preview();
+    }
+
+    private void Commit()
+    {
+        if (!IsValid() || !Manager.TryPlaceFurniture(_editing, _position)) return;
+        OpenInventory();
+    }
+
+    private bool IsValid()
+    {
+        if (_editing == null || _position == null || Manager?.CanManageFurniture != true
+            || !CCafeFurnitureRules.Fits(_editing, _position, Manager.Furniture))
+            return false;
+
+        Vector3 otter = _otter.transform.position;
+        RectInt rect = CCafeFurnitureRules.Footprint(_editing, _position);
+        float size = CCafeFurnitureRules.Cell;
+        if (otter.x >= rect.xMin * size - .25f && otter.x <= rect.xMax * size + .25f
+            && otter.z >= rect.yMin * size - .25f && otter.z <= rect.yMax * size + .25f) return false;
+        foreach (Vector2Int cell in rect.allPositionsWithin)
+            if (_fixedCells.Contains(cell)) return false;
+        return !_fixedCells.Contains(CCafeFurnitureRules.FriendCell(_editing, _position));
+    }
+
+    private void Preview()
+    {
+        if (_ghost == null) return;
+        bool valid = IsValid();
+        _ghost.transform.SetPositionAndRotation(CCafeFurnitureRules.Position(_editing, _position), CCafeFurnitureRules.Facing(_position));
+        _confirm.interactable = valid;
+        _hint.text = valid ? _editing.Name + "  /  초록 칸에 설치 · 드래그로 이동"
+            : "이곳에는 설치할 수 없어요 · 설치 가능한 초록색 칸을 골라주세요";
+        DrawSelection(valid);
+    }
+
+    private const string SelectionRoot = "Selected furniture cells";
+    private void DrawSelection(bool valid)
+    {
+        Transform old = _guides.Find(SelectionRoot);
+        if (old != null) { old.gameObject.SetActive(false); Object.Destroy(old.gameObject); }
+        var parent = new GameObject(SelectionRoot).transform;
+        parent.SetParent(_guides, false);
+        Color c = valid ? new Color(.09f, .72f, .33f, .65f) : new Color(.94f, .19f, .12f, .66f);
+        RectInt r = CCafeFurnitureRules.Footprint(_editing, _position);
+        for (int z = r.yMin; z < r.yMax; z++)
+            for (int x = r.xMin; x < r.xMax; x++)
+                DrawMarker(parent, CCafeFurnitureRules.Floor(new Vector2(x + .5f, z + .5f)) + Vector3.up * .029f, .47f, c);
+        Vector2Int spot = CCafeFurnitureRules.FriendCell(_editing, _position);
+        DrawMarker(parent, CCafeFurnitureRules.Floor(spot + new Vector2(.5f, .5f)) + Vector3.up * .035f,
+            .29f, new Color(1f, .62f, .14f, .85f));
+    }
+
+    private void FindFixedCells()
+    {
+        _fixedCells.Clear();
+        GameObject collisionRoot = GameObject.Find("Hall Collision");
+        if (collisionRoot == null) return;
+        Collider[] fixtures = collisionRoot.GetComponentsInChildren<Collider>();
+        // One cell is slightly inset to allow placing against, but not inside, walls.
+        for (int z = -14; z < 12; z++)
+            for (int x = -31; x < -13; x++)
+            {
+                var cell = new Vector2Int(x, z);
+                Vector3 center = CCafeFurnitureRules.Floor(new Vector2(x + .5f, z + .5f));
+                var clearVolume = new Bounds(center + Vector3.up * .63f, new Vector3(.46f, 1.2f, .46f));
+                foreach (Collider fixture in fixtures)
+                    if (fixture.enabled && !fixture.isTrigger && fixture.bounds.Intersects(clearVolume))
+                    {
+                        _fixedCells.Add(cell);
+                        break;
+                    }
+            }
+    }
+
+    private void DrawGuides()
+    {
+        _guides.gameObject.SetActive(true);
+        if (!EnsureMarker()) return;
+        var vertices = new List<Vector3>();
+        var triangles = new List<int>();
+        var visited = new HashSet<Vector2Int>();
+        Vector3 dx = Vector3.right * .23f, dz = Vector3.forward * .23f;
+        foreach (RectInt zone in CCafeFurnitureRules.FloorZones)
+            foreach (Vector2Int cell in zone.allPositionsWithin)
+            {
+                if (!visited.Add(cell) || _fixedCells.Contains(cell)) continue;
+                Vector3 p = CCafeFurnitureRules.Floor((Vector2)cell + Vector2.one * .5f) + Vector3.up * .022f;
+                int i = vertices.Count;
+                vertices.Add(p - dx - dz); vertices.Add(p - dx + dz);
+                vertices.Add(p + dx + dz); vertices.Add(p + dx - dz);
+                triangles.Add(i); triangles.Add(i + 1); triangles.Add(i + 2);
+                triangles.Add(i); triangles.Add(i + 2); triangles.Add(i + 3);
+            }
+        var grid = new GameObject("Available furniture cells", typeof(MeshFilter), typeof(MeshRenderer));
+        grid.transform.SetParent(_guides, false);
+        _floorMesh = new Mesh { name = "Furniture floor grid" };
+        _floorMesh.SetVertices(vertices);
+        _floorMesh.SetTriangles(triangles, 0);
+        var colors = new Color[vertices.Count];
+        for (int i = 0; i < colors.Length; i++) colors[i] = Color.white;
+        _floorMesh.colors = colors;
+        grid.GetComponent<MeshFilter>().sharedMesh = _floorMesh;
+        PaintMarker(grid.GetComponent<MeshRenderer>(), new Color(.18f, .82f, .57f, .46f));
+    }
+
+    private bool EnsureMarker()
+    {
+        if (_marker != null) return true;
+        Shader shader = Shader.Find("Sprites/Default");
+        if (shader == null) return false;
+        _marker = new Material(shader);
+        return true;
+    }
+
+    private void DrawMarker(Transform parent, Vector3 position, float size, Color color)
+    {
+        if (!EnsureMarker()) return;
+        GameObject tile = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        tile.name = "Placement marker";
+        tile.transform.SetParent(parent, false);
+        tile.transform.SetPositionAndRotation(position, Quaternion.Euler(90, 0, 0));
+        tile.transform.localScale = new Vector3(size, size, 1);
+        Collider collider = tile.GetComponent<Collider>();
+        if (collider != null) { collider.enabled = false; Object.Destroy(collider); }
+        PaintMarker(tile.GetComponent<MeshRenderer>(), color);
+    }
+
+    private void PaintMarker(MeshRenderer renderer, Color color)
+    {
+        renderer.sharedMaterial = _marker;
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        var properties = new MaterialPropertyBlock();
+        properties.SetColor("_Color", color);
+        renderer.SetPropertyBlock(properties);
+    }
+
+    private void RefreshPlaced()
+    {
+        _placedGramophone = null;
+        for (int i = _placed.transform.childCount - 1; i >= 0; i--)
+        {
+            GameObject child = _placed.transform.GetChild(i).gameObject;
+            if (child == _guides.gameObject || child == _ghost) continue;
+            child.SetActive(false);
+            Object.Destroy(child);
+        }
+        foreach (CFurnitureSaveData saved in Manager.Furniture)
+        {
+            if (!saved.placed) continue;
+            CCafeFurnitureItem item = CCafeFurnitureRules.Find(saved.id);
+            if (item == null) continue;
+            GameObject source = Resources.Load<GameObject>("Furniture/" + item.Asset);
+            if (source == null) continue;
+            GameObject model = Spawn(item, source, item.Name, _placed.transform);
+            model.transform.SetPositionAndRotation(CCafeFurnitureRules.Position(item, saved), CCafeFurnitureRules.Facing(saved));
+            if (item.Id == CCafeFurnitureRules.GramophoneId) _placedGramophone = model.transform;
+            var box = model.AddComponent<BoxCollider>();
+            box.size = new Vector3(item.Width * CCafeFurnitureRules.Cell * .92f, .9f,
+                item.Depth * CCafeFurnitureRules.Cell * .92f);
+            box.center = Vector3.up * .45f;
+            var anchor = new GameObject("Friend Stand 1").transform;
+            anchor.SetParent(model.transform, true);
+            anchor.position = CCafeFurnitureRules.Floor(CCafeFurnitureRules.FriendCell(item, saved)
+                + new Vector2(.5f, .5f));
+            anchor.rotation = Quaternion.LookRotation(model.transform.position - anchor.position, Vector3.up);
+        }
+    }
+
+    private static GameObject Spawn(CCafeFurnitureItem item, GameObject source, string label, Transform parent)
+    {
+        var mount = new GameObject(label);
+        mount.transform.SetParent(parent, false);
+        GameObject visual = Object.Instantiate(source, mount.transform, false);
+        if (item.Id == "yeoul-statue") visual.transform.localScale *= .84f;
+        return mount;
+    }
+
+    private void EndWorld()
+    {
+        if (_overview != null)
+        {
+            _overview.enabled = false;
+            Object.Destroy(_overview.gameObject);
+            _overview = null;
+            if (_hallCamera != null) _hallCamera.enabled = _hallWasEnabled;
+        }
+        if (_ghost != null) { _ghost.SetActive(false); Object.Destroy(_ghost); _ghost = null; }
+        if (_guides != null)
+        {
+            _guides.gameObject.SetActive(false);
+            for (int i = _guides.childCount - 1; i >= 0; i--) Object.Destroy(_guides.GetChild(i).gameObject);
+        }
+        if (_tools != null) _tools.SetActive(false);
+        if (_floorMesh != null) { Object.Destroy(_floorMesh); _floorMesh = null; }
+        _pressed = _dragged = _pinching = _touchSequence = false;
+        _editing = null; _position = null;
+    }
+
+    public void Close()
+    {
+        _musicMenuOpen = false;
+        EndWorld();
+        _menu.Close();
+        _otter.RestoreFurnitureHud();
+    }
+
+    public void Dispose()
+    {
+        EndWorld();
+        _menu.Close();
+        Object.Destroy(_placed);
+        if (_marker != null) Object.Destroy(_marker);
+    }
+
+    private Button AddTool(string label, float x, Vector2 size, int fontSize, UnityEngine.Events.UnityAction action)
+    {
+        Button button = MakeButton(_toolbar, label, new Vector2(.5f, .5f), new Vector2(x, 0), action);
+        ((RectTransform)button.transform).sizeDelta = size;
+        var text = button.GetComponentInChildren<TextMeshProUGUI>();
+        text.rectTransform.sizeDelta = size - new Vector2(12f, 6f);
+        text.fontSize = fontSize;
+        return button;
+    }
+
+    private Button MakeButton(RectTransform parent, string label, Vector2 anchor, Vector2 offset, UnityEngine.Events.UnityAction action)
+    {
+        var image = new GameObject(label, typeof(Image)).GetComponent<Image>();
+        RectTransform rect = image.rectTransform;
+        rect.SetParent(parent, false);
+        rect.anchorMin = rect.anchorMax = anchor;
+        rect.anchoredPosition = offset;
+        rect.sizeDelta = new Vector2(154, 54);
+        CCafeSecondaryButton.ApplySurface(image);
+        Button button = image.gameObject.AddComponent<Button>();
+        button.targetGraphic = image;
+        button.onClick.AddListener(action);
+        TMP_Text t = MakeLabel(rect, label, new Vector2(.5f, .5f), Vector2.zero, rect.sizeDelta, 24);
+        CCafeSecondaryButton.ApplyLabel((TextMeshProUGUI)t);
+        return button;
+    }
+
+    private TMP_Text MakeLabel(RectTransform parent, string displayName, Vector2 anchor, Vector2 point,
+        Vector2 size, int fontSize)
+    {
+        var label = new GameObject(displayName, typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
+        label.rectTransform.SetParent(parent, false);
+        label.rectTransform.anchorMin = label.rectTransform.anchorMax = anchor;
+        label.rectTransform.anchoredPosition = point;
+        label.rectTransform.sizeDelta = size;
+        label.font = _font;
+        label.fontSize = fontSize;
+        label.alignment = TextAlignmentOptions.Center;
+        label.raycastTarget = false;
+        label.text = displayName;
+        return label;
+    }
+}
