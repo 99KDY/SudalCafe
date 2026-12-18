@@ -340,7 +340,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 0b7c76204c1be964f9c694ce08ea782b, type: 2}
+  - {fileID: 2100000, guid: 20789b6a35a4f6147b9392bcb6c4319a, type: 2}
   - {fileID: 2100000, guid: 6f73a12e575fb9f4d89e0dd12ee8121f, type: 2}
   - {fileID: 2100000, guid: a4479008279c8b946a85345369d91b10, type: 2}
   - {fileID: 2100000, guid: d7cdf37a0acd04943a6563df6fc86766, type: 2}
@@ -813,7 +813,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 0b7c76204c1be964f9c694ce08ea782b, type: 2}
+  - {fileID: 2100000, guid: 20789b6a35a4f6147b9392bcb6c4319a, type: 2}
   - {fileID: 2100000, guid: aaa7fa6901329234c8459f4c2cdef0b3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
@@ -3616,7 +3616,7 @@ Light:
   m_InnerSpotAngle: 21.80208
   m_CookieSize: 10
   m_Shadows:
-    m_Type: 2
+    m_Type: 0
     m_Resolution: 3
     m_CustomResolution: -1
     m_Strength: 1
@@ -6013,7 +6013,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 0b7c76204c1be964f9c694ce08ea782b, type: 2}
+  - {fileID: 2100000, guid: 20789b6a35a4f6147b9392bcb6c4319a, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -6077,10 +6077,12 @@ MonoBehaviour:
   _target: {fileID: 1428246638}
   _offset: {x: 1.1, y: 3.85, z: 3.3}
   _eyeHeight: 1
+  _minimumCameraHeight: 1.44
   _deadZone: 0.32
   _followRate: 7
   _orbitSensitivity: 0.22
   _stickOrbitSpeed: 120
+  _orbitRate: 24
   _distanceRange: {x: 1.35, y: 6.5}
   _pitchRange: {x: 12, y: 65}
   _zoomSensitivity: 0.001
@@ -6176,7 +6178,7 @@ MonoBehaviour:
   - {fileID: 4800000, guid: fa6ecdc9bb2a606478664da2cf7c6c30, type: 3}
   _cutAboveHeight: 0
   _cutHeight: 2.135
-  _lineWidth: 1.1019
+  _lineWidth: 1
   _lineStrength: 1
   _lineTone: {r: 0.0104, g: 0.0042, b: 0.005, a: 1}
   _contactShade: 1
@@ -6696,6 +6698,19 @@ Transform:
   - {fileID: 519928023}
   m_Father: {fileID: 2060944684}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1001 &1927546801
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications: []
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 61e605dfa2065124eb92becef537a111, type: 3}
 --- !u!1 &1931311857
 GameObject:
   m_ObjectHideFlags: 0
@@ -7553,6 +7568,7 @@ MonoBehaviour:
   _viewCamera: {fileID: 1856969995}
   _cupCollider: {fileID: 433868895}
   _railCollider: {fileID: 2060944692}
+  _mobileAimPadding: 24
   _waterArea: {fileID: 931065416}
   _launchSpeed: 3
   _cupRadius: 0.12
@@ -8152,6 +8168,10 @@ PrefabInstance:
       propertyPath: _placement
       value: 
       objectReference: {fileID: 2090000001}
+    - target: {fileID: 7828395107372978914, guid: 27ac82f1eb5014c4eb80201f1620cf0b, type: 3}
+      propertyPath: m_AnchoredPosition.y
+      value: -150
+      objectReference: {fileID: 0}
     - target: {fileID: 8390213048780765654, guid: 27ac82f1eb5014c4eb80201f1620cf0b, type: 3}
       propertyPath: m_OnClick.m_PersistentCalls.m_Calls.Array.data[0].m_Target
       value: 
@@ -8180,10 +8200,6 @@ PrefabInstance:
       propertyPath: m_Name
       value: Machine Placement Canvas
       objectReference: {fileID: 0}
-    - target: {fileID: 7828395107372978914, guid: 27ac82f1eb5014c4eb80201f1620cf0b, type: 3}
-      propertyPath: m_AnchoredPosition.y
-      value: -150
-      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -8210,3 +8226,4 @@ SceneRoots:
   - {fileID: 330670697}
   - {fileID: 330670699}
   - {fileID: 828944734}
+  - {fileID: 1927546801}
