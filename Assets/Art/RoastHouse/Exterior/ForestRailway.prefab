@@ -1030,6 +1030,9 @@ MonoBehaviour:
   _width: 672
   _height: 420
   _idleFrameRate: 20
+  _exterior: {fileID: 3865755189563163576}
+  _glass: {fileID: 2100000, guid: 20789b6a35a4f6147b9392bcb6c4319a, type: 2}
+  _entranceGlass: {fileID: 2100000, guid: 0b7c76204c1be964f9c694ce08ea782b, type: 2}
 --- !u!1 &2150098392764601124
 GameObject:
   m_ObjectHideFlags: 0

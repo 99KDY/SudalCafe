@@ -61,6 +61,7 @@ Shader "SudalCafe/RoastHouse/Bench Water"
                 float3 local : TEXCOORD0;
                 float3 world : TEXCOORD1;
                 float3 faceNormal : TEXCOORD2;
+                float4 waterLight : TEXCOORD3;
             };
 
             float2 WaveSlope(float2 p, float t)
@@ -238,27 +239,38 @@ Shader "SudalCafe/RoastHouse/Bench Water"
 
             float3 ShadeEnd(float3 hit, float3 nrm, float kind, float3 rd, float3 sunLocal)
             {
+                float3 color = 0;
+
                 if (kind < .5)
                 {
                     float wallDistance = min(_WaterHalf.x - abs(hit.x), _WaterHalf.z - abs(hit.z));
                     float grain = .93 + .14 * ValueNoise(hit.xz * 23) + .05 * ValueNoise(hit.xz * 3.1);
-
-                    return _FloorColor.rgb * grain * LightAt(hit, nrm, 1, sunLocal) *
-                           lerp(.8, 1, smoothstep(0, .3, wallDistance));
+                    color = _FloorColor.rgb * grain * LightAt(hit, nrm, 1, sunLocal) *
+                            lerp(.8, 1, smoothstep(0, .3, wallDistance));
                 }
 
-                float3 ro = refract(rd, nrm, 1.33);
+                else
+                {
+                    float along = abs(nrm.x) > .5 ? hit.z : hit.x;
+                    bool wood = hit.y >= -.17 || hit.y <= -_WaterHalf.y + .03 || abs(along) >= _WaterHalf.x - .01;
 
-                if (dot(ro, ro) < .1) ro = reflect(rd, nrm);
+                    UNITY_BRANCH
+                    if (wood)
+                    {
+                        color = float3(.11, .055, .035) * (RoomLuma(IndirectAt(hit, nrm)) * .8 + .2);
+                    }
 
-                float3 outWorld = LocalToWorldDir(ro);
-                float along = abs(nrm.x) > .5 ? hit.z : hit.x;
-                float wood = max(max(step(-.17, hit.y), step(hit.y, -_WaterHalf.y + .03)),
-                                 step(_WaterHalf.x - .01, abs(along)));
-                float3 room = IndirectAt(hit, outWorld) * .75;
-                float3 woodColor = float3(.11, .055, .035) * (RoomLuma(IndirectAt(hit, nrm)) * .8 + .2);
+                    else
+                    {
+                        float3 ro = refract(rd, nrm, 1.33);
 
-                return lerp(room, woodColor, wood);
+                        if (dot(ro, ro) < .1) ro = reflect(rd, nrm);
+
+                        color = IndirectAt(hit, LocalToWorldDir(ro)) * .75;
+                    }
+                }
+
+                return color;
             }
 
             float SunAverage()
@@ -276,7 +288,7 @@ Shader "SudalCafe/RoastHouse/Bench Water"
                 return .4 + .6 * v;
             }
 
-            float3 UnderColor(float3 o, float3 rd, float3 sunLocal, float2 pixel)
+            float3 UnderColor(float3 o, float3 rd, float3 sunLocal, float2 pixel, float4 waterLight)
             {
                 float3 nrm;
                 float kind;
@@ -284,8 +296,8 @@ Shader "SudalCafe/RoastHouse/Bench Water"
                 float3 hit = o + rd * t0;
                 float3 k = Absorption();
                 float3 sunIn = SunInWater(sunLocal);
-                float vis = SunAverage();
-                float3 ambient = IndirectAt(float3(0, 0, 0), float3(0, 1, 0)) * .4;
+                float vis = waterLight.w;
+                float3 ambient = waterLight.xyz;
                 float g = .55;
                 float mu = dot(rd, sunIn);
                 float phase = (1 - g * g) / pow(1 + g * g - 2 * g * mu, 1.5);
@@ -297,7 +309,6 @@ Shader "SudalCafe/RoastHouse/Bench Water"
                 float3 transmit = 1;
                 float3 acc = 0;
 
-                // Light shafts in the water: each step walks down the sun direction and reads the caustic map.
                 for (int i = 0; i < steps; i++)
                 {
                     float3 q = o + rd * (dt * (i + jitter));
@@ -313,7 +324,7 @@ Shader "SudalCafe/RoastHouse/Bench Water"
                     transmit *= stepTransmit;
                 }
 
-                float3 col;
+                float3 col = 0;
 
                 if (kind > 1.5)
                 {
@@ -358,6 +369,7 @@ Shader "SudalCafe/RoastHouse/Bench Water"
                 o.local = v.vertex.xyz;
                 o.world = mul(unity_ObjectToWorld, v.vertex).xyz;
                 o.faceNormal = normalize(v.normal);
+                o.waterLight = float4(IndirectAt(float3(0, 0, 0), float3(0, 1, 0)) * .4, SunAverage());
 
                 return o;
             }
@@ -376,21 +388,31 @@ Shader "SudalCafe/RoastHouse/Bench Water"
 
                 if (dot(rd, rd) < .1) rd = -v;
 
-                float3 col = UnderColor(p, rd, sunLocal, i.pos.xy);
+                float3 col = UnderColor(p, rd, sunLocal, i.pos.xy, i.waterLight);
                 float f = .04 + .96 * pow(1 - max(dot(faceN, v), 0), 5);
                 float3 reflected = LocalToWorldDir(reflect(-v, faceN));
                 col = lerp(col, min(RoomEnv(reflected, paint), 2.2) * .7, f * .7);
 
                 float along = abs(faceN.x) > .5 ? p.z : p.x;
                 float d = -p.y + WaveHeight(p.xz, _WaterTime) * 2.5;
-                col = lerp(col, _CausticColor.rgb * RoomLuma(RoomIndirect(paint, float3(0, 1, 0))) * 1.6,
-                           (1 - smoothstep(0, .008, d)) * .85);
+                clip(d);
+
+                UNITY_BRANCH
+                if (d < .008)
+                {
+                    float3 rim = _CausticColor.rgb * RoomLuma(RoomIndirect(paint, float3(0, 1, 0))) * 1.6;
+                    col = lerp(col, rim, (1 - smoothstep(0, .008, d)) * .85);
+                }
+
                 col *= lerp(.8, 1, smoothstep(.008, .03, d));
                 float edge = min(_WaterHalf.x - abs(along), _WaterHalf.y + p.y);
-                col += _DeepColor.rgb * RoomLuma(RoomIndirect(paint, LocalToWorldDir(faceN))) *
-                       (1 - smoothstep(0, .03, edge)) * .7;
 
-                clip(d);
+                UNITY_BRANCH
+                if (edge < .03)
+                {
+                    col += _DeepColor.rgb * RoomLuma(RoomIndirect(paint, LocalToWorldDir(faceN))) *
+                           (1 - smoothstep(0, .03, edge)) * .7;
+                }
 
                 return float4(col * _Bright, 1);
             #else
@@ -401,7 +423,7 @@ Shader "SudalCafe/RoastHouse/Bench Water"
                                    ValueNoise(p.xz * 90 + float2(0, .13) - t * 1.5 + 7));
                 float3 n = normalize(float3(-g.x, 1, -g.y));
                 float3 rd = refract(-v, n, 1 / 1.33);
-                float3 under = UnderColor(p, rd, sunLocal, i.pos.xy);
+                float3 under = UnderColor(p, rd, sunLocal, i.pos.xy, i.waterLight);
                 float cosv = max(dot(n, v), 0);
                 float f = .02 + .98 * pow(1 - cosv, 5);
                 float3 r = reflect(-v, n);

@@ -10,6 +10,12 @@ public class CCreekReflection : MonoBehaviour
     [Tooltip("카메라가 정지했을 때 초당 최대 반사 갱신 횟수")]
     [SerializeField, Min(1)] private int _idleFrameRate = 20;
 
+    [SerializeField] private Transform _exterior;
+    [SerializeField] private Material _glass;
+    [SerializeField] private Material _entranceGlass;
+
+    private CWindowCulling _windows;
+    private Camera _source;
     private MeshRenderer _surface;
     private Camera _mirror;
     private RenderTexture _reflection;
@@ -19,6 +25,35 @@ public class CCreekReflection : MonoBehaviour
     private void OnEnable()
     {
         _surface = GetComponent<MeshRenderer>();
+        Camera.onPreCull += BeginView;
+        Camera.onPostRender += EndView;
+    }
+
+    private void BeginView(Camera source)
+    {
+        if (_source != null || source.cameraType != CameraType.Game || source.orthographic) return;
+
+        if (_exterior == null || _glass == null || !source.TryGetComponent(out CScreenFinish finish)) return;
+
+        CRoomLighting room = finish.Room;
+
+        if (room == null || room.gameObject.scene != gameObject.scene
+            || !room.Interior.Contains(source.transform.position))
+        {
+            return;
+        }
+
+        _source = source;
+        _windows ??= new CWindowCulling(_exterior, room.transform, _glass, _entranceGlass);
+        _windows.Cull(source, _surface);
+    }
+
+    private void EndView(Camera source)
+    {
+        if (source != _source) return;
+
+        _windows.Restore();
+        _source = null;
     }
 
     private void OnWillRenderObject()
@@ -50,6 +85,11 @@ public class CCreekReflection : MonoBehaviour
         Vector4 plane = new Vector4(normal.x, normal.y, normal.z, distance);
         _mirror.projectionMatrix = _mirror.CalculateObliqueMatrix(plane);
         _mirror.cullingMask = 1 << gameObject.layer;
+
+        if (source == _source) _mirror.cullingMatrix = _windows.ReflectionCulling(_mirror, source);
+
+        else _mirror.ResetCullingMatrix();
+
         _nextUpdate = Time.time + 1f / Mathf.Max(1, _idleFrameRate);
 
         _surface.forceRenderingOff = true;
@@ -92,6 +132,12 @@ public class CCreekReflection : MonoBehaviour
 
     private void OnDisable()
     {
+        Camera.onPreCull -= BeginView;
+        Camera.onPostRender -= EndView;
+        _windows?.Restore();
+        _windows = null;
+        _source = null;
+
         if (_mirror == null) return;
 
         _surface.SetPropertyBlock(null);
