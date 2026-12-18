@@ -15,6 +15,7 @@ public class CMachinePlacementUI : MonoBehaviour
     [SerializeField] private RectTransform _slotHighlight;
 
     private CMachineSO _draggedMachine;
+    private bool _draggedUpgraded;
     private CMachineSlot _selectedSlot;
     private bool IsOpeningWaterPlacement => _managingMachines && CGameManager.Instance?.NeedsOpeningWaterSetup == true;
     private bool IsOpeningMilkPlacement => _managingMachines && CGameManager.Instance?.NeedsOpeningMilkSetup == true;
@@ -106,14 +107,15 @@ public class CMachinePlacementUI : MonoBehaviour
                 && RectTransformUtility.RectangleContainsScreenPoint(_panel, screenPosition)));
     }
 
-    public void BeginPlacement(CMachineSO machine, Vector2 screenPosition, int pointerId, Texture icon = null)
+    public void BeginPlacement(CMachineSO machine, Vector2 screenPosition, int pointerId, Texture icon = null, bool upgraded = false)
     {
-        if (!_panelOpen || IsDragging || !CanPlaceMachine(machine))
+        if (!_panelOpen || IsDragging || !CanPlaceMachine(machine, upgraded))
         {
             return;
         }
 
         _draggedMachine = machine;
+        _draggedUpgraded = upgraded;
         _pointerId = pointerId;
         if (_previewIcon != null)
         {
@@ -153,7 +155,7 @@ public class CMachinePlacementUI : MonoBehaviour
         }
 
         UpdatePlacement(screenPosition, pointerId);
-        if (TryPlaceMachine(_draggedMachine))
+        if (TryPlaceMachine(_draggedMachine, _draggedUpgraded))
         {
             // 이미 메뉴가 안 보이는 상태라 닫히는 애니메이션 없이 바로 접음
             _openProgress = 0f;
@@ -171,18 +173,19 @@ public class CMachinePlacementUI : MonoBehaviour
         TryPlaceMachine(machine);
     }
 
-    private bool TryPlaceMachine(CMachineSO machine)
+    private bool TryPlaceMachine(CMachineSO machine, bool upgraded = false)
     {
         bool openingWater = IsOpeningWaterPlacement;
         CMachineSlot milkSlot = RequiredOpeningMilkSlot(machine);
-        if (_selectedSlot == null || !CanPlaceMachine(machine)
+        if (_selectedSlot == null || !CanPlaceMachine(machine, upgraded)
             || (openingWater && !_shootingManager.IsOpeningWaterSlot(_selectedSlot))
             || (milkSlot != null && _selectedSlot != milkSlot)
-            || !_selectedSlot.TryInstall(machine.BasicModeling, machine)) return false;
+            || !CGameManager.Instance.TryPlaceOwnedMachine(machine, _selectedSlot, _shootingManager, upgraded)) return false;
 
         if (openingWater) CGameManager.Instance.CompleteOpeningWaterPlacement();
         if (IsOpeningMilkPlacement && machine.InstallationCondition == EMachineAvailable.Milk)
             CGameManager.Instance.CompleteOpeningMilkPlacement();
+        CGameManager.Instance.SaveCheckpoint();
         return true;
     }
 
@@ -190,15 +193,23 @@ public class CMachinePlacementUI : MonoBehaviour
         => IsOpeningMilkPlacement && machine?.InstallationCondition == EMachineAvailable.Milk
             ? _shootingManager.GetOpeningMilkSlot() : null;
 
-    public bool CanInstallMachine(CMachineSO machine)
+    public bool CanInstallMachine(CMachineSO machine, bool upgraded = false)
+        => GetAvailableCount(machine, upgraded) > 0
+            && (!IsOpeningWaterPlacement || machine.InstallationCondition == EMachineAvailable.Water);
+
+    public int GetAvailableCount(CMachineSO machine, bool upgraded = false)
+        => CGameManager.Instance?.GetAvailableMachineCount(machine, _shootingManager.MachineSlots, upgraded) ?? 0;
+
+    public bool IsUnlocked(CMachineSO machine, bool upgraded = false)
     {
-        return machine != null && machine.BasicModeling != null
-            && (!IsOpeningWaterPlacement || machine.InstallationCondition == EMachineAvailable.Water)
-            && CGameManager.Instance != null
-            && CGameManager.Instance.IsMachineAvailable(machine.InstallationCondition);
+        CGameManager manager = CGameManager.Instance;
+        return manager?.IsInstallableMachine(machine) == true && (!upgraded
+            || (machine.UpgradeAvailable && (manager.IsMachineAvailable(machine.EnhancedCondition)
+                || GetAvailableCount(machine, true) > 0)));
     }
 
-    private bool CanPlaceMachine(CMachineSO machine) => _shootingManager.CanPlaceMachine && CanInstallMachine(machine);
+    private bool CanPlaceMachine(CMachineSO machine, bool upgraded)
+        => _shootingManager.CanPlaceMachine && CanInstallMachine(machine, upgraded);
 
     public void Close()
     {

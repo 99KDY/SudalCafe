@@ -14,8 +14,9 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   _customerID: 52
   _customerName: "\ubcf4\ub9ac"
-  _customerPrefab: {fileID: 0}
+  _actorPrefab: {fileID: 7197975615796728634, guid: de3fe517a0a318747b6642a1f2694ea8, type: 3}
   _isSpecialCustomer: 1
+  _requiredAffinity: 2
   _customerLists:
   - _customerDialogue: "\ubb54\uac00 \ub2ec\ub2ec\ud55c \uac70 \ub9c8\uc2dc\uace0 \uc2f6\uc740\ub370, \uc6b0\uc720\uc5d0 \ucd08\ucf54\ub9cc \ub123\uc5b4\uc904\ub798?"
     _customerOrder: {fileID: 11400000, guid: 3132e06352284e0783a47c3dc2d8351b, type: 2}
@@ -23,3 +24,18 @@ MonoBehaviour:
     _customerOrder: {fileID: 11400000, guid: 2e012efef173fb946953d3d1fd5a91ac, type: 2}
   - _customerDialogue: "\uc9c4\ud55c \ucee4\ud53c\uc5d0 \uc6b0\uc720 \ub9d0\uace0, \uc704\uc5d0 \ub2ec\ub2ec\ud55c \ud718\ud551\ub9cc \uc5b9\uc5b4\uc904\ub798?"
     _customerOrder: {fileID: 11400000, guid: 51ce73b5c152716499679a14dd1d14ef, type: 2}
+  _lingeringDialogue:
+  - "\uc751? \uc544 \uc2dd\ud600\ub9c8\uc2e0\ub2e4\uace0. \uc880 \uc788\ub2e4 \uac08\uac8c."
+  _affinityReachedDialogue:
+  - "\uc8fc\ubcc0\uc5d0\uc11c \ub098\ub984 \ub124 \ucee4\ud53c \uc88b\ub2e4\uace0 \ud558\ub358\ub370. \ub098\ub3c4 \ubb50, \ub098\uc058\uc9c4 \uc54a\uc544."
+  - "\ud53c\uc544\ub178\ub791 \ubc14\uc774\uc62c\ub9b0 \uc788\uc73c\uba74 \uc88b\uaca0\ub2e4. \ucd08\ucf54\ub77c\ub5bc \uc2dd\uc744 \ub54c\uae4c\uc9c0 \ub4e3\uace0\uc788\uac8c"
+  _regularFirstDialogue:
+  - "\uc9c4\uc9dc \ub458 \ub2e4 \ub4e4\uc5ec\ub1a8\ub124. \uadf8\ub7fc \ub098\ub3c4 \uc790\uc8fc \uc640\uc57c\uaca0\ub124. \u2026\uc790\ub9ac\uae4c\uc9c0 \ub9e1\uc544\ub450\uc9c4 \ub9c8. \ubd80\ub2f4\uc2a4\ub7ec\uc6b0\ub2c8\uae4c."
+  - "\uc790, \uc774\uac74 \uce5c\uad6c\ub178\ud2b8. \ub2e4\ub4e4 \ubb50 \uc88b\uc544\ud558\ub294\uc9c0 \uc801\uc5b4\ub450\uba74 \ud3b8\ud560 \uac70\uc57c. \ub09c \ucd08\ucf54\ub77c\ub5bc\ubd80\ud130."
+  _regularRepeatDialogue:
+  - _lines:
+    - "\uac08 \uc0dd\uac01\uc774\uae34 \ud55c\ub370, \uc77c\uc5b4\ub098\uae30\ub294 \uadc0\ucc2e\ub124"
+  - _lines:
+    - "\ub108\ubb34 \ub2e8\uac70\ub9cc \uba39\uc5c8\ub098\u2026 \uc544\ub2c8\uc57c. \uadf8\ub0e5 \uc78a\uc5b4\uc918."
+  - _lines:
+    - "\uc5ec\uc6b8\uc544, \ub108\ub294 \ub124\uac00 \ub9c8\uc2e4 \ub550 \ubb58 \uace8\ub77c? \ub9e8\ub0a0 \ub0b4 \uac83\ub9cc \ub9cc\ub4e4\uc5b4\uc8fc\uc796\uc544."

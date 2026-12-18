@@ -16,12 +16,20 @@ public sealed class CCafeOpeningTutorialUI
         public string placeWater;
         public string checkMachines;
         public string waterReady;
+        public string firstPool;
+        public string prepareEspresso;
         public string firstEspresso;
         public string firstAmericano;
+        public string latteWaterBounce;
+        public string americanoMilkBounce;
         public string milkUnlocked;
         public string placeMilk;
         public string placeMilkFree;
         public string milkReady;
+        public string checkLatteMachines;
+        public string whipReady;
+        public string checkWhipCoffee;
+        public string firstConPanna;
     }
     private static readonly Color Ink = new Color32(77, 46, 30, 255);
     private readonly RectTransform _parent;
@@ -32,7 +40,6 @@ public sealed class CCafeOpeningTutorialUI
     private const float UnlockHeight = 296f;
     private RectTransform _unlockOverlay;
     private RectTransform _unlockPanel;
-    private int _acknowledgedUnlockDay;
     private int _visibleUnlockDay;
     private RawImage _unlockIcon;
     private TextMeshProUGUI _unlockTitle;
@@ -48,7 +55,7 @@ public sealed class CCafeOpeningTutorialUI
                 return 0;
 
             int day = manager.CurrentDay;
-            return day > _acknowledgedUnlockDay && day <= 3 ? day : 0;
+            return day > manager.AcknowledgedUnlockDay && CGameManager.IsTutorialUnlockNight(day) ? day : 0;
         }
     }
 
@@ -137,7 +144,7 @@ public sealed class CCafeOpeningTutorialUI
         UnlockLabel("Label", buttonImage.rectTransform, font, "확인", 23f, Vector2.zero, new Vector2(120f, 34f));
         button.onClick.AddListener(() =>
         {
-            _acknowledgedUnlockDay = _visibleUnlockDay;
+            CGameManager.Instance.AcknowledgeUnlock(_visibleUnlockDay);
             _unlockOverlay.gameObject.SetActive(false);
             CSoundManager.Instance?.PlaySE(EEffectSound.UIClick);
         });
@@ -160,9 +167,34 @@ public sealed class CCafeOpeningTutorialUI
                 _unlockDescription.text = "이제 가게에 우유 기계를 설치할 수 있어요.";
                 icon = "Icon/MilkMachine";
                 break;
+            case CGameManager.WhippedCreamUnlockNight:
+                _unlockTitle.text = "휘핑 크림";
+                _unlockDescription.text = "완성된 에스프레소에 휘핑을 끌어다 얹어 콘파냐를 만들 수 있어요.";
+                icon = "Icon/WhippedCreamMachine";
+                break;
+            case CGameManager.TeaAndShopUnlockNight:
+                _unlockTitle.text = "가게 업그레이드";
+                _unlockDescription.text = "이제 가게를 업그레이드하거나 기계를 추가로 구매할 수 있어요.";
+                icon = "Icon/MachineUpgrade";
+                break;
+            case CGameManager.ChocolateUnlockNight:
+                _unlockTitle.text = "초코 기계";
+                _unlockDescription.text = "초코 기계를 설치하면 초코라떼와 카페 모카를 만들 수 있어요.";
+                icon = "Icon/ChocolateMachine";
+                break;
+            case CGameManager.MatchaAndSteamUnlockNight:
+                _unlockTitle.text = "말차 기계와 우유 스팀";
+                _unlockDescription.text = "말차 기계를 설치하거나 우유 기계를 강화할 수 있어요.";
+                icon = "Icon/MatchaMachine";
+                break;
+            case CGameManager.SparklingModeUnlockNight:
+                _unlockTitle.text = "정수기 탄산 모드";
+                _unlockDescription.text = "정수기를 강화하면 탄산수를 만들 수 있어요.";
+                icon = "Icon/SparklingWater";
+                break;
             default:
-                _unlockTitle.text = "모든 기계 · 업그레이드 · 강화";
-                _unlockDescription.text = "현재 준비된 스토리는 여기까지입니다";
+                _unlockTitle.text = "스토리 안내";
+                _unlockDescription.text = "현재 준비된 스토리는 여기까지입니다.\n이후에도 카페를 계속 운영할 수 있어요.";
                 icon = "Icon/MachineUpgrade";
                 break;
         }
@@ -212,7 +244,8 @@ public sealed class CCafeOpeningTutorialUI
     }
 
     public void Refresh(CGameManager manager, bool modalOpen, bool preparingWater, bool americanoReady, bool mobile,
-        bool preparingMilk, bool hasMilkTarget)
+        bool preparingMilk, bool hasMilkTarget, bool thirdDayReady, bool fifthDayReady,
+        bool firstPoolGuide, bool manufacturing)
     {
         const int WaterUnlocked = 100;
         const int PlaceWater = 101;
@@ -221,19 +254,30 @@ public sealed class CCafeOpeningTutorialUI
         const int MilkUnlocked = 104;
         const int PlaceMilk = 105;
         const int MilkReady = 106;
+        const int CheckLatteMachines = 108;
         const int PlaceMilkFree = 107;
+        const int WhipReady = 109;
+        const int CheckWhipCoffee = 110;
+        const int FirstPool = 111;
+        const int PrepareEspresso = 112;
         int step = -1;
         if (preparingMilk)
             step = hasMilkTarget ? PlaceMilk : PlaceMilkFree;
         else if (preparingWater)
             step = PlaceWater;
+        else if (!modalOpen && manager.IsPreparingFifthDay)
+            step = fifthDayReady ? WhipReady : CheckWhipCoffee;
         else if (!modalOpen && manager.IsPreparingThirdDay)
-            step = manager.NeedsOpeningMilkSetup ? MilkUnlocked : MilkReady;
+            step = manager.NeedsOpeningMilkSetup ? MilkUnlocked : thirdDayReady ? MilkReady : CheckLatteMachines;
         else if (!modalOpen && manager.IsPreparingSecondDay)
             step = manager.NeedsOpeningWaterSetup ? WaterUnlocked : americanoReady ? WaterReady : CheckMachines;
         else if (!modalOpen && manager.IsOpeningNight)
             step = 0;
-        else if (!modalOpen && manager.BusinessState == EBusinessState.Open)
+        else if (!modalOpen && firstPoolGuide)
+            step = FirstPool;
+        else if (!modalOpen && manufacturing && manager.IsOpeningDay && manager.BusinessState == EBusinessState.Preparing)
+            step = PrepareEspresso;
+        else if (!modalOpen && manufacturing && manager.BusinessState == EBusinessState.Open)
             step = manager.TutorialDrinkId;
 
         bool stepChanged = _shownStep != step;
@@ -245,7 +289,7 @@ public sealed class CCafeOpeningTutorialUI
         }
 
         bool speech = step == 0;
-        bool top = step >= WaterUnlocked;
+        bool top = step >= WaterUnlocked && step < FirstPool;
         bool placing = step == PlaceWater || step == PlaceMilk || step == PlaceMilkFree;
         _hallDialogue = speech || (top && !placing);
         if (!_hallDialogue) _panel.gameObject.SetActive(true);
@@ -267,7 +311,8 @@ public sealed class CCafeOpeningTutorialUI
         if (!_hallDialogue)
         {
             float x = side ? 18f + width * scale * 0.5f : 0f;
-            float y = top ? -height * scale - 20f : (mobile ? 28f : 18f);
+            float y = step == FirstPool ? Mathf.Min(176f, Mathf.Max(18f, rootHeight - height * scale - 16f))
+                : top ? -height * scale - 20f : (mobile ? 28f : 18f);
             _panel.anchoredPosition = new Vector2(x, y);
         }
         if (!stepChanged) return;
@@ -279,12 +324,21 @@ public sealed class CCafeOpeningTutorialUI
             case PlaceWater: _body.text = _lines.placeWater; break;
             case CheckMachines: _body.text = _lines.checkMachines; break;
             case WaterReady: _body.text = _lines.waterReady; break;
+            case CGameManager.OpeningLatteId: _body.text = _lines.latteWaterBounce; break;
+            case CGameManager.OpeningAmericanoId: _body.text = manager.IsThirdDay
+                ? _lines.americanoMilkBounce : _lines.firstAmericano; break;
+            case FirstPool: _body.text = _lines.firstPool; break;
+            case PrepareEspresso: _body.text = _lines.prepareEspresso; break;
             case CGameManager.OpeningEspressoId: _body.text = _lines.firstEspresso; break;
             case MilkUnlocked: _body.text = _lines.milkUnlocked; break;
             case PlaceMilk: _body.text = _lines.placeMilk; break;
             case PlaceMilkFree: _body.text = _lines.placeMilkFree; break;
+            case CheckLatteMachines: _body.text = _lines.checkLatteMachines; break;
             case MilkReady: _body.text = _lines.milkReady; break;
-            default: _body.text = _lines.firstAmericano; break;
+            case WhipReady: _body.text = _lines.whipReady; break;
+            case CheckWhipCoffee: _body.text = _lines.checkWhipCoffee; break;
+            case CGameManager.OpeningConPannaId: _body.text = _lines.firstConPanna; break;
+            default: _body.text = string.Empty; break;
         }
     }
 

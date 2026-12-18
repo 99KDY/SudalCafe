@@ -27,15 +27,18 @@ public class CMachineManageMenu : MonoBehaviour
     }
 
     public void ShowActions(bool sellSelected, bool upgradeSelected, bool canUpgrade, bool isUpgraded,
-        bool hasUpgrade)
+        bool hasUpgrade, bool canAfford)
     {
+        bool available = canUpgrade && canAfford;
         _sellBackground.color = sellSelected ? SelectedColor : NormalColor;
-        _upgradeBackground.color = canUpgrade
+        _upgradeBackground.color = available
             ? (upgradeSelected ? SelectedColor : NormalColor)
             : DisabledColor;
-        _upgradeIcon.color = canUpgrade ? Color.white : new Color(1f, 1f, 1f, 0.75f);
-        _upgradeLabel.color = canUpgrade ? LabelColor : DisabledLabelColor;
-        if (canUpgrade) _upgradeLabel.text = "업그레이드 →";
+        _upgradeIcon.color = available ? Color.white : new Color(1f, 1f, 1f, 0.75f);
+        _upgradeLabel.color = available ? LabelColor : DisabledLabelColor;
+        if (canUpgrade) _upgradeLabel.text = canAfford
+            ? $"강화 {CGameManager.MachineUpgradePrice} G →"
+            : $"부족 · {CGameManager.MachineUpgradePrice} G";
         else if (isUpgraded) _upgradeLabel.text = "강화 완료";
         else _upgradeLabel.text = hasUpgrade ? "업그레이드 불가" : "업그레이드 없음";
 

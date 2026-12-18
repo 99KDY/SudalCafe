@@ -10,6 +10,7 @@ public class CHallOrbitCamera : MonoBehaviour
     [SerializeField] private float _deadZone = 0.32f;
     [SerializeField] private float _followRate = 7f;
     [SerializeField] private float _orbitSensitivity = 0.22f;
+    [SerializeField, Min(0f)] private float _stickOrbitSpeed = 120f;
     [Tooltip("값이 클수록 카메라가 드래그 방향으로 빠르게 회전")]
     [SerializeField, Min(1f)] private float _orbitRate = 24f;
     [SerializeField] private Vector2 _distanceRange = new Vector2(1.35f, 6.5f);
@@ -21,14 +22,19 @@ public class CHallOrbitCamera : MonoBehaviour
     [SerializeField, Min(0.01f)] private float _distanceRecoverySpeed = 5f;
 
     private CCafeOtter _otter;
+    private CCafeBusinessUI _mobileControls;
     private Vector3 _focus;
     private float _viewDistance;
     private Vector3 _lastDirection;
     private Vector2 _pendingOrbit;
 
+    public void BindMobileControls(CCafeBusinessUI controls) => _mobileControls = controls;
+
     private void OnEnable()
     {
-        GetComponent<Camera>().depthTextureMode |= DepthTextureMode.Depth;
+        Camera camera = GetComponent<Camera>();
+        camera.orthographic = false;
+        camera.depthTextureMode |= DepthTextureMode.Depth;
         _otter = _target.GetComponentInParent<CCafeOtter>();
         _pendingOrbit = Vector2.zero;
         _viewDistance = _offset.magnitude;
@@ -39,23 +45,23 @@ public class CHallOrbitCamera : MonoBehaviour
 
     private void LateUpdate()
     {
-        Mouse mouse = Mouse.current;
-
-        if (mouse != null && (_otter == null || !_otter.IsHallModalOpen))
+        if (_otter == null || _otter.CanControlHallCamera)
         {
-            Vector2 drag = mouse.leftButton.isPressed || mouse.rightButton.isPressed
-                ? mouse.delta.ReadValue() * _orbitSensitivity : Vector2.zero;
-            float zoom = _offset.magnitude;
-            float scroll = mouse.scroll.ReadValue().y;
-
-            _pendingOrbit += drag;
-
-            if (_pendingOrbit.sqrMagnitude > 0f) RotateCamera(zoom);
-
-            if (scroll != 0f)
+            if (UnityEngine.Device.Application.isMobilePlatform)
             {
-                zoom *= Mathf.Exp(-scroll * _zoomSensitivity);
-                _offset = _offset.normalized * Mathf.Clamp(zoom, _distanceRange.x, _distanceRange.y);
+                if (_mobileControls != null)
+                {
+                    Vector2 turn = _mobileControls.CameraStick * (_stickOrbitSpeed * Time.unscaledDeltaTime);
+                    Orbit(turn, 0f, false);
+                }
+            }
+
+            else if (Mouse.current is Mouse mouse)
+            {
+                Vector2 drag = mouse.rightButton.isPressed
+                    ? mouse.delta.ReadValue() * _orbitSensitivity : Vector2.zero;
+
+                Orbit(drag, mouse.scroll.ReadValue().y, true);
             }
         }
 
@@ -69,14 +75,29 @@ public class CHallOrbitCamera : MonoBehaviour
         PlaceCamera();
     }
 
-    private void RotateCamera(float distance)
+    private void Orbit(Vector2 drag, float scroll, bool smooth)
+    {
+        _pendingOrbit = smooth ? _pendingOrbit + drag : drag;
+        float distance = _offset.magnitude;
+
+        if (_pendingOrbit.sqrMagnitude > 0f) RotateCamera(distance, smooth);
+
+        if (scroll != 0f)
+        {
+            distance *= Mathf.Exp(-scroll * _zoomSensitivity);
+            _offset = _offset.normalized * Mathf.Clamp(distance, _distanceRange.x, _distanceRange.y);
+        }
+    }
+
+    private void RotateCamera(float distance, bool smooth)
     {
         float yaw = Mathf.Atan2(_offset.x, _offset.z) * Mathf.Rad2Deg;
         float pitch = Mathf.Asin(_offset.normalized.y) * Mathf.Rad2Deg;
         float targetPitch = Mathf.Clamp(pitch - _pendingOrbit.y, _pitchRange.x, _pitchRange.y);
         _pendingOrbit.y = pitch - targetPitch;
 
-        float turnRatio = _pendingOrbit.sqrMagnitude < 0.0001f ? 1f : 1f - Mathf.Exp(-_orbitRate * Time.deltaTime);
+        float turnRatio = !smooth || _pendingOrbit.sqrMagnitude < 0.0001f
+            ? 1f : 1f - Mathf.Exp(-_orbitRate * Time.deltaTime);
         Vector2 turn = _pendingOrbit * turnRatio;
         _pendingOrbit -= turn;
         _offset = Quaternion.Euler(turn.y - pitch, yaw + turn.x, 0f) * Vector3.forward * distance;

@@ -7,8 +7,8 @@ public class CCustomerOrderManager : MonoBehaviour
 {
     internal const int MaxOrders = 6;
     private const int NormalOrdersPerCycle = 3;
-    private const float OrderDelay = 3f;
     private const float CardGap = 12f;
+    private static readonly Vector2 GuestCardSize = new Vector2(310f, 102f);
 
     [SerializeField] private CCustomerSO[] _customerCatalog;
     [SerializeField] private CWhippedCreamExperiment _whippedCreamExperiment;
@@ -36,30 +36,40 @@ public class CCustomerOrderManager : MonoBehaviour
     private bool _customersLoaded;
 
     private CShootingManager _shooting;
+    private CCustomerFloor _customerFloor;
+    private Vector2 _orderCardSize;
+    private readonly int[] _positionedOrders = new int[MaxOrders];
+    private readonly Vector2[] _guestPoints = new Vector2[MaxOrders];
+
+    public CCustomerActor TakeAfterHoursActor(CCustomer customer)
+        => _customerFloor != null ? _customerFloor.TakeAfterHoursActor(customer) : null;
+
+    public void CloseCustomerFloor() => _customerFloor?.CloseBusiness();
 
     public void BindShooting(CShootingManager shooting) => _shooting = shooting;
 
-    private EMachineAvailable RefreshAvailableIngredients(CGameManager manager)
+    private void RefreshAvailableIngredients(CGameManager manager)
     {
         if (manager?.UsesStoryProgression == true && _shooting != null)
         {
             _shooting.CollectInstalledIngredients(_availableIngredients);
-            return manager.AvailableMachines;
+            return;
         }
-
+        
         EMachineAvailable available = manager?.UsesStoryProgression == true
             ? manager.AvailableMachines : _orderMachineAvailability;
         CMachineSO.CollectAvailableOutputs(available, _availableIngredients);
-        return available;
+        if (_whippedCreamExperiment != null && _whippedCreamExperiment.CanUseHandWhip)
+            _availableIngredients.Add(_whippedCreamExperiment.HandWhipIngredient);
     }
 
     public HashSet<CDrinkSO> GetCraftableMenu(IEnumerable<CDrinkSO> drinks)
     {
-        EMachineAvailable available = RefreshAvailableIngredients(CGameManager.Instance);
+        RefreshAvailableIngredients(CGameManager.Instance);
         var result = new HashSet<CDrinkSO>();
         foreach (CDrinkSO drink in drinks)
         {
-            if (CanMakeDrink(drink, available)) result.Add(drink);
+            if (CanMakeDrink(drink)) result.Add(drink);
         }
         return result;
     }
@@ -82,7 +92,8 @@ public class CCustomerOrderManager : MonoBehaviour
 
         // 업그레이드로 주문 한도가 늘어나도 같은 카드 배치를 씀
         RectTransform firstCard = _orderBackground.rectTransform;
-        float spacing = firstCard.rect.height + CardGap;
+        _orderCardSize = firstCard.rect.size;
+        float spacing = _orderCardSize.y + CardGap;
         int nameIndex = _customerNameLabel != null ? _customerNameLabel.transform.GetSiblingIndex() : -1;
         int labelIndex = _orderLabel.transform.GetSiblingIndex();
         for (int i = 1; i < MaxOrders; i++)
@@ -108,7 +119,7 @@ public class CCustomerOrderManager : MonoBehaviour
         if (_customersLoaded) return;
         _customersLoaded = true;
 
-        // 손님 모델은 아직 띄우지 않고, 주문 상태를 들고 있을 오브젝트만 만듦
+        // 손님별 주문 상태는 여기서 만들고, 낮 외형은 씬의 Customer Floor가 따로 관리한다.
         var catalog = _customerCatalog != null && _customerCatalog.Length > 0
             ? _customerCatalog : Resources.LoadAll<CCustomerSO>("SODatas/CustomerSO");
         // ID를 안 넣었거나 이미 같은 번호의 손님이 있으면 건너뜀
@@ -130,18 +141,30 @@ public class CCustomerOrderManager : MonoBehaviour
     /// <remarks>
     /// 같은 목록을 재사용하므로 이전 결과는 남기지 않습니다.
     /// 초기화된 손님과 기존 잔류 판정을 사용합니다. 결과 조회가 손님 상태를 바꾸면 안 됩니다.
-    /// 설정이 없을 때 결과는 빈 목록입니다. 호출부는 빈 목록을 만들어 전달합니다.
+    /// 각 손님의 RequiredAffinity를 사용합니다. 호출부는 재사용할 결과 목록을 전달합니다.
     /// </remarks>
-    public void CollectAfterHoursGuests(CRegularCustomerSettingsSO settings, List<CCustomer> result)
+    public void CollectAfterHoursGuests(List<CCustomer> result)
     {
         // TODO: 이번 마감에 남을 손님을 result에 담아 주세요.
+        if (result == null) return;                 // 손님정보을 담을 리스트가 없으면 남을 손님 없음
+        result.Clear();
+        EnsureCustomersLoaded();                    // 손님 정보 목록(데이터) 확인
+
+        foreach (CCustomer customer in _customers)  // 모든 손님을 확인
+        {
+            if (customer == null) continue;         // 손님 오브젝트가 없으면 건너뜀
+            if (customer.CanStayAfterClosing())     // 이번 마감에 남을 수 있는 손님이면 결과 목록에 추가
+            {
+                result.Add(customer);
+            }
+        }
     }
 
     public bool HasCraftableRegularOrder(HashSet<CDrinkSO> menu)
     {
         EnsureCustomersLoaded();
         CGameManager manager = CGameManager.Instance;
-        EMachineAvailable available = RefreshAvailableIngredients(manager);
+        RefreshAvailableIngredients(manager);
 
         // 영업 첫 주문은 일반 손님이라, 특별 손님 메뉴만 골랐으면 첫 주문이 들어오지 않음
         foreach (CCustomer customer in _customers)
@@ -150,7 +173,7 @@ public class CCustomerOrderManager : MonoBehaviour
             foreach (CustomerDialogueData order in customer.CustomerData.Orders)
             {
                 CDrinkSO drink = order?.CustomerOrder;
-                if (menu.Contains(drink) && CanMakeDrink(drink, available)
+                if (menu.Contains(drink) && CanMakeDrink(drink)
                     && (manager?.IsOpeningNight != true || CGameManager.IsOpeningDrink(drink))) return true;
             }
         }
@@ -158,13 +181,26 @@ public class CCustomerOrderManager : MonoBehaviour
         return false;
     }
 
-    private void OnEnable()
+    public void BeginBusinessDay()
     {
+        EnsureCustomersLoaded();
+        _customerFloor = FindObjectOfType<CCustomerFloor>();
+        if (_customerFloor != null && _customerFloor.gameObject.scene != gameObject.scene) _customerFloor = null;
+        _customerFloor?.Clear();
         foreach (CCustomer customer in _customers) customer.BeginBusinessDay();
     }
 
     private void Update()
     {
+        if (_customerFloor != null)
+        {
+            for (int i = 0; i < _orders.Length; i++)
+            {
+                if (_orders[i] != null && !_orderCards[i].gameObject.activeSelf
+                    && _customerFloor.IsAtOrderSpot(_orders[i])) ShowOrderCard(i);
+            }
+        }
+
         CGameManager manager = CGameManager.Instance;
         if (manager != null && !manager.IsTakingOrders)
         {
@@ -179,9 +215,9 @@ public class CCustomerOrderManager : MonoBehaviour
         int tutorialDrinkId = manager?.TutorialDrinkId ?? -1;
         if (tutorialDrinkId >= 0 && System.Array.Exists(_orders, order => order != null)) return;
 
-        // 빈칸이 있을 때만 시간을 재고 3초 지나면 위쪽 빈칸부터 채움
+        // 빈칸이 있을 때만 일반 또는 피버 간격을 잰다.
         _orderTimer += Time.deltaTime;
-        if (_orderTimer < OrderDelay)
+        if (_orderTimer < (manager?.CustomerOrderInterval ?? CGameManager.DefaultOrderInterval))
         {
             return;
         }
@@ -200,7 +236,8 @@ public class CCustomerOrderManager : MonoBehaviour
 
         if (!customer.TryStartOrder(orderIndex)) return;
         CustomerDialogueData order = customer.CurrentOrder;
-        _ordersIssuedInCycle = (_ordersIssuedInCycle + 1) % (NormalOrdersPerCycle + 1);
+        if (!tutorialOrder || (manager?.IsThirdDay != true && manager?.IsFifthDay != true))
+            _ordersIssuedInCycle = (_ordersIssuedInCycle + 1) % (NormalOrdersPerCycle + 1);
 
         _orders[emptyIndex] = customer;
         string customerName = customer.CustomerData.CustomerName;
@@ -215,7 +252,64 @@ public class CCustomerOrderManager : MonoBehaviour
         {
             _orderLabels[emptyIndex].text = customerName + "\n" + speech;
         }
-        _orderCards[emptyIndex].gameObject.SetActive(true);
+        if (_customerFloor == null || !_customerFloor.StartOrder(customer, emptyIndex, capacity)) ShowOrderCard(emptyIndex);
+    }
+
+    private void LateUpdate()
+    {
+        if (_customerFloor == null) return;
+
+        var parent = (RectTransform)_orderBackground.transform.parent;
+        Rect safe = Screen.safeArea;
+        RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, safe.min, null, out Vector2 min);
+        RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, safe.max, null, out Vector2 max);
+        const float edge = 12f;
+        Vector2 whip = default;
+        bool whipVisible = _whippedCreamExperiment != null && _whippedCreamExperiment.TryGetSourcePoint(out Vector2 whipScreen)
+            && RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, whipScreen, null, out whip);
+        float top = max.y - 128f;
+        if (whipVisible) top = Mathf.Min(top, whip.y - 81f);
+        float bottom = min.y + 64f;
+        int count = 0;
+        for (int i = 0; i < _orders.Length; i++)
+        {
+            if (_orders[i] == null || !_orderCards[i].gameObject.activeSelf
+                || !_customerFloor.TryGetOrderScreenPoint(_orders[i], out Vector2 screen)) continue;
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, screen, null, out _guestPoints[i]);
+            _positionedOrders[count++] = i;
+        }
+
+        if (count == 0) return;
+        float width = GuestCardSize.x;
+        float height = GuestCardSize.y;
+        float half = height * 0.5f;
+        float ceiling = top - half;
+        for (int row = 0; row < count; row++)
+        {
+            int i = _positionedOrders[row];
+            var rect = _orderCards[i].rectTransform;
+            Vector2 point = _guestPoints[i];
+            float roomForRemaining = bottom + half + (count - row - 1) * (height + CardGap);
+            float y = Mathf.Clamp(point.y, roomForRemaining, ceiling);
+            ceiling = y - height - CardGap;
+
+            float right = Mathf.Min(point.x - edge, max.x - edge);
+
+            rect.anchorMin = rect.anchorMax = parent.pivot;
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.anchoredPosition = new Vector2(right - width * 0.5f, y);
+            rect.sizeDelta = new Vector2(width, height);
+
+            // 이미지의 꼬리만 오른쪽을 향하게 하고 글자는 원래 방향으로 보이게 한다.
+            rect.localScale = new Vector3(-1f, 1f, 1f);
+            if (_customerNames[i] != null) _customerNames[i].rectTransform.localScale = rect.localScale;
+            _orderLabels[i].rectTransform.localScale = rect.localScale;
+        }
+    }
+
+    private void ShowOrderCard(int index)
+    {
+        _orderCards[index].gameObject.SetActive(true);
         CSoundManager.Instance?.PlaySE(EEffectSound.OrderAppear);
     }
 
@@ -226,7 +320,7 @@ public class CCustomerOrderManager : MonoBehaviour
         orderIndex = -1;
         hasCraftableOrder = false;
         CGameManager manager = CGameManager.Instance;
-        EMachineAvailable available = RefreshAvailableIngredients(manager);
+        RefreshAvailableIngredients(manager);
 
         _eligibleCustomers.Clear();
         _eligibleMenuIndices.Clear();
@@ -236,13 +330,15 @@ public class CCustomerOrderManager : MonoBehaviour
 
             // 카드에 올라간 손님은 주문 상태와 카드가 함께 정리될 때까지 기다림.
             bool hasActiveOrder = candidate.CurrentOrder != null || System.Array.IndexOf(_orders, candidate) >= 0;
+            hasActiveOrder |= _customerFloor != null && !_customerFloor.CanOrder(candidate);
             int menuStart = _eligibleMenuIndices.Count;
             var menus = candidate.CustomerData.Orders;
             for (int menuIndex = 0; menuIndex < menus.Count; menuIndex++)
             {
                 CDrinkSO drink = menus[menuIndex]?.CustomerOrder;
-                if ((preferredDrinkId >= 0 && (drink == null || drink.Id != preferredDrinkId))
-                    || (manager != null && !manager.IsDrinkOnDailyMenu(drink)) || !CanMakeDrink(drink, available)) continue;
+                bool onMenu = preferredDrinkId >= 0 ? drink?.Id == preferredDrinkId
+                    : manager == null || manager.IsDrinkOnDailyMenu(drink);
+                if (!onMenu || !CanMakeDrink(drink)) continue;
 
                 // 주문 중이어도 만들 수 있는 메뉴가 있으면 이번 특별 손님 차례는 기다림
                 hasCraftableOrder = true;
@@ -264,10 +360,10 @@ public class CCustomerOrderManager : MonoBehaviour
         return true;
     }
 
-    private bool CanMakeDrink(CDrinkSO drink, EMachineAvailable available)
+    private bool CanMakeDrink(CDrinkSO drink)
     {
         if (drink == null || (_whippedCreamExperiment != null
-            && !_whippedCreamExperiment.CanFinishRecipe(drink, available))) return false;
+            && !_whippedCreamExperiment.CanFinishRecipe(drink))) return false;
         int ingredientCount = (drink.Ingredients?.Length ?? 0) + (drink.FinishingIngredients?.Length ?? 0);
         return ingredientCount > 0 && CanMakeWithAvailableIngredients(drink.Ingredients)
             && CanMakeWithAvailableIngredients(drink.FinishingIngredients);
@@ -319,10 +415,14 @@ public class CCustomerOrderManager : MonoBehaviour
                 return i;
         }
 
-        return -1;
+        CCustomer guest = _customerFloor != null ? _customerFloor.FindOrderGuestAt(screenPosition) : null;
+        if (guest == null) return -1;
+
+        int index = System.Array.IndexOf(_orders, guest);
+        return index >= 0 && _orderCards[index].isActiveAndEnabled ? index : -1;
     }
 
-    public bool TryServeOrder(CDrinkSO drink)
+    public bool TryServeOrder(CDrinkSO drink, int bounceCount = -1)
     {
         CGameManager manager = CGameManager.Instance;
         if (_highlightedIndex < 0 || (manager != null && !manager.CanServeOrders))
@@ -335,7 +435,6 @@ public class CCustomerOrderManager : MonoBehaviour
         if (customer == null || customer.CurrentOrder == null || drink == null) return false;
         if (!customer.TryServe(drink))
         {
-            manager?.RecordIncorrectServe();
             CSoundManager.Instance?.PlaySE(EEffectSound.ServeRejected);
             return false;
         }
@@ -344,7 +443,8 @@ public class CCustomerOrderManager : MonoBehaviour
         _orders[servedIndex] = null;
         _orderCards[servedIndex].gameObject.SetActive(false);
         CSoundManager.Instance?.PlaySE(EEffectSound.ServeSuccess);
-        if (manager != null) manager.RecordServedOrder(drink.SellPrice, drink.Id);
+        manager?.RecordServedOrder(drink.SellPrice, drink.Id, drink.IsMinimumBounce(bounceCount));
+        _customerFloor?.Served(customer, drink);
         return true;
     }
 

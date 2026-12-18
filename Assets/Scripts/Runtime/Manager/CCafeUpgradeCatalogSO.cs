@@ -40,6 +40,9 @@ public sealed class CCafeUpgradeDefinition
     public int PriceForNextLevel(int currentLevel)
         => currentLevel >= 0 && currentLevel < MaxLevel ? _tiers[currentLevel].Price : 0;
 
+    public CCafeFeverSettings FeverAtLevel(int level)
+        => _kind == ECafeUpgrade.Fever && level > 0 && level <= MaxLevel ? _tiers[level - 1].Fever : default;
+
     public int ValueAtLevel(int level)
     {
         level = Mathf.Clamp(level, 0, MaxLevel);
@@ -52,7 +55,23 @@ public struct CCafeUpgradeTier
 {
     [SerializeField, Min(1)] private int _price;
     [SerializeField, Min(0)] private int _effectValue;
+    [SerializeField, Tooltip("피버 강화에서만 사용합니다.")] private CCafeFeverSettings _fever;
 
+    public CCafeFeverSettings Fever => _fever;
     public int Price => Mathf.Max(1, _price);
     public int EffectValue => Mathf.Max(0, _effectValue);
+}
+
+[Serializable]
+public struct CCafeFeverSettings
+{
+    [SerializeField, Min(0f)] private float _duration;
+    [SerializeField, Min(0)] private int _chargeBonusPercent;
+    [SerializeField, Min(0)] private int _cupSpeedBonusPercent;
+    [SerializeField, Min(0f)] private float _orderInterval;
+
+    public float Duration => _duration;
+    public int ChargeBonusPercent => _chargeBonusPercent;
+    public int CupSpeedBonusPercent => _cupSpeedBonusPercent;
+    public float OrderInterval => _orderInterval;
 }

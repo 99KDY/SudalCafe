@@ -18,6 +18,7 @@ public enum EMachineAvailable
 
     SparklingWater = 1 << 16,
     SteamedMilk = 1 << 17,
+    SparklingWaterMachine = 1 << 18,
 }
 
 public class CMachine : MonoBehaviour

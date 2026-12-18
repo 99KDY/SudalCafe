@@ -14,6 +14,7 @@ public class CFinishedDrinkTray : MonoBehaviour
     private const float TransferPause = 0.10f;
     private const float TransferDuration = 0.42f;
     private const float TransferLift = 0.25f;
+    private const float PerfectPopupDuration = 1f;
     private static readonly Vector2 SlotSize = new Vector2(166f, 86f);
     private static readonly Color DiscardColor = new Color32(109, 46, 36, 238);
     private static readonly Color DiscardHover = new Color32(166, 65, 43, 255);
@@ -24,9 +25,12 @@ public class CFinishedDrinkTray : MonoBehaviour
     [SerializeField] private bool _showStoredDrinkIcons;
 
     private readonly CDrinkSO[] _drinks = new CDrinkSO[MaxSlots];
+    private readonly int[] _bounceCounts = new int[MaxSlots];
     private readonly Image[] _slots = new Image[MaxSlots];
     private readonly Image[] _icons = new Image[MaxSlots];
     private readonly TextMeshProUGUI[] _names = new TextMeshProUGUI[MaxSlots];
+    private readonly TextMeshProUGUI[] _perfectPopups = new TextMeshProUGUI[MaxSlots];
+    private readonly float[] _perfectPopupEnds = new float[MaxSlots];
     private readonly Transform[] _cupModels = new Transform[MaxSlots];
     private readonly CDrink[] _modelPrefabs = new CDrink[MaxSlots];
     private readonly MeshRenderer[][] _cupMeshes = new MeshRenderer[MaxSlots][];
@@ -75,7 +79,7 @@ public class CFinishedDrinkTray : MonoBehaviour
     private int FindFreeSlot() => System.Array.IndexOf(_drinks, null, 0, Capacity);
 
     private static bool CanUseTray => CGameManager.Instance == null
-        || CGameManager.Instance.BusinessState == EBusinessState.Open;
+        || CGameManager.Instance.CanMakeDrinks;
 
     private void Awake()
     {
@@ -108,6 +112,45 @@ public class CFinishedDrinkTray : MonoBehaviour
     {
         PositionSlots();
         if (IsTransferring && !_handCarry) AdvanceTransfer(Time.deltaTime);
+        for (int i = 0; i < Capacity; i++)
+        {
+            TextMeshProUGUI popup = _perfectPopups[i];
+            if (popup == null || !popup.enabled) continue;
+
+            float remaining = _perfectPopupEnds[i] - Time.unscaledTime;
+            popup.alpha = Mathf.Clamp01(remaining / PerfectPopupDuration);
+            popup.enabled = remaining > 0f;
+        }
+    }
+
+    private void FinishDrink(int index)
+    {
+        RefreshSlot(index);
+        bool perfect = _drinks[index].IsMinimumBounce(_bounceCounts[index]);
+        CSoundManager.Instance?.PlayDrinkCompletion(perfect);
+        if (perfect) ShowPerfectPopup(index);
+    }
+
+    private void ShowPerfectPopup(int index)
+    {
+
+        TextMeshProUGUI popup = _perfectPopups[index];
+        if (popup == null)
+        {
+            popup = CreateLabel(_slots[index].rectTransform, Vector2.up * 54f);
+            popup.name = "Perfect Drink";
+            popup.rectTransform.sizeDelta = new Vector2(176f, 38f);
+            popup.fontSize = 26f;
+            popup.color = new Color32(74, 43, 26, 255);
+            popup.outlineColor = new Color32(255, 236, 183, 255);
+            popup.outlineWidth = 0.2f;
+            _perfectPopups[index] = popup;
+        }
+
+        popup.text = "완벽한 제조!";
+        popup.alpha = 1f;
+        popup.enabled = true;
+        _perfectPopupEnds[index] = Time.unscaledTime + PerfectPopupDuration;
     }
 
     private void AdvanceTransfer(float deltaTime)
@@ -122,8 +165,7 @@ public class CFinishedDrinkTray : MonoBehaviour
         {
             _cupModels[index].position = destination;
             _transferSlot = -1;
-            RefreshSlot(index);
-            CSoundManager.Instance?.PlaySE(EEffectSound.CupCatch);
+            FinishDrink(index);
             return;
         }
 
@@ -159,7 +201,7 @@ public class CFinishedDrinkTray : MonoBehaviour
         }
     }
 
-    public bool TryStore(CDrinkSO drink, Transform sourceCup)
+    public bool TryStore(CDrinkSO drink, Transform sourceCup, int bounceCount = -1)
     {
         if (!isActiveAndEnabled || !CanUseTray || IsTransferring || drink == null || sourceCup == null
             || _counter == null || _viewCamera == null) return false;
@@ -170,6 +212,7 @@ public class CFinishedDrinkTray : MonoBehaviour
         _sourceCup = sourceCup;
         PrepareCupModel(index, drink.Model, sourceCup);
         _drinks[index] = drink;
+        _bounceCounts[index] = bounceCount;
         _transferSlot = index;
         _transferTime = 0f;
         _transferStart = sourceCup.position;
@@ -183,13 +226,13 @@ public class CFinishedDrinkTray : MonoBehaviour
     /// <param name="slotPosition">컵 바닥이 닿을 칸 윗면 위치</param>
     /// <param name="bottomOffset">복사 컵 원점이 컵 바닥보다 높은 거리</param>
     public bool TryStoreByHand(CDrinkSO drink, Transform sourceCup, out Transform cupModel, out Vector3 slotPosition,
-        out float bottomOffset)
+        out float bottomOffset, int bounceCount = -1)
     {
         cupModel = null;
         slotPosition = default;
         bottomOffset = 0f;
 
-        if (!TryStore(drink, sourceCup)) return false;
+        if (!TryStore(drink, sourceCup, bounceCount)) return false;
 
         _handCarry = true;
         cupModel = _cupModels[_transferSlot];
@@ -208,8 +251,7 @@ public class CFinishedDrinkTray : MonoBehaviour
         _handCarry = false;
         _transferSlot = -1;
         PlaceCupModel(index, GetSlotPosition(index));
-        RefreshSlot(index);
-        CSoundManager.Instance?.PlaySE(EEffectSound.CupCatch);
+        FinishDrink(index);
     }
 
     private void PrepareCupModel(int index, CDrink prefab, Transform sourceCup, CDrinkSO handFinished = null)
@@ -310,11 +352,11 @@ public class CFinishedDrinkTray : MonoBehaviour
         _cupModels[index].position = position + Vector3.up * _cupBottomOffsets[index];
     }
 
-    public void HighlightHandToppingSlots(CDrinkSO baseDrink, Vector2 point)
+    public void HighlightHandToppingSlots(System.Func<CDrinkSO, CDrinkSO> resolveTopping, Vector2 point)
     {
         for (int i = 0; i < Capacity; i++)
         {
-            _slots[i].color = CanTopSlot(i, baseDrink)
+            _slots[i].color = CanTopSlot(i, resolveTopping)
                 ? new Color32(255, 205, 118, Contains(_slots[i], point) ? (byte)128 : (byte)58)
                 : Color.clear;
         }
@@ -326,24 +368,26 @@ public class CFinishedDrinkTray : MonoBehaviour
             if (slot != null) slot.color = Color.clear;
     }
 
-    public bool TryApplyHandTopping(Vector2 point, CDrinkSO baseDrink, CDrinkSO finishedDrink)
+    public bool TryApplyHandTopping(Vector2 point, System.Func<CDrinkSO, CDrinkSO> resolveTopping)
     {
-        if (!isActiveAndEnabled || !CanUseTray || IsDragging || baseDrink == null || finishedDrink == null
-            || baseDrink == finishedDrink || !new Rect(0f, 0f, Screen.width, Screen.height).Contains(point)
+        if (!isActiveAndEnabled || !CanUseTray || IsDragging || resolveTopping == null
+            || !new Rect(0f, 0f, Screen.width, Screen.height).Contains(point)
             || (_customer != null && _customer.IsOverActiveOrder(point))) return false;
 
-        int index = FindNearestSlot(point, baseDrink);
+        int index = FindNearestSlot(point, resolveTopping);
         if (index < 0) return false;
+        CDrinkSO finishedDrink = resolveTopping(_drinks[index]);
 
         PrepareCupModel(index, finishedDrink.Model, _sourceCup, finishedDrink);
         _drinks[index] = finishedDrink;
         PlaceCupModel(index, GetSlotPosition(index));
-        RefreshSlot(index);
+        FinishDrink(index);
         return true;
     }
 
-    private bool CanTopSlot(int index, CDrinkSO baseDrink) => baseDrink != null && _sourceCup != null
-        && _drinks[index] == baseDrink && index != _transferSlot && _cupModels[index] != null;
+    private bool CanTopSlot(int index, System.Func<CDrinkSO, CDrinkSO> resolveTopping)
+        => _sourceCup != null && _drinks[index] != null && index != _transferSlot && _cupModels[index] != null
+            && resolveTopping(_drinks[index]) != null;
 
     public bool TryBeginDrag(Vector2 point)
     {
@@ -359,14 +403,14 @@ public class CFinishedDrinkTray : MonoBehaviour
     }
 
     // 카메라 각도에 따라 두 슬롯의 터치 영역이 겹치면 가까운 잔을 선택합니다.
-    private int FindNearestSlot(Vector2 point, CDrinkSO baseDrink = null)
+    private int FindNearestSlot(Vector2 point, System.Func<CDrinkSO, CDrinkSO> resolveTopping = null)
     {
         int nearest = -1;
         float bestDistance = float.PositiveInfinity;
         for (int i = 0; i < Capacity; i++)
         {
             if (_drinks[i] == null || i == _transferSlot
-                || (baseDrink != null && !CanTopSlot(i, baseDrink)) || !Contains(_slots[i], point)) continue;
+                || (resolveTopping != null && !CanTopSlot(i, resolveTopping)) || !Contains(_slots[i], point)) continue;
 
             Vector2 center = RectTransformUtility.WorldToScreenPoint(null, _slots[i].rectTransform.position);
             float distance = (center - point).sqrMagnitude;
@@ -415,7 +459,7 @@ public class CFinishedDrinkTray : MonoBehaviour
             _drinks[index] = null;
             CSoundManager.Instance?.PlaySE(EEffectSound.DrinkDiscard);
         }
-        else if (overOrder && _customer.TryServeOrder(_drinks[index]))
+        else if (overOrder && _customer.TryServeOrder(_drinks[index], _bounceCounts[index]))
         {
             _drinks[index] = null;
         }
@@ -457,6 +501,7 @@ public class CFinishedDrinkTray : MonoBehaviour
         for (int i = 0; i < MaxSlots; i++)
         {
             if (_slots[i] != null) RefreshSlot(i);
+            if (_perfectPopups[i] != null) _perfectPopups[i].enabled = false;
         }
     }
 
