@@ -124,7 +124,20 @@ public class CCafeOtter : MonoBehaviour
         && CGameManager.Instance != null && !CGameManager.Instance.IsOpeningNight;
     public bool IsHallModalOpen => IsInstallingMachines || IsBusinessMenuOpen
         || _businessUI?.Upgrades?.IsOpen == true || _businessUI?.IsStoryUnlockPending == true
-        || _businessUI?.RecipeBook?.IsOpen == true;
+        || _businessUI?.RecipeBook?.IsOpen == true || _businessUI?.Furniture?.IsOpen == true;
+
+    internal Camera FurnitureHallCamera => _hallCamera;
+    internal bool CanOpenFurniture => string.Equals(gameObject.scene.name, "Pooltest4", System.StringComparison.OrdinalIgnoreCase)
+        && CanStartBusiness(CGameManager.Instance) && !IsHallModalOpen
+        && CGameManager.Instance.CanManageFurniture;
+
+    internal void SetFurnitureHud(bool visible)
+    {
+        if (!visible) SetMotion(EMotion.Idle);
+        _audioSettings?.SetEntryVisible(visible);
+    }
+
+    internal void RestoreFurnitureHud() => SetFurnitureHud(true);
 
     public bool CanControlHallCamera => (_mode == EMode.Hall || _mode == EMode.BusinessHall)
         && !IsHallModalOpen && !CAudioSettingsUI.BlocksGameplayInput;
@@ -264,6 +277,12 @@ public class CCafeOtter : MonoBehaviour
             ShowAfterHoursGuests(_afterHoursGuests, orders);
             orders?.CloseCustomerFloor();
             ReturnToHall();
+            return;
+        }
+
+        if (_businessUI?.Furniture?.IsOpen == true)
+        {
+            _businessUI.Furniture.UpdateInput();
             return;
         }
 

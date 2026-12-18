@@ -30,6 +30,7 @@ public class CCafeBusinessUI : MonoBehaviour
     public CCafeMenuUI Menu { get; private set; }
     public CCafeUpgradeUI Upgrades { get; private set; }
     public CCafeRecipeBookUI RecipeBook { get; private set; }
+    internal CCafeFurniturePlacement Furniture { get; private set; }
 
     private Button _upgradeButton;
     private Button _recipeBookButton;
@@ -99,6 +100,8 @@ public class CCafeBusinessUI : MonoBehaviour
         Upgrades = new CCafeUpgradeUI(overlayRoot, _progressText.font, otter.CloseUpgradeMenu);
         RecipeBook = new CCafeRecipeBookUI(overlayRoot, _progressText.font, otter.CloseRecipeBook);
         CreateRecipeBookButton(overlayRoot, otter);
+        if (string.Equals(otter.gameObject.scene.name, "Pooltest4", System.StringComparison.OrdinalIgnoreCase))
+            Furniture = new CCafeFurniturePlacement(otter, otter.FurnitureHallCamera, overlayRoot, _progressText.font);
         _openingTutorial = new CCafeOpeningTutorialUI(overlayRoot, _progressText.font);
         _tutorialPointer = new CCafeTutorialPointerUI(overlayRoot, _progressText.font, orders);
         CreateInstallationButton(overlayRoot, otter);
@@ -155,8 +158,11 @@ public class CCafeBusinessUI : MonoBehaviour
         RecipeBook?.Open(_orders, duringBusiness);
     }
 
+    private void OnDestroy() => Furniture?.Dispose();
+
     private void OnDisable()
     {
+        if (Furniture?.IsOpen == true) Furniture.Close();
         if (_hallSticks.activeSelf) ResetHallSticks();
         RecipeBook?.Close();
     }
@@ -293,7 +299,9 @@ public class CCafeBusinessUI : MonoBehaviour
         Menu?.RefreshLayout();
         Upgrades?.RefreshLayout();
         RecipeBook?.RefreshLayout();
-        bool hallModal = Menu?.IsOpen == true || Upgrades?.IsOpen == true || RecipeBook?.IsOpen == true;
+        Furniture?.Refresh(_otter != null && _otter.CanOpenFurniture);
+        bool hallModal = Menu?.IsOpen == true || Upgrades?.IsOpen == true || RecipeBook?.IsOpen == true
+            || Furniture?.IsOpen == true;
         _openingTutorial?.RefreshStoryUnlock(_otter != null && _otter.CanInstallMachines,
             hallModal || CAudioSettingsUI.BlocksGameplayInput, _progressText.font);
         hallModal |= IsStoryUnlockPending;
