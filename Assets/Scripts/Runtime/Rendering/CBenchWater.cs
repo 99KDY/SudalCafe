@@ -80,21 +80,40 @@ public class CBenchWater : MonoBehaviour
     private Mesh _sideMesh;
     private Mesh _causticMesh;
 
+    private readonly Plane[] _frustum = new Plane[6];
+    private float _lastTime = float.NegativeInfinity;
+    private Vector3 _lastSun;
+
     private void OnEnable()
     {
         _properties ??= new MaterialPropertyBlock();
         BuildWaves();
         BuildMeshes();
         UpdateWater();
+        Camera.onPreCull += PrepareWater;
     }
 
-    private void LateUpdate()
+    private void PrepareWater(Camera camera)
     {
+        if (_surface == null || _sides == null || camera.cameraType == CameraType.Reflection) return;
+
+        int layers = (1 << _surface.gameObject.layer) | (1 << _sides.gameObject.layer);
+
+        if ((camera.cullingMask & layers) == 0) return;
+
+        GeometryUtility.CalculateFrustumPlanes(camera, _frustum);
+
+        if (!GeometryUtility.TestPlanesAABB(_frustum, _surface.bounds)
+            && !GeometryUtility.TestPlanesAABB(_frustum, _sides.bounds)) return;
+
         UpdateWater();
     }
 
     private void OnDisable()
     {
+        Camera.onPreCull -= PrepareWater;
+        _lastTime = float.NegativeInfinity;
+
         if (_causticCommands != null)
         {
             _causticCommands.Release();
@@ -155,6 +174,11 @@ public class CBenchWater : MonoBehaviour
         if (toSun.sqrMagnitude < 1e-4f) toSun = Vector3.up;
 
         Vector3 sunLocal = transform.InverseTransformDirection(toSun.normalized);
+
+        if (_lastTime == time && sunLocal == _lastSun && _caustics != null && _caustics.IsCreated()) return;
+
+        _lastTime = time;
+        _lastSun = sunLocal;
         RenderCaustics(time, sunLocal);
 
         // 빛 무늬를 색마다 조금씩 어긋나게 읽어 가장자리에 무지개 기운을 준다.
@@ -360,6 +384,7 @@ public class CBenchWater : MonoBehaviour
 
         // 셰이더가 정점을 화면 좌표로 바로 옮기므로 잘려 나가지 않게 넉넉히 잡는다.
         mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 1000f);
+        mesh.UploadMeshData(true);
 
         return mesh;
     }

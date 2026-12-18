@@ -20,12 +20,12 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
 
     float4 ReadInk(float2 uv)
     {
-        float4 ink = tex2D(_InkNormals, uv) * 255;
+        float4 ink = tex2Dlod(_InkNormals, float4(uv, 0, 0)) * 255;
 
         return float4(ink.xyz - 128, ink.a);
     }
 
-    float3 ViewPosition(float2 uv)
+    float2 ViewDepth(float2 uv)
     {
         float raw = SAMPLE_DEPTH_TEXTURE_LOD(_InkDepth, float4(uv, 0, 0));
 
@@ -33,9 +33,15 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
         raw = raw * 2 - 1;
     #endif
 
-        float4 p = mul(_InkProjInv, float4(uv * 2 - 1, raw, 1));
+        return _InkProjInv._m22_m32 * raw + _InkProjInv._m23_m33;
+    }
 
-        return p.xyz / p.w;
+    float3 ViewPosition(float2 uv)
+    {
+        float2 zw = ViewDepth(uv);
+        float2 xy = (uv * 2 - 1) * _InkProjInv._m00_m11 + _InkProjInv._m03_m13;
+
+        return float3(xy, zw.x) / zw.y;
     }
 
     float3 PaintView(float2 uv)
@@ -69,9 +75,10 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
             {
                 float4 nc = ReadInk(i.uv);
 
-                if (nc.a < .5) return 1;
-
                 float3 p = PaintView(i.uv);
+
+                if (nc.a < .5) return float4(1, p.z, 0, 1);
+
                 float3 n = normalize(nc.xyz);
                 float r = .42;
                 float rPix = _InkOrtho > .5 ? r * _ProjScale : r * _ProjScale / max(-p.z, .1);
@@ -83,9 +90,12 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
                 float2 radius = rPix * float2(_InkRes.y / _InkRes.x, 1);
                 float occ = 0;
 
-                for (int s = 0; s < 14; s++)
+                const int samples = 12;
+
+                UNITY_UNROLL
+                for (int s = 0; s < samples; s++)
                 {
-                    float k = (s + .5) / 14;
+                    float k = (s + .5) / samples;
                     float2 o = direction * sqrt(k) * radius;
                     direction = mul(turn, direction);
                     float3 v = PaintView(i.uv + o) - p;
@@ -94,13 +104,13 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
                            (1 - smoothstep(r * r * .6, r * r * 1.4, d2));
                 }
 
-                float ao = saturate(1 - occ / 14 * .55);
+                float ao = saturate(1 - occ / samples * .55);
 
                 if (abs(nc.a - 3) < .5) ao = lerp(1, ao, .3);
 
                 if (abs(nc.a - 2) < .5) ao = lerp(1, ao, _AOOtter);
 
-                return float4(ao, 0, 0, 1);
+                return float4(ao, p.z, 0, 1);
             }
             ENDCG
         }
@@ -116,9 +126,10 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
 
             float4 frag(v2f_img i) : SV_Target
             {
-                float d0 = PaintView(i.uv).z;
+                float2 center = tex2D(_MainTex, i.uv).rg;
+                float d0 = center.g;
                 float depthScale = rcp(max(abs(d0), .2));
-                float4 sum = tex2D(_MainTex, i.uv);
+                float sum = center.r;
                 float weights = 1;
 
                 UNITY_UNROLL
@@ -127,13 +138,14 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
                     if (s == 0) continue;
 
                     float2 uv = i.uv + _BlurDirection.xy * s;
-                    float dz = (PaintView(uv).z - d0) * depthScale;
+                    float2 tap = tex2D(_MainTex, uv).rg;
+                    float dz = (tap.g - d0) * depthScale;
                     float w = exp(-0.1 * s * s - dz * dz * 900);
-                    sum += tex2D(_MainTex, uv) * w;
+                    sum += tap.r * w;
                     weights += w;
                 }
 
-                return sum / weights;
+                return float4(sum / weights, d0, 0, 1);
             }
             ENDCG
         }
@@ -185,7 +197,7 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
                 if (b <= a) return 0;
 
                 float3 haze = _Haze.rgb * (b - a) * _RoomUnit;
-                const int steps = 24;
+                const int steps = 16;
                 float dt = (b - a) / steps;
                 float jitter = Noise(i.pos.xy);
                 float3 start = ro + rd * (a + jitter * dt);
@@ -193,6 +205,7 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
                 float3 sunStep = mul((float3x3)_RoomSunMatrix, rd * dt);
                 float acc = 0;
 
+                UNITY_UNROLL
                 for (int s = 0; s < steps; s++)
                 {
                     acc += SunLit(sunStart + s * sunStep);
@@ -253,11 +266,11 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
 
         Pass
         {
+            Blend One One
+
             CGPROGRAM
             #pragma vertex vert_img
             #pragma fragment frag
-
-            sampler2D _BaseTex;
 
             float4 frag(v2f_img i) : SV_Target
             {
@@ -270,7 +283,7 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
                 float3 top = lerp(tex2D(_MainTex, low).rgb, tex2D(_MainTex, float2(high.x, low.y)).rgb, weight.x);
                 float3 bottom = lerp(tex2D(_MainTex, float2(low.x, high.y)).rgb, tex2D(_MainTex, high).rgb, weight.x);
 
-                return float4(tex2D(_BaseTex, i.uv).rgb + lerp(top, bottom, weight.y), 1);
+                return float4(lerp(top, bottom, weight.y), 1);
             }
             ENDCG
         }
@@ -334,7 +347,11 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
                     float dist = length(p0);
 
                     float2 px = _LineWidth * _InkRes.zw;
-                    float sil = 0;
+                    float2 planeStep = 2 * px * _InkProjInv._m00_m11 * n0.xy * _RoomUnit;
+                    float2 center = (uv * 2 - 1) * _InkProjInv._m00_m11 + _InkProjInv._m03_m13;
+                    float planeCenter = dot(center, n0.xy) * _RoomUnit;
+                    float planeDistance = dot(p0, n0);
+                    float maxOffset = 0;
                     float crease = 0;
 
                     float2 threshold = cls > 6.5 ? float2(.05, .11) : float2(.006, .02);
@@ -344,27 +361,30 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
                     for (int s = 0; s < 8; s++)
                     {
                         float a = s * .7853982;
-                        float2 o = float2(cos(a), sin(a)) * px;
+                        float2 direction = float2(cos(a), sin(a));
+                        float2 o = direction * px;
                         float4 ni = ReadInk(uv + o);
                         float ci = floor(ni.a + .5);
 
                         if (ci == GUEST_INK_CLASS || ci == 2) continue;
 
-                        float3 pi = PaintView(uv + o);
-                        float far = step(pi.z, p0.z - 1e-4);
-                        float pd = abs(dot(pi - p0, n0)) * depthScale;
-                        float background = step(ni.a, .5);
-                        sil = max(sil, max(far * smoothstep(threshold.x, threshold.y, pd), background));
-
-                        if (abs(ci - cls) > .5 && far > .5) sil = 1;
+                        float2 zw = ViewDepth(uv + o);
+                        float invW = rcp(zw.y);
+                        float z = zw.x * invW * _RoomUnit;
+                        float plane = planeCenter + dot(planeStep, direction);
+                        float offset = abs(plane * invW + z * n0.z - planeDistance);
+                        float edge = ci == cls ? offset : abs(p0.z) + 1;
+                        maxOffset = max(maxOffset, ci == 0 || z <= p0.z - 1e-4 ? edge : 0);
 
                         if (s == 0 || s == 2)
                         {
                             float c = 1 - dot(n0, normalize(ni.xyz));
-                            crease = max(crease, smoothstep(.16, .36, c) * step(.5, ni.a));
+                            crease = max(crease, c * step(.5, ni.a));
                         }
                     }
 
+                    float sil = smoothstep(threshold.x, threshold.y, maxOffset * depthScale);
+                    crease = smoothstep(.16, .36, crease);
                     float creaseWeight = cls > 3.5 && cls < 4.5 ? 0 : (cls > 6.5 ? 0 : cls > 4.5 ? .35 : .78);
                     float silWeight = cls > 2.5 && cls < 3.5 ? .55 : (cls > 6.5 ? .55 : cls > 4.5 ? .5 : 1);
 

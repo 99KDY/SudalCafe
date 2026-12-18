@@ -8597,6 +8597,7 @@ MonoBehaviour:
   - {fileID: 4800000, guid: fa6ecdc9bb2a606478664da2cf7c6c30, type: 3}
   _cutAboveHeight: 0
   _cutHeight: 2.135
+  _combineStaticOutlines: 1
   _lineWidth: 1
   _lineStrength: 1
   _lineTone: {r: 0.0104, g: 0.0042, b: 0.005, a: 1}
@@ -8915,6 +8916,7 @@ MonoBehaviour:
   - {fileID: 4800000, guid: fa6ecdc9bb2a606478664da2cf7c6c30, type: 3}
   _cutAboveHeight: 1
   _cutHeight: 2.135
+  _combineStaticOutlines: 1
   _lineWidth: 1.1019
   _lineStrength: 1
   _lineTone: {r: 0.0104, g: 0.0042, b: 0.005, a: 1}

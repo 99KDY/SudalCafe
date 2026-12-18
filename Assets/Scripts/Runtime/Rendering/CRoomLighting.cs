@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.SceneManagement;
 
 [ExecuteAlways]
 public class CRoomLighting : MonoBehaviour
@@ -132,6 +133,11 @@ public class CRoomLighting : MonoBehaviour
     private Bounds _sunBounds;
     private bool _sunCaptureReady;
     private float _nextMoverRefresh;
+    private readonly List<GameObject> _sceneRoots = new List<GameObject>();
+    private readonly List<Renderer> _rootRenderers = new List<Renderer>();
+    private readonly List<Renderer> _sceneRenderers = new List<Renderer>();
+    private readonly List<Material> _materials = new List<Material>();
+    private readonly List<Material> _previousMaterials = new List<Material>();
     private Renderer[] _renderers;
     private bool _lightingDirty;
 
@@ -450,10 +456,57 @@ public class CRoomLighting : MonoBehaviour
         _restoreEnd = Mathf.Min(_SUN_DEPTH_SIZE, Mathf.Max(_restoreEnd, end));
     }
 
+    private void CollectRenderers()
+    {
+        _sceneRenderers.Clear();
+
+        for (int i = 0; i < SceneManager.sceneCount; i++)
+        {
+            Scene scene = SceneManager.GetSceneAt(i);
+
+            if (!scene.isLoaded) continue;
+
+            scene.GetRootGameObjects(_sceneRoots);
+
+            foreach (GameObject root in _sceneRoots)
+            {
+                root.GetComponentsInChildren(true, _rootRenderers);
+                _sceneRenderers.AddRange(_rootRenderers);
+            }
+        }
+
+        _materials.Clear();
+        bool changed = _renderers == null || _renderers.Length != _sceneRenderers.Count;
+
+        for (int i = 0; i < _sceneRenderers.Count; i++)
+        {
+            Renderer target = _sceneRenderers[i];
+
+            if (!changed && _renderers[i] != target) changed = true;
+
+            target.GetSharedMaterials(_sharedMaterials);
+            _materials.AddRange(_sharedMaterials);
+            _materials.Add(null); // 렌더러별 재질 슬롯 경계
+        }
+
+        if (!changed && _previousMaterials.Count == _materials.Count)
+        {
+            int i = 0;
+
+            while (i < _materials.Count && _previousMaterials[i] == _materials[i]) i++;
+
+            if (i == _materials.Count) return;
+        }
+
+        _previousMaterials.Clear();
+        _previousMaterials.AddRange(_materials);
+        _renderers = _sceneRenderers.ToArray();
+    }
+
     private void CollectMovers()
     {
         _movers.Clear();
-        _renderers = FindObjectsByType<Renderer>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        CollectRenderers();
 
         foreach (Renderer candidate in _renderers)
         {

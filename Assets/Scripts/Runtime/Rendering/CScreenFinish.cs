@@ -1,6 +1,11 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+#if UNITY_EDITOR
+using UnityEditor;
+using UnityEditor.Callbacks;
+using UnityEngine.SceneManagement;
+#endif
 
 [ExecuteAlways]
 [RequireComponent(typeof(Camera))]
@@ -9,11 +14,24 @@ public class CScreenFinish : MonoBehaviour
     private struct SInkDraw
     {
         public Renderer Renderer;
+        public Mesh Mesh;
         public int Submesh;
         public float InkClass;
         public Material Material;
+        public int Cull;
         public int Pass;
     }
+
+    [System.Serializable]
+    private struct SInkGroup
+    {
+        public Renderer Renderer;
+        public Mesh Mesh;
+        public int First;
+        public int Count;
+    }
+
+    [SerializeField, HideInInspector] private SInkGroup[] _inkGroups = new SInkGroup[0];
 
     private const float _INK_REFERENCE_HEIGHT = 1050f;
     private const int _CONTACT_SHADE_PASS = 0;
@@ -47,7 +65,6 @@ public class CScreenFinish : MonoBehaviour
     private static readonly int _SHAFT_FORWARD_ID = Shader.PropertyToID("_ShaftForward");
     private static readonly int _SHAFT_BIAS_ID = Shader.PropertyToID("_ShaftBias");
     private static readonly int _THRESHOLD_ID = Shader.PropertyToID("_Threshold");
-    private static readonly int _BASE_TEX_ID = Shader.PropertyToID("_BaseTex");
     private static readonly int _SHADE_TEX_ID = Shader.PropertyToID("_ShadeTex");
     private static readonly int _FOG_TEX_ID = Shader.PropertyToID("_FogTex");
     private static readonly int _GLOW_TEX_ID = Shader.PropertyToID("_GlowTex");
@@ -89,6 +106,8 @@ public class CScreenFinish : MonoBehaviour
     [SerializeField] private float _cutHeight = 2.135f;
 
     [Header("외곽선")]
+    [Tooltip("같은 방식으로 외곽선을 그리는 정적 메시의 서브메시를 합칩니다.")]
+    [SerializeField] private bool _combineStaticOutlines;
     [Tooltip("선 굵기(픽셀)")]
     [SerializeField, Min(0f)] private float _lineWidth = 1.1019f;
     [SerializeField, Range(0f, 2f)] private float _lineStrength = 1f;
@@ -145,6 +164,8 @@ public class CScreenFinish : MonoBehaviour
     private float _nextRendererRefresh;
     private Renderer[] _renderers;
 
+    internal CRoomLighting Room => _cutAboveHeight ? null : _room;
+
     private void OnEnable()
     {
         _camera = GetComponent<Camera>();
@@ -191,8 +212,54 @@ public class CScreenFinish : MonoBehaviour
         _renderers = targets;
         targets ??= FindObjectsByType<Renderer>(FindObjectsInactive.Include, FindObjectsSortMode.None);
         AddInkDraws<MeshRenderer>(targets);
+        MergeStaticDraws();
         AddInkDraws<SkinnedMeshRenderer>(targets);
         _nextRendererRefresh = Time.realtimeSinceStartup + _RENDERER_REFRESH_INTERVAL;
+    }
+
+    private int CountMatchingDraws(int start)
+    {
+        SInkDraw first = _inkDraws[start];
+        int count = 1;
+
+        while (start + count < _inkDraws.Count)
+        {
+            SInkDraw next = _inkDraws[start + count];
+
+            if (next.Renderer != first.Renderer || next.Material != first.Material
+                || next.Cull != first.Cull || next.InkClass != first.InkClass
+                || next.Submesh != first.Submesh + count) break;
+
+            count++;
+        }
+
+        return count;
+    }
+
+    private void MergeStaticDraws()
+    {
+        foreach (SInkGroup group in _inkGroups)
+        {
+            if (group.Renderer == null || group.Mesh == null) continue;
+
+            for (int i = 0; i < _inkDraws.Count; i++)
+            {
+                SInkDraw draw = _inkDraws[i];
+
+                if (draw.Renderer != group.Renderer || draw.Submesh != group.First) continue;
+
+                if (draw.Pass >= 0 || CountMatchingDraws(i) < group.Count)
+                {
+                    break;
+                }
+
+                draw.Mesh = group.Mesh;
+                draw.Submesh = 0;
+                _inkDraws[i] = draw;
+                _inkDraws.RemoveRange(i + 1, group.Count - 1);
+                break;
+            }
+        }
     }
 
     private void OnRenderImage(RenderTexture source, RenderTexture destination)
@@ -208,7 +275,9 @@ public class CScreenFinish : MonoBehaviour
 
         Renderer[] targets = _room != null ? _room.Renderers : null;
 
-        if (targets != _renderers || (targets == null && Time.realtimeSinceStartup >= _nextRendererRefresh))
+        bool refresh = (targets == null || !Application.isPlaying) && Time.realtimeSinceStartup >= _nextRendererRefresh;
+
+        if (targets != _renderers || refresh)
         {
             RefreshRenderers(targets);
         }
@@ -269,7 +338,8 @@ public class CScreenFinish : MonoBehaviour
             if (target != previous)
             {
                 previous = target;
-                visible = target.isVisible && target.enabled && target.gameObject.activeInHierarchy
+                visible = target.isVisible && target.enabled && !target.forceRenderingOff
+                    && target.gameObject.activeInHierarchy
                     && (cullingMask & (1 << target.gameObject.layer)) != 0
                     && GeometryUtility.TestPlanesAABB(_frustum, target.bounds);
             }
@@ -282,7 +352,15 @@ public class CScreenFinish : MonoBehaviour
                 _inkCommands.SetGlobalFloat(_INK_CLASS_DRAW_ID, lastInkClass);
             }
 
-            _inkCommands.DrawRenderer(target, draw.Material, draw.Submesh, draw.Pass);
+            if (draw.Mesh != null)
+            {
+                _inkCommands.DrawMesh(draw.Mesh, target.transform.localToWorldMatrix, draw.Material, 0, 0);
+            }
+
+            else
+            {
+                _inkCommands.DrawRenderer(target, draw.Material, draw.Submesh, Mathf.Max(0, draw.Pass));
+            }
         }
 
         Graphics.ExecuteCommandBuffer(_inkCommands);
@@ -341,10 +419,10 @@ public class CScreenFinish : MonoBehaviour
 
     private RenderTexture RenderContactShade(RenderTexture inkColor, int width, int height)
     {
-        RenderTexture shade = RenderTexture.GetTemporary(width, height, 0, RenderTextureFormat.RHalf);
-        RenderTexture blur = RenderTexture.GetTemporary(width, height, 0, RenderTextureFormat.RHalf);
-        shade.filterMode = FilterMode.Bilinear;
-        blur.filterMode = FilterMode.Bilinear;
+        RenderTexture shade = RenderTexture.GetTemporary(width, height, 0, RenderTextureFormat.RGHalf);
+        RenderTexture blur = RenderTexture.GetTemporary(width, height, 0, RenderTextureFormat.RGHalf);
+        shade.filterMode = FilterMode.Point;
+        blur.filterMode = FilterMode.Point;
         Graphics.Blit(inkColor, shade, _finish, _CONTACT_SHADE_PASS);
 
         _finish.SetVector(_BLUR_DIRECTION_ID, new Vector4(1f / width, 0f, 0f, 0f));
@@ -352,6 +430,7 @@ public class CScreenFinish : MonoBehaviour
         _finish.SetVector(_BLUR_DIRECTION_ID, new Vector4(0f, 1f / height, 0f, 0f));
         Graphics.Blit(blur, shade, _finish, _BLUR_PASS);
         RenderTexture.ReleaseTemporary(blur);
+        shade.filterMode = FilterMode.Bilinear;
 
         return shade;
     }
@@ -374,14 +453,10 @@ public class CScreenFinish : MonoBehaviour
         for (int i = _GLOW_LEVELS - 2; i >= 0; i--)
         {
             RenderTexture finer = _glowDown[i];
-            RenderTexture up = RenderTexture.GetTemporary(finer.width, finer.height, 0, _lightFormat);
-            up.filterMode = FilterMode.Bilinear;
-            _finish.SetTexture(_BASE_TEX_ID, finer);
-            Graphics.Blit(current, up, _finish, _GLOW_UP_PASS);
+            Graphics.Blit(current, finer, _finish, _GLOW_UP_PASS);
             RenderTexture.ReleaseTemporary(current);
-            RenderTexture.ReleaseTemporary(finer);
             _glowDown[i] = null;
-            current = up;
+            current = finer;
         }
 
         return current;
@@ -432,7 +507,8 @@ public class CScreenFinish : MonoBehaviour
                     Submesh = submesh,
                     InkClass = otter ? _OTTER_INK_CLASS : inkClass,
                     Material = pass >= 0 ? material : _normalMaterials[cull],
-                    Pass = Mathf.Max(0, pass)
+                    Cull = cull,
+                    Pass = pass
                 });
             }
         }
@@ -483,4 +559,109 @@ public class CScreenFinish : MonoBehaviour
 
         else DestroyImmediate(target);
     }
+
+#if UNITY_EDITOR
+    [PostProcessScene(-100)]
+    private static void BuildInkMeshes()
+    {
+        if (!BuildPipeline.isBuildingPlayer && !EditorApplication.isPlayingOrWillChangePlaymode) return;
+
+        var meshes = new Dictionary<(Mesh, int, int), Mesh>();
+        GameObject[] roots = SceneManager.GetActiveScene().GetRootGameObjects();
+
+        foreach (GameObject root in roots)
+        {
+            foreach (CScreenFinish finish in root.GetComponentsInChildren<CScreenFinish>(true))
+            {
+                if (finish._combineStaticOutlines) finish.CollectInkMeshes(roots, meshes);
+            }
+        }
+    }
+
+    private void CollectInkMeshes(GameObject[] roots, Dictionary<(Mesh, int, int), Mesh> meshes)
+    {
+        var groups = new List<SInkGroup>();
+
+        foreach (GameObject root in roots)
+        {
+            foreach (MeshRenderer target in root.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                if (!GameObjectUtility.AreStaticEditorFlagsSet(target.gameObject, StaticEditorFlags.BatchingStatic))
+                {
+                    continue;
+                }
+
+                if (target.isPartOfStaticBatch) continue;
+
+                if (!target.TryGetComponent(out MeshFilter filter)) continue;
+
+                Mesh source = filter.sharedMesh;
+
+                if (source == null || source.subMeshCount < 2) continue;
+
+                _inkDraws.Clear();
+                AddInkDraws<MeshRenderer>(new Renderer[] { target });
+
+                for (int i = 0; i < _inkDraws.Count;)
+                {
+                    SInkDraw first = _inkDraws[i];
+                    int count = CountMatchingDraws(i);
+                    i += count;
+
+                    if (count < 2 || first.Pass >= 0) continue;
+
+                    var key = (source, first.Submesh, count);
+
+                    if (!meshes.TryGetValue(key, out Mesh mesh))
+                    {
+                        mesh = CreateInkMesh(source, first.Submesh, count);
+                        meshes.Add(key, mesh);
+                    }
+
+                    if (mesh == null) continue;
+
+                    groups.Add(new SInkGroup
+                    {
+                        Renderer = target,
+                        Mesh = mesh,
+                        First = first.Submesh,
+                        Count = count
+                    });
+                }
+            }
+        }
+
+        _inkGroups = groups.ToArray();
+        _inkDraws.Clear();
+        _renderers = null;
+    }
+
+    private static Mesh CreateInkMesh(Mesh source, int first, int count)
+    {
+        if (!source.HasVertexAttribute(VertexAttribute.Normal)) return null;
+
+        var indices = new List<int>();
+
+        for (int i = first; i < first + count; i++)
+        {
+            if (source.GetTopology(i) != MeshTopology.Triangles) return null;
+
+            indices.AddRange(source.GetTriangles(i));
+        }
+
+        var mesh = new Mesh
+        {
+            name = source.name + " Ink",
+            indexFormat = source.vertexCount > ushort.MaxValue ? IndexFormat.UInt32 : IndexFormat.UInt16,
+            vertices = source.vertices,
+            normals = source.normals
+        };
+        mesh.SetTriangles(indices, 0, false);
+        mesh.bounds = source.bounds;
+        mesh.OptimizeReorderVertexBuffer();
+        mesh.UploadMeshData(true);
+
+        return mesh;
+    }
+#endif
 }
