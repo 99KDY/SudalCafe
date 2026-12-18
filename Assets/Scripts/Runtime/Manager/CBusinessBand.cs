@@ -43,6 +43,7 @@ internal sealed class CBusinessBand
             source.loop = true;
             source.volume = 0f;
             _stems[(int)instrument] = source;
+            _enabled[(int)instrument] = true;
         }
     }
 

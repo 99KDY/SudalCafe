@@ -69,13 +69,15 @@ public class CSoundManager : MonoBehaviour
 
     private CBusinessBand _businessBand;
     private CBusinessMusicCatalog _musicCatalog;
+    internal const string DefaultOpenTrackId = "pongdang-order";
+    internal const string DefaultClosedTrackId = "window-seat";
     private CBusinessTrack _selectedBusinessTrack;
+    private CBusinessTrack _selectedClosedTrack;
     private CBusinessTrack _playingBusinessTrack;
     private readonly List<CBusinessTrack> _releaseWhenReady = new List<CBusinessTrack>();
 
     public IReadOnlyList<CBusinessTrack> BusinessTracks =>
         _musicCatalog != null ? _musicCatalog.Tracks : Array.Empty<CBusinessTrack>();
-    public CBusinessTrack SelectedBusinessTrack => _selectedBusinessTrack;
     private float _fadeFactor = 1.0f;
 
     private float _bgmLevel = DefaultVolume;
@@ -97,8 +99,7 @@ public class CSoundManager : MonoBehaviour
         DontDestroyOnLoad(gameObject);
         ResetDictionary();
         _musicCatalog = Resources.Load<CBusinessMusicCatalog>("Sound/Background/BusinessMusicCatalog");
-        foreach (CBusinessTrack track in BusinessTracks)
-            if (track != null && TrySelectBusinessTrack(track.Id)) break;
+        RestoreCafeMusic(null, null);
         if (!_seDict.TryGetValue(EEffectSound.FeverStart, out var fever) || fever.audioClip == null)
         {
             AudioClip chime = Resources.Load<AudioClip>("Sound/Effect/FeverStart");
@@ -142,6 +143,7 @@ public class CSoundManager : MonoBehaviour
 
     void Update()
     {
+        CBusinessTrack requested = GetCafeTrack(_currentBackGround);
         if (_lastBackGround == EBackgroundSound.None && _currentBackGround != EBackgroundSound.None)
         {
             _fadeFactor = 1.0f;
@@ -149,8 +151,8 @@ public class CSoundManager : MonoBehaviour
             StartBackgroundTrack(_currentBackGround);
         }
         else if (_lastBackGround != _currentBackGround
-            || (_currentBackGround == EBackgroundSound.CafeOpen && _selectedBusinessTrack != _playingBusinessTrack
-                && _selectedBusinessTrack?.IsReady == true))
+            || (requested != _playingBusinessTrack
+                && requested?.IsReadyForPlayback(_currentBackGround == EBackgroundSound.CafeOpen) == true))
         {
             if (_fadeFactor > 0.0f)
             {
@@ -176,7 +178,7 @@ public class CSoundManager : MonoBehaviour
         }
         _businessBand?.Update();
         for (int i = _releaseWhenReady.Count - 1; i >= 0; i--)
-            if (_releaseWhenReady[i].TryReleaseExcept(_selectedBusinessTrack, _playingBusinessTrack))
+            if (_releaseWhenReady[i].TryReleaseExcept(_selectedBusinessTrack, _playingBusinessTrack, _selectedClosedTrack?.Backing))
                 _releaseWhenReady.RemoveAt(i);
         SetVolume();
     }
@@ -226,13 +228,14 @@ public class CSoundManager : MonoBehaviour
             return;
         }
 
-        CBusinessTrack track = soundType == EBackgroundSound.CafeOpen && bgm.loop
-            && _selectedBusinessTrack?.IsReady == true ? _selectedBusinessTrack : null;
+        bool withStems = soundType == EBackgroundSound.CafeOpen;
+        CBusinessTrack requested = GetCafeTrack(soundType);
+        CBusinessTrack track = bgm.loop && requested?.IsReadyForPlayback(withStems) == true ? requested : null;
         _playingBusinessTrack = track;
         _bgmSource.clip = track?.Backing ?? bgm.audioClip;
         _bgmSource.volume = Mathf.Clamp01(bgm.volume * (track?.VolumeScale ?? 1f));
         _bgmSource.loop = bgm.loop;
-        if (track != null && _businessBand != null)
+        if (track != null && withStems && track.Stems.Count > 0 && _businessBand != null)
             _businessBand.PlayAligned(_bgmSource, track);
         else
             _bgmSource.Play();
@@ -398,17 +401,38 @@ public class CSoundManager : MonoBehaviour
         }
     }
 
-    // The gramophone UI can list BusinessTracks and select by stable ID.
-    // The settings preview and game both use the same player.
-    public bool TrySelectBusinessTrack(string id)
-    {
-        CBusinessTrack next = _musicCatalog?.Find(id);
-        if (next == null || next.Backing.loadState == AudioDataLoadState.Failed) return false;
-        if (_selectedBusinessTrack == next) return true;
+    internal CBusinessTrack FindCafeTrack(string id) => _musicCatalog?.Find(id);
 
-        CBusinessTrack previous = _selectedBusinessTrack;
-        _selectedBusinessTrack = next;
-        next.Prepare();
+    internal CBusinessTrack GetCafeTrack(EBackgroundSound phase) => phase switch
+    {
+        EBackgroundSound.CafeOpen => _selectedBusinessTrack,
+        EBackgroundSound.CafeClosed => _selectedClosedTrack,
+        _ => null
+    };
+
+    internal void RestoreCafeMusic(string openId, string closedId)
+    {
+        if (!TrySelectCafeTrack(EBackgroundSound.CafeOpen, openId)
+            && !TrySelectCafeTrack(EBackgroundSound.CafeOpen, DefaultOpenTrackId))
+            foreach (CBusinessTrack track in BusinessTracks)
+                if (track != null && TrySelectCafeTrack(EBackgroundSound.CafeOpen, track.Id)) break;
+
+        if (!TrySelectCafeTrack(EBackgroundSound.CafeClosed, closedId))
+            TrySelectCafeTrack(EBackgroundSound.CafeClosed, DefaultClosedTrackId);
+    }
+
+    internal bool TrySelectCafeTrack(EBackgroundSound phase, string id)
+    {
+        if (phase != EBackgroundSound.CafeOpen && phase != EBackgroundSound.CafeClosed) return false;
+        CBusinessTrack next = FindCafeTrack(id);
+        if (next == null || next.Backing.loadState == AudioDataLoadState.Failed) return false;
+
+        bool withStems = phase == EBackgroundSound.CafeOpen;
+        CBusinessTrack previous = GetCafeTrack(phase);
+        if (previous == next) return true;
+        if (withStems) _selectedBusinessTrack = next;
+        else _selectedClosedTrack = next;
+        next.Prepare(withStems);
         ReleaseBusinessTrack(previous);
         return true;
     }
@@ -416,7 +440,7 @@ public class CSoundManager : MonoBehaviour
     private void ReleaseBusinessTrack(CBusinessTrack track)
     {
         if (track == null || track == _selectedBusinessTrack || track == _playingBusinessTrack) return;
-        if (!track.TryReleaseExcept(_selectedBusinessTrack, _playingBusinessTrack) && !_releaseWhenReady.Contains(track))
+        if (!track.TryReleaseExcept(_selectedBusinessTrack, _playingBusinessTrack, _selectedClosedTrack?.Backing) && !_releaseWhenReady.Contains(track))
             _releaseWhenReady.Add(track);
     }
 

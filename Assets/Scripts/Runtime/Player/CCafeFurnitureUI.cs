@@ -4,6 +4,8 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
+internal enum EFurnitureUiRowStyle { Default, Track, SelectedTrack, LockedTrack }
+
 internal readonly struct FurnitureUiAction
 {
     public readonly string Text;
@@ -11,15 +13,17 @@ internal readonly struct FurnitureUiAction
     public readonly bool Enabled;
     public readonly string Thumbnail;
     public readonly string Detail;
+    public readonly EFurnitureUiRowStyle Style;
 
     public FurnitureUiAction(string text, Action pressed, bool enabled = true, string thumbnail = null,
-        string detail = null)
+        string detail = null, EFurnitureUiRowStyle style = EFurnitureUiRowStyle.Default)
     {
         Text = text;
         Pressed = pressed;
         Enabled = enabled;
         Thumbnail = thumbnail;
         Detail = detail;
+        Style = style;
     }
 }
 
@@ -157,8 +161,34 @@ internal sealed class CCafeFurnitureUI
 
     private void MakeListRow(FurnitureUiAction action, int index)
     {
-        MakeButton(_actions, "Row " + (index + 1), action,
-            new Vector2(0, 145f - index * 57f), new Vector2(500, 49), 23);
+        var position = new Vector2(0, 145f - index * 57f);
+        var size = new Vector2(500, 49);
+        string name = "Row " + (index + 1);
+        if (action.Style == EFurnitureUiRowStyle.Default)
+        {
+            MakeButton(_actions, name, action, position, size, 23);
+            return;
+        }
+
+        bool selected = action.Style == EFurnitureUiRowStyle.SelectedTrack;
+        bool locked = action.Style == EFurnitureUiRowStyle.LockedTrack;
+        Color surface = selected ? new Color32(211, 240, 221, 255)
+            : (locked ? new Color32(226, 224, 218, 255) : new Color32(250, 218, 164, 255));
+        var rect = CreateButton(_actions, name, action, position, size, _buttonSprite, surface);
+        if (selected || locked)
+        {
+            // A selected song is not clickable, but shouldn't inherit the locked tint.
+            var button = rect.GetComponent<Button>();
+            ColorBlock colors = button.colors;
+            colors.disabledColor = Color.white;
+            button.colors = colors;
+        }
+
+        var title = Label("Track name", rect, 23, 15, Vector2.zero,
+            new Vector2(460, 43));
+        title.text = action.Text;
+        if (selected) title.fontStyle = FontStyles.Bold;
+        if (locked) title.color = new Color32(84, 81, 75, 255);
     }
 
     private void MakeButton(RectTransform parent, string name, FurnitureUiAction action,

@@ -138,10 +138,11 @@ public class CCafeBusinessUI : MonoBehaviour
         Refresh();
     }
 
-    public void OpenMenu()
+    public void OpenMenu(bool confirmOnly = false)
     {
-        if (_hallSticks.activeSelf) ResetHallSticks();
-        Menu?.BeginSelection(_orders);
+        if (_hallSticks != null && _hallSticks.activeSelf) ResetHallSticks();
+        if (confirmOnly) Menu?.BeginConfirmation();
+        else Menu?.BeginSelection(_orders);
     }
 
     public void OpenUpgrades()
@@ -240,6 +241,7 @@ public class CCafeBusinessUI : MonoBehaviour
 
     private void LateUpdate()
     {
+        Furniture?.RefreshGramophonePrompt();
         _openingTutorial?.PlaceHallDialogue(_otter, (RectTransform)_startButton.transform);
         if (_tutorialPointer == null) return;
         var manager = CGameManager.Instance;

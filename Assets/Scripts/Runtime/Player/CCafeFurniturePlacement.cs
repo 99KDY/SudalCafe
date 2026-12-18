@@ -16,7 +16,11 @@ internal sealed class CCafeFurniturePlacement
     private readonly Camera _hallCamera;
     private readonly TMP_FontAsset _font;
     private readonly CCafeFurnitureUI _menu;
-    private readonly Button _shop, _arrange, _confirm;
+    private readonly Button _shop, _arrange, _confirm, _gramophoneButton;
+    private const float GramophoneReach = 1.6f;
+    private const float GramophonePromptHeight = 1.48f;
+    private Transform _placedGramophone;
+    private bool _musicMenuOpen;
     private readonly GameObject _tools;
     private readonly GameObject _placed;
     private readonly TMP_Text _hint;
@@ -54,6 +58,10 @@ internal sealed class CCafeFurniturePlacement
         _menu = new CCafeFurnitureUI(parent, font, Close);
         _shop = MakeButton(parent, "가구 상점", new Vector2(0, 1), new Vector2(174, -58), OpenShop);
         _arrange = MakeButton(parent, "가구 배치", new Vector2(0, 1), new Vector2(335, -58), OpenInventory);
+        bool mobile = UnityEngine.Device.Application.isMobilePlatform;
+        _gramophoneButton = MakeButton(parent, mobile ? "축음기" : "축음기  [F]",
+            new Vector2(.5f, .5f), Vector2.zero, () => TryInteractNearby());
+        _gramophoneButton.gameObject.SetActive(false);
         _tools = new GameObject("Furniture Placement Controls", typeof(RectTransform));
         var panel = (RectTransform)_tools.transform;
         panel.SetParent(parent, false);
@@ -126,7 +134,11 @@ internal sealed class CCafeFurniturePlacement
         bool show = canEnter && !IsOpen;
         _shop.gameObject.SetActive(show);
         _arrange.gameObject.SetActive(show);
-        if (IsOpen && !manager.CanManageFurniture) Close();
+        if (_musicMenuOpen)
+        {
+            if (!CanReachGramophone()) Close();
+        }
+        else if (IsOpen && !manager.CanManageFurniture) Close();
         if (_overview != null)
         {
             float scale = Mathf.Clamp(_dock.rect.width / _toolbar.rect.width, .35f, 1f);
@@ -283,6 +295,104 @@ internal sealed class CCafeFurniturePlacement
         _viewCenter.y = Mathf.Clamp(_viewCenter.y, -7f, 6f);
         _overview.transform.SetPositionAndRotation(new Vector3(_viewCenter.x, OverviewCameraHeight, _viewCenter.y),
             Quaternion.Euler(90, 0, 0));
+    }
+
+    public void RefreshGramophonePrompt()
+    {
+        var rect = (RectTransform)_gramophoneButton.transform;
+        Vector2 position = default;
+        bool show = !IsOpen && TryGetGramophonePromptPosition(out position);
+        if (_gramophoneButton.gameObject.activeSelf != show) _gramophoneButton.gameObject.SetActive(show);
+        if (show) rect.anchoredPosition = position;
+    }
+
+    private bool TryGetGramophonePromptPosition(out Vector2 position)
+    {
+        position = default;
+        if (_placedGramophone == null || !CanReachGramophone() || _hallCamera == null || !_hallCamera.isActiveAndEnabled) return false;
+
+        Vector3 anchor = _placedGramophone.position + Vector3.up * GramophonePromptHeight;
+        Vector3 screen = _hallCamera.WorldToScreenPoint(anchor);
+        if (screen.z <= 0f || !_hallCamera.pixelRect.Contains(screen)) return false;
+
+        var button = (RectTransform)_gramophoneButton.transform;
+        var safe = (RectTransform)button.parent;
+        if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(safe, screen, UiCamera, out Vector2 local)
+            || !safe.rect.Contains(local)) return false;
+
+        Vector2 margin = button.rect.size * .5f + Vector2.one * 6f;
+        Vector2 allowance = Vector2.Max(Vector2.zero, safe.rect.size * .5f - margin);
+        Vector2 anchored = local - safe.rect.center + Vector2.up * (button.rect.height * .5f);
+        position = new Vector2(Mathf.Clamp(anchored.x, -allowance.x, allowance.x),
+            Mathf.Clamp(anchored.y, -allowance.y, allowance.y));
+        return true;
+    }
+
+    private bool CanReachGramophone()
+    {
+        CFurnitureSaveData placed = Manager?.FindFurniture(CCafeFurnitureRules.GramophoneId);
+        if (placed?.placed != true || !_otter.CanUseGramophone
+            || CSoundManager.Instance == null || CSoundManager.Instance.BusinessTracks.Count == 0) return false;
+        CCafeFurnitureItem item = CCafeFurnitureRules.Find(CCafeFurnitureRules.GramophoneId);
+        Vector3 distance = _otter.transform.position - CCafeFurnitureRules.Position(item, placed);
+        distance.y = 0;
+        return distance.sqrMagnitude <= GramophoneReach * GramophoneReach;
+    }
+
+    public bool TryInteractNearby()
+    {
+        if (IsOpen || !CanReachGramophone()) return false;
+        _musicMenuOpen = true;
+        _gramophoneButton.gameObject.SetActive(false);
+        _otter.SetFurnitureHud(false);
+        ShowGramophone(Manager.BusinessState == EBusinessState.Closed
+            ? EBackgroundSound.CafeClosed : EBackgroundSound.CafeOpen);
+        return true;
+    }
+
+    private void ShowGramophone(EBackgroundSound phase, bool buying = false)
+    {
+        CSoundManager audio = CSoundManager.Instance;
+        if (!_musicMenuOpen || audio == null || !CanReachGramophone()) { Close(); return; }
+
+        string selectedId = audio.GetCafeTrack(phase)?.Id;
+        var rows = new List<FurnitureUiAction>();
+        foreach (CBusinessTrack track in audio.BusinessTracks)
+        {
+            if (track == null || !track.IsValid) continue;
+            bool owned = Manager.OwnsCafeTrack(track);
+            if (buying)
+            {
+                if (track.Price == 0) continue;
+                string price = owned ? "구매 완료" : $"{track.Price:N0} G에 구매";
+                rows.Add(new FurnitureUiAction($"{track.Title}  ·  {price}", () =>
+                {
+                    if (CanReachGramophone() && Manager.TryBuyCafeTrack(track.Id))
+                        ShowGramophone(phase, true);
+                }, !owned && Manager.Balance >= track.Price));
+                continue;
+            }
+
+            bool selected = owned && track.Id == selectedId;
+            var style = selected ? EFurnitureUiRowStyle.SelectedTrack
+                : (owned ? EFurnitureUiRowStyle.Track : EFurnitureUiRowStyle.LockedTrack);
+            rows.Add(new FurnitureUiAction(track.Title, () =>
+            {
+                if (CanReachGramophone() && Manager.TrySelectGramophoneTrack(phase, track.Id))
+                    ShowGramophone(phase);
+            }, owned && !selected, style: style));
+        }
+
+        string heading = buying ? "축음기 · 음반 구매"
+            : (phase == EBackgroundSound.CafeOpen ? "축음기 · 영업 중" : "축음기 · 영업 후");
+        _menu.Show(heading, buying ? "한 번 산 음반은 두 시간대에서 모두 쓸 수 있어요."
+            : "구매한 음반과 기본곡 중에서 재생할 곡을 고르세요.", rows,
+            new[]
+            {
+                new FurnitureUiAction("영업 중", () => ShowGramophone(EBackgroundSound.CafeOpen), buying || phase != EBackgroundSound.CafeOpen),
+                new FurnitureUiAction("영업 후", () => ShowGramophone(EBackgroundSound.CafeClosed), buying || phase != EBackgroundSound.CafeClosed),
+                new FurnitureUiAction("음반 구매", () => ShowGramophone(phase, true), !buying),
+            }, balance: buying ? (int?)Manager.Balance : null);
     }
 
     public void OpenShop()
@@ -532,6 +642,7 @@ internal sealed class CCafeFurniturePlacement
 
     private void RefreshPlaced()
     {
+        _placedGramophone = null;
         for (int i = _placed.transform.childCount - 1; i >= 0; i--)
         {
             GameObject child = _placed.transform.GetChild(i).gameObject;
@@ -548,6 +659,7 @@ internal sealed class CCafeFurniturePlacement
             if (source == null) continue;
             GameObject model = Spawn(item, source, item.Name, _placed.transform);
             model.transform.SetPositionAndRotation(CCafeFurnitureRules.Position(item, saved), CCafeFurnitureRules.Facing(saved));
+            if (item.Id == CCafeFurnitureRules.GramophoneId) _placedGramophone = model.transform;
             var box = model.AddComponent<BoxCollider>();
             box.size = new Vector3(item.Width * CCafeFurnitureRules.Cell * .92f, .9f,
                 item.Depth * CCafeFurnitureRules.Cell * .92f);
@@ -592,6 +704,7 @@ internal sealed class CCafeFurniturePlacement
 
     public void Close()
     {
+        _musicMenuOpen = false;
         EndWorld();
         _menu.Close();
         _otter.RestoreFurnitureHud();

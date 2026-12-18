@@ -20,6 +20,12 @@ public class CSaveData
     public List<CustomerSaveData> customers;
     [JsonProperty(Required = Required.Default)]
     public List<CFurnitureSaveData> furniture = new List<CFurnitureSaveData>();
+    [JsonProperty(Required = Required.Default, NullValueHandling = NullValueHandling.Ignore)]
+    public string cafeOpenTrackId;
+    [JsonProperty(Required = Required.Default, NullValueHandling = NullValueHandling.Ignore)]
+    public string cafeClosedTrackId;
+    [JsonProperty(Required = Required.Default, NullValueHandling = NullValueHandling.Ignore)]
+    public List<string> purchasedCafeTrackIds;
 }
 
 [Serializable, JsonObject(ItemRequired = Required.Always)]

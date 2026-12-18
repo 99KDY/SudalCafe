@@ -33,6 +33,7 @@ MonoBehaviour:
       _gain: 1
   - _id: afternoon-needle
     _title: "바늘이 닿는 오후"
+    _price: 100
     _backing: {fileID: 8300000, guid: f9215e48d37c464bbcca3097bd4e42b6, type: 3}
     _barsPerLoop: 24
     _volumeScale: 1
@@ -51,6 +52,7 @@ MonoBehaviour:
       _gain: 1
   - _id: cup-on-the-ripples
     _title: "물결에 띄운 잔"
+    _price: 100
     _backing: {fileID: 8300000, guid: 570a2ac2e731455c8fa16fd9e848ec94, type: 3}
     _barsPerLoop: 24
     _volumeScale: 1
@@ -69,6 +71,7 @@ MonoBehaviour:
       _gain: 1
   - _id: rain-at-the-window
     _title: "비 오는 창가"
+    _price: 100
     _backing: {fileID: 8300000, guid: 5a0e243e442846c6b338d056757d8155, type: 3}
     _barsPerLoop: 24
     _volumeScale: 1
@@ -87,6 +90,7 @@ MonoBehaviour:
       _gain: 1
   - _id: todays-regular
     _title: "오늘의 단골"
+    _price: 100
     _backing: {fileID: 8300000, guid: 2ad00d124587416fa3e8701a54d07d88, type: 3}
     _barsPerLoop: 24
     _volumeScale: 1
@@ -102,4 +106,22 @@ MonoBehaviour:
       _gain: 1
     - _instrument: 3
       _clip: {fileID: 8300000, guid: 7b0e74ccb48840078bdbe9efa862ad77, type: 3}
+      _gain: 1
+  - _id: window-seat
+    _title: "창가 자리"
+    _backing: {fileID: 8300000, guid: 60dbef883b4b5c647b161d13f8ae62be, type: 3}
+    _barsPerLoop: 24
+    _volumeScale: 1
+    _stems:
+    - _instrument: 0
+      _clip: {fileID: 8300000, guid: 46399e28177f4b74b6b52c3af0064f80, type: 3}
+      _gain: 1
+    - _instrument: 1
+      _clip: {fileID: 8300000, guid: f10cec70ccb44bae806dbfc2aa1a5d65, type: 3}
+      _gain: 1
+    - _instrument: 2
+      _clip: {fileID: 8300000, guid: 4e637029f47e470eab87ebdf4a50b4a6, type: 3}
+      _gain: 1
+    - _instrument: 3
+      _clip: {fileID: 8300000, guid: 622351c5cbb94ae6a5fb45fa91a3a46c, type: 3}
       _gain: 1

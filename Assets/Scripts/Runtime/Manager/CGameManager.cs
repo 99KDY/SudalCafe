@@ -62,6 +62,8 @@ public class CGameManager : MonoBehaviour
     private readonly List<CFurnitureSaveData> _furniture = new List<CFurnitureSaveData>();
     internal IReadOnlyList<CFurnitureSaveData> Furniture => _furniture;
     internal int FurnitureRevision { get; private set; }
+    private string _cafeOpenTrackId, _cafeClosedTrackId;
+    private readonly HashSet<string> _purchasedCafeTrackIds = new HashSet<string>();
     internal bool CanManageFurniture => BusinessState == EBusinessState.Closed && !IsOpeningNight;
     private readonly List<MachineSaveData> _storedMachines = new List<MachineSaveData>();
     private string _savePath;
@@ -339,7 +341,47 @@ public class CGameManager : MonoBehaviour
         CCustomerProgressStore.Restore(data.customers);
         _furniture.Clear();
         _furniture.AddRange(data.furniture);
+        RestoreGramophoneCollection(data);
         FurnitureRevision++;
+    }
+
+    private void RestoreGramophoneCollection(CSaveData data)
+    {
+        _purchasedCafeTrackIds.Clear();
+        if (data.purchasedCafeTrackIds != null)
+            _purchasedCafeTrackIds.UnionWith(data.purchasedCafeTrackIds);
+
+        CSoundManager audio = CSoundManager.Instance;
+        _cafeOpenTrackId = OwnsCafeTrack(audio?.FindCafeTrack(data.cafeOpenTrackId)) ? data.cafeOpenTrackId : null;
+        _cafeClosedTrackId = OwnsCafeTrack(audio?.FindCafeTrack(data.cafeClosedTrackId)) ? data.cafeClosedTrackId : null;
+        audio?.RestoreCafeMusic(_cafeOpenTrackId, _cafeClosedTrackId);
+    }
+
+    internal bool OwnsCafeTrack(CBusinessTrack track)
+        => track != null && track.IsValid && (track.Price == 0 || _purchasedCafeTrackIds.Contains(track.Id));
+
+    internal bool TryBuyCafeTrack(string trackId)
+    {
+        CBusinessTrack track = CSoundManager.Instance?.FindCafeTrack(trackId);
+        if (FindFurniture(CCafeFurnitureRules.GramophoneId)?.placed != true || track == null
+            || !track.IsValid || track.Price <= 0 || Balance < track.Price
+            || !_purchasedCafeTrackIds.Add(track.Id)) return false;
+
+        Balance -= track.Price;
+        SaveCheckpoint();
+        return true;
+    }
+
+    internal bool TrySelectGramophoneTrack(EBackgroundSound phase, string trackId)
+    {
+        CSoundManager audio = CSoundManager.Instance;
+        if (FindFurniture(CCafeFurnitureRules.GramophoneId)?.placed != true
+            || !OwnsCafeTrack(audio?.FindCafeTrack(trackId))
+            || audio?.TrySelectCafeTrack(phase, trackId) != true) return false;
+        if (phase == EBackgroundSound.CafeOpen) _cafeOpenTrackId = trackId;
+        else _cafeClosedTrackId = trackId;
+        SaveCheckpoint(); // During business this defers to the normal closing checkpoint.
+        return true;
     }
 
     internal CFurnitureSaveData FindFurniture(string id) => _furniture.Find(item => item.id == id);
@@ -400,7 +442,10 @@ public class CGameManager : MonoBehaviour
             machines = new List<MachineSaveData>(),
             storedMachines = new List<MachineSaveData>(_storedMachines),
             customers = CCustomerProgressStore.Capture(),
-            furniture = new List<CFurnitureSaveData>(_furniture)
+            furniture = new List<CFurnitureSaveData>(_furniture),
+            cafeOpenTrackId = _cafeOpenTrackId,
+            cafeClosedTrackId = _cafeClosedTrackId,
+            purchasedCafeTrackIds = new List<string>(_purchasedCafeTrackIds)
         };
         for (int i = 0; i < _upgradeLevels.Length; i++)
             data.upgrades.Add((ECafeUpgrade)i, _upgradeLevels[i]);
