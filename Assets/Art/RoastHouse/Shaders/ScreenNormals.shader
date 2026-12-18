@@ -42,7 +42,7 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Normals"
             {
                 if (abs(_InkClassDraw - 2) > .5) ClipAboveRoomCut(i.worldY);
 
-                return float4(normalize(i.viewNormal) * (facing > 0 ? 1 : -1), _InkClassDraw);
+                return EncodeRoomInk(normalize(i.viewNormal) * (facing > 0 ? 1 : -1), _InkClassDraw);
             }
             ENDCG
         }

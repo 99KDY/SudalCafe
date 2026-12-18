@@ -11,9 +11,11 @@ public class CScreenFinish : MonoBehaviour
         public Renderer Renderer;
         public int Submesh;
         public float InkClass;
-        public int Cull;
+        public Material Material;
+        public int Pass;
     }
 
+    private const float _INK_REFERENCE_HEIGHT = 1050f;
     private const int _CONTACT_SHADE_PASS = 0;
     private const int _BLUR_PASS = 1;
     private const int _SHAFT_PASS = 2;
@@ -21,6 +23,7 @@ public class CScreenFinish : MonoBehaviour
     private const int _GLOW_DOWN_PASS = 4;
     private const int _GLOW_UP_PASS = 5;
     private const int _FINAL_PASS = 6;
+    private const int _MAX_SHADE_HEIGHT = 540;
     private const int _GLOW_LEVELS = 6;
     private const int _UI_LAYER = 5;
     private const float _OTTER_INK_CLASS = 2f;
@@ -72,17 +75,17 @@ public class CScreenFinish : MonoBehaviour
 
     [SerializeField] private Shader _finishShader;
     [SerializeField] private Shader _normalsShader;
-    [Tooltip("실내 공간 크기와 빛 좌표 배율을 가진 방")]
+    [Tooltip("실내 범위와 조명 좌표 배율을 참조할 조명 컴포넌트")]
     [SerializeField] private CRoomLighting _room;
-    [Tooltip("수달 몸은 외곽선을 따로 다루고 접촉 그늘 세기도 따로 정함")]
+    [Tooltip("외곽선과 접촉 그림자를 별도로 처리할 수달의 루트")]
     [SerializeField] private Transform _otterRoot;
     [Tooltip("화면 외곽선 처리에서 제외할 셰이더")]
     [SerializeField] private Shader[] _skipShaders = new Shader[0];
 
     [Header("탑뷰")]
-    [Tooltip("작업대를 위에서 내려다볼 때 천장과 들보를 지움")]
+    [Tooltip("탑뷰에서 지정 높이 위의 천장과 들보 숨기기")]
     [SerializeField] private bool _cutAboveHeight;
-    [Tooltip("이 높이(월드) 위는 그리지 않음")]
+    [Tooltip("탑뷰에서 표시할 최대 높이(월드 Y)")]
     [SerializeField] private float _cutHeight = 2.135f;
 
     [Header("외곽선")]
@@ -91,31 +94,31 @@ public class CScreenFinish : MonoBehaviour
     [SerializeField, Range(0f, 2f)] private float _lineStrength = 1f;
     [SerializeField, ColorUsage(false, true)] private Color _lineTone = new Color(0.0104f, 0.0042f, 0.005f);
 
-    [Header("접촉 그늘")]
+    [Header("접촉 그림자")]
     [SerializeField, Range(0f, 1f)] private float _contactShade = 1f;
-    [Tooltip("수달 몸에 화면 접촉 그늘을 얼마나 얹을지(수달 셰이더가 제 그늘을 그림)")]
+    [Tooltip("수달에 적용할 접촉 그림자 강도")]
     [SerializeField, Range(0f, 1f)] private float _contactShadeOnOtter = 1f;
     [SerializeField, ColorUsage(false, true)] private Color _contactShadeTint = new Color(0.0526f, 0.0275f, 0.0435f);
 
-    [Header("햇빛 줄기 · 실내 공기")]
-    [Tooltip("빛 좌표 1 단위를 지날 때 더해지는 실내 공기 색")]
+    [Header("빛줄기와 안개")]
+    [Tooltip("조명 좌표계의 단위 거리당 더할 안개 색상")]
     [SerializeField, ColorUsage(false, true)] private Color _haze = new Color(0.0033f, 0.0024f, 0.0018f);
-    [Tooltip("햇빛 줄기 강도")]
+    [Tooltip("빛줄기 강도")]
     [SerializeField, Min(0f)] private float _shaftDensity = 0.005f;
-    [Tooltip("해를 마주 볼 때 줄기가 밝아지는 정도")]
+    [Tooltip("광원 방향을 바라볼 때 빛줄기가 밝아지는 정도")]
     [SerializeField, Range(0f, 0.95f)] private float _shaftForward = 0.3f;
-    [Tooltip("햇빛 그림자 지도 깊이 비교 여유(0~1 깊이 단위)")]
+    [Tooltip("빛줄기의 그림자 판정에 적용할 깊이 보정값")]
     [SerializeField, Min(0f)] private float _shaftBias = 0.0006f;
 
-    [Header("번짐")]
-    [Tooltip("이 밝기를 넘는 부분만 번짐")]
+    [Header("블룸")]
+    [Tooltip("블룸이 시작되는 밝기")]
     [SerializeField, Min(0f)] private float _glowThreshold = 1.15f;
     [SerializeField, Min(0f)] private float _glow = 0.22f;
 
-    [Header("색")]
+    [Header("색 보정")]
     [SerializeField, Min(0f)] private float _exposure = 1.13f;
     [SerializeField, Min(0f)] private float _saturation = 1.12f;
-    [Tooltip("이 밝기부터 부드럽게 눌러 하얗게 날아가지 않게 함")]
+    [Tooltip("밝은 영역의 밝기 압축을 시작할 기준값")]
     [SerializeField, Range(0.1f, 0.99f)] private float _knee = 0.72f;
     [SerializeField, Range(0f, 1f)] private float _vignette = 0.1f;
     [Tooltip("어두운 부분에 곱하는 색")]
@@ -124,24 +127,30 @@ public class CScreenFinish : MonoBehaviour
     [SerializeField, ColorUsage(false, true)] private Color _liftTint = new Color(0.0002f, 0.0001f, 0.0004f);
     [Tooltip("전체에 곱하는 색")]
     [SerializeField, ColorUsage(false, true)] private Color _gainTint = new Color(1f, 0.9028f, 0.7637f);
-    [Tooltip("수달 몸에서 색 보정을 덜어내는 정도")]
+    [Tooltip("수달의 색 보정 제외 비율")]
     [SerializeField, Range(0f, 1f)] private float _otterClean;
     [SerializeField, ColorUsage(false, true)] private Color _otterTint = Color.white;
-    [Tooltip("아무것도 그려지지 않은 배경 색")]
+    [Tooltip("배경 색상")]
     [SerializeField, ColorUsage(false, true)] private Color _backdrop = new Color(0.3003f, 0.24f, 0.1668f);
 
     private readonly List<SInkDraw> _inkDraws = new List<SInkDraw>();
+    private readonly Plane[] _frustum = new Plane[6];
     private readonly Material[] _normalMaterials = new Material[3];
     private readonly RenderTexture[] _glowDown = new RenderTexture[_GLOW_LEVELS];
     private readonly List<Material> _sharedMaterials = new List<Material>();
     private Camera _camera;
+    private RenderTextureFormat _lightFormat;
     private Material _finish;
     private CommandBuffer _inkCommands;
     private float _nextRendererRefresh;
+    private Renderer[] _renderers;
 
     private void OnEnable()
     {
         _camera = GetComponent<Camera>();
+        _lightFormat = SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.RGB111110Float)
+            ? RenderTextureFormat.RGB111110Float
+            : RenderTextureFormat.ARGBHalf;
         _inkCommands = new CommandBuffer { name = "Ink Normals" };
         _nextRendererRefresh = 0f;
     }
@@ -149,7 +158,7 @@ public class CScreenFinish : MonoBehaviour
     private void OnDisable()
     {
         Shader.SetGlobalVector(_ROOM_CUT_ID, Vector4.zero);
-            Shader.SetGlobalFloat(_MESH_INK_OFF_ID, 0f);
+        Shader.SetGlobalFloat(_MESH_INK_OFF_ID, 0f);
 
         if (_inkCommands != null)
         {
@@ -165,6 +174,7 @@ public class CScreenFinish : MonoBehaviour
         }
 
         _inkDraws.Clear();
+        _renderers = null;
     }
 
     private void OnPreCull()
@@ -172,16 +182,16 @@ public class CScreenFinish : MonoBehaviour
         Vector4 cut = _cutAboveHeight ? new Vector4(1f, _cutHeight, 0f, 0f) : Vector4.zero;
         Shader.SetGlobalVector(_ROOM_CUT_ID, cut);
 
-        // 작업대 기계 셰이더는 이 값이 켜지면 자기 메시 외곽선을 접는다. 화면 외곽선과 겹치지 않게 한다.
         Shader.SetGlobalFloat(_MESH_INK_OFF_ID, 1f);
     }
 
-    /// <summary>씬에 새로 생기거나 재질이 바뀐 물체를 외곽선·접촉 그늘 대상에 다시 모은다.</summary>
-    private void RefreshRenderers()
+    private void RefreshRenderers(Renderer[] targets)
     {
         _inkDraws.Clear();
-        AddInkDraws(FindObjectsOfType<MeshRenderer>(true));
-        AddInkDraws(FindObjectsOfType<SkinnedMeshRenderer>(true));
+        _renderers = targets;
+        targets ??= FindObjectsByType<Renderer>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        AddInkDraws<MeshRenderer>(targets);
+        AddInkDraws<SkinnedMeshRenderer>(targets);
         _nextRendererRefresh = Time.realtimeSinceStartup + _RENDERER_REFRESH_INTERVAL;
     }
 
@@ -196,44 +206,46 @@ public class CScreenFinish : MonoBehaviour
             return;
         }
 
-        // 런타임에 생기는 컵 복사본·기계도 외곽선을 받게 주기적으로 다시 모은다.
-        if (Time.realtimeSinceStartup >= _nextRendererRefresh) RefreshRenderers();
+        Renderer[] targets = _room != null ? _room.Renderers : null;
+
+        if (targets != _renderers || (targets == null && Time.realtimeSinceStartup >= _nextRendererRefresh))
+        {
+            RefreshRenderers(targets);
+        }
 
         int width = source.width;
         int height = source.height;
         int halfWidth = Mathf.Max(1, width / 2);
         int halfHeight = Mathf.Max(1, height / 2);
 
-        RenderTexture inkColor = RenderTexture.GetTemporary(width, height, 0, RenderTextureFormat.ARGBHalf);
+        RenderTexture inkColor = RenderTexture.GetTemporary(width, height, 0, RenderTextureFormat.ARGB32,
+            RenderTextureReadWrite.Linear);
         RenderTexture inkDepth = RenderTexture.GetTemporary(width, height, 24, RenderTextureFormat.Depth);
         inkColor.filterMode = FilterMode.Point;
         inkDepth.filterMode = FilterMode.Point;
         DrawInk(inkColor, inkDepth);
         SetFrameValues(width, height, inkColor, inkDepth);
 
-        // 카메라 원본을 한 번 옮겨 두면 이후 모든 패스가 같은 방향의 uv 를 쓴다.
-        RenderTexture scene = RenderTexture.GetTemporary(width, height, 0, RenderTextureFormat.ARGBHalf);
-        Graphics.Blit(source, scene);
-
-        RenderTexture shade = RenderContactShade(inkColor, halfWidth, halfHeight);
-        RenderTexture fog = RenderTexture.GetTemporary(halfWidth, halfHeight, 0, RenderTextureFormat.ARGBHalf);
+        int shadeHeight = Mathf.Min(halfHeight, _MAX_SHADE_HEIGHT);
+        int shadeWidth = Mathf.Max(1, Mathf.RoundToInt(halfWidth * (float)shadeHeight / halfHeight));
+        RenderTexture shade = RenderContactShade(inkColor, shadeWidth, shadeHeight);
+        RenderTexture fog = RenderTexture.GetTemporary(shadeWidth, shadeHeight, 0, _lightFormat);
         fog.filterMode = FilterMode.Bilinear;
         Graphics.Blit(inkColor, fog, _finish, _SHAFT_PASS);
-        RenderTexture glow = RenderGlow(scene, halfWidth, halfHeight);
+        RenderTexture glow = RenderGlow(source, halfWidth, halfHeight);
 
         _finish.SetTexture(_SHADE_TEX_ID, shade);
         _finish.SetTexture(_FOG_TEX_ID, fog);
         _finish.SetTexture(_GLOW_TEX_ID, glow);
-        Graphics.Blit(scene, destination, _finish, _FINAL_PASS);
+        Graphics.Blit(source, destination, _finish, _FINAL_PASS);
 
         RenderTexture.ReleaseTemporary(glow);
         RenderTexture.ReleaseTemporary(fog);
         RenderTexture.ReleaseTemporary(shade);
-        RenderTexture.ReleaseTemporary(scene);
         RenderTexture.ReleaseTemporary(inkDepth);
         RenderTexture.ReleaseTemporary(inkColor);
         Shader.SetGlobalVector(_ROOM_CUT_ID, Vector4.zero);
-            Shader.SetGlobalFloat(_MESH_INK_OFF_ID, 0f);
+        Shader.SetGlobalFloat(_MESH_INK_OFF_ID, 0f);
     }
 
     private void DrawInk(RenderTexture inkColor, RenderTexture inkDepth)
@@ -243,17 +255,34 @@ public class CScreenFinish : MonoBehaviour
         _inkCommands.ClearRenderTarget(true, true, Color.clear);
         _inkCommands.SetViewProjectionMatrices(_camera.worldToCameraMatrix, _camera.projectionMatrix);
         int cullingMask = _camera.cullingMask;
+        GeometryUtility.CalculateFrustumPlanes(_camera, _frustum);
+        Renderer previous = null;
+        bool visible = false;
+        float lastInkClass = -1f;
 
         foreach (SInkDraw draw in _inkDraws)
         {
             Renderer target = draw.Renderer;
 
-            if (target == null || !target.enabled || !target.gameObject.activeInHierarchy) continue;
+            if (target == null || draw.Material == null) continue;
 
-            if ((cullingMask & (1 << target.gameObject.layer)) == 0) continue;
+            if (target != previous)
+            {
+                previous = target;
+                visible = target.isVisible && target.enabled && target.gameObject.activeInHierarchy
+                    && (cullingMask & (1 << target.gameObject.layer)) != 0
+                    && GeometryUtility.TestPlanesAABB(_frustum, target.bounds);
+            }
 
-            _inkCommands.SetGlobalFloat(_INK_CLASS_DRAW_ID, draw.InkClass);
-            _inkCommands.DrawRenderer(target, _normalMaterials[draw.Cull], draw.Submesh, 0);
+            if (!visible) continue;
+
+            if (draw.InkClass != lastInkClass)
+            {
+                lastInkClass = draw.InkClass;
+                _inkCommands.SetGlobalFloat(_INK_CLASS_DRAW_ID, lastInkClass);
+            }
+
+            _inkCommands.DrawRenderer(target, draw.Material, draw.Submesh, draw.Pass);
         }
 
         Graphics.ExecuteCommandBuffer(_inkCommands);
@@ -267,10 +296,8 @@ public class CScreenFinish : MonoBehaviour
 
         if (roomUnit <= 0f) roomUnit = 1f;
 
-        // 접촉 그늘 반경을 화면 높이 비율로 바꾸는 값. 직교 카메라는 거리와 무관하다.
         float projScale = orthographic ? 0.5f * projection.m11 / roomUnit : 0.5f * projection.m11;
 
-        // 잉크 버퍼는 uv 가 화면과 같은 방향으로 읽히므로 y 를 뒤집지 않은 GPU 투영의 역행렬을 쓴다.
         Matrix4x4 gpuProjection = GL.GetGPUProjectionMatrix(projection, false);
 
         _finish.SetTexture(_INK_NORMALS_ID, inkColor);
@@ -292,7 +319,8 @@ public class CScreenFinish : MonoBehaviour
         _finish.SetFloat(_SHAFT_BIAS_ID, _shaftBias);
         _finish.SetFloat(_THRESHOLD_ID, _glowThreshold);
 
-        _finish.SetFloat(_LINE_WIDTH_ID, _lineWidth);
+        float lineScale = _cutAboveHeight ? 1f : Mathf.Max(1f, height / _INK_REFERENCE_HEIGHT);
+        _finish.SetFloat(_LINE_WIDTH_ID, _lineWidth * lineScale);
         _finish.SetFloat(_LINES_ID, _lineStrength);
         _finish.SetFloat(_AO_STRENGTH_ID, _contactShade);
         _finish.SetFloat(_EXPOSURE_ID, _exposure);
@@ -302,7 +330,6 @@ public class CScreenFinish : MonoBehaviour
         _finish.SetFloat(_VIGNETTE_ID, _vignette);
         _finish.SetFloat(_OTTER_CLEAN_ID, _otterClean);
 
-        // 색 값은 선형 값 그대로 넘긴다(SetColor 는 감마 → 선형 변환을 한 번 더 함).
         _finish.SetVector(_OTTER_TINT_ID, (Vector4)_otterTint);
         _finish.SetVector(_LINE_TONE_ID, (Vector4)_lineTone);
         _finish.SetVector(_SHADOW_TINT_ID, (Vector4)_shadowTint);
@@ -329,12 +356,11 @@ public class CScreenFinish : MonoBehaviour
         return shade;
     }
 
-    // 밝은 부분을 반 해상도에서 뽑아 여섯 단계로 줄였다가, 한 단계씩 키우며 더한다.
     private RenderTexture RenderGlow(RenderTexture scene, int width, int height)
     {
         for (int i = 0; i < _GLOW_LEVELS; i++)
         {
-            _glowDown[i] = RenderTexture.GetTemporary(width, height, 0, RenderTextureFormat.ARGBHalf);
+            _glowDown[i] = RenderTexture.GetTemporary(width, height, 0, _lightFormat);
             _glowDown[i].filterMode = FilterMode.Bilinear;
             Graphics.Blit(i == 0 ? scene : _glowDown[i - 1], _glowDown[i], _finish,
                 i == 0 ? _GLOW_PICK_PASS : _GLOW_DOWN_PASS);
@@ -343,33 +369,30 @@ public class CScreenFinish : MonoBehaviour
         }
 
         RenderTexture current = _glowDown[_GLOW_LEVELS - 1];
+        _glowDown[_GLOW_LEVELS - 1] = null;
 
         for (int i = _GLOW_LEVELS - 2; i >= 0; i--)
         {
             RenderTexture finer = _glowDown[i];
-            RenderTexture up = RenderTexture.GetTemporary(finer.width, finer.height, 0, RenderTextureFormat.ARGBHalf);
+            RenderTexture up = RenderTexture.GetTemporary(finer.width, finer.height, 0, _lightFormat);
             up.filterMode = FilterMode.Bilinear;
             _finish.SetTexture(_BASE_TEX_ID, finer);
             Graphics.Blit(current, up, _finish, _GLOW_UP_PASS);
             RenderTexture.ReleaseTemporary(current);
+            RenderTexture.ReleaseTemporary(finer);
+            _glowDown[i] = null;
             current = up;
         }
-
-        for (int i = 0; i < _GLOW_LEVELS - 1; i++)
-        {
-            RenderTexture.ReleaseTemporary(_glowDown[i]);
-            _glowDown[i] = null;
-        }
-
-        _glowDown[_GLOW_LEVELS - 1] = null;
 
         return current;
     }
 
-    private void AddInkDraws(Renderer[] renderers)
+    private void AddInkDraws<T>(Renderer[] renderers) where T : Renderer
     {
         foreach (Renderer target in renderers)
         {
+            if (target is not T || target == null) continue;
+
             if (target.gameObject.layer == _UI_LAYER || target.shadowCastingMode == ShadowCastingMode.ShadowsOnly)
             {
                 continue;
@@ -379,13 +402,14 @@ public class CScreenFinish : MonoBehaviour
             int submeshCount = GetSubmeshCount(target);
             target.GetSharedMaterials(_sharedMaterials);
 
+            if (target.isPartOfStaticBatch) submeshCount = Mathf.Min(submeshCount, _sharedMaterials.Count);
+
             for (int submesh = 0; submesh < submeshCount; submesh++)
             {
                 Material material = _sharedMaterials.Count > 0
                     ? _sharedMaterials[Mathf.Min(submesh, _sharedMaterials.Count - 1)]
                     : null;
 
-                // 비치는 재질은 깊이를 남기지 않고, 외곽선 끈 재질(-1)도 뺀다.
                 if (material == null || material.renderQueue >= (int)RenderQueue.GeometryLast) continue;
 
                 if (System.Array.IndexOf(_skipShaders, material.shader) >= 0) continue;
@@ -400,12 +424,15 @@ public class CScreenFinish : MonoBehaviour
                     ? Mathf.Clamp(Mathf.RoundToInt(material.GetFloat(_MATERIAL_CULL_ID)), 0, 2)
                     : (int)CullMode.Back;
 
+                int pass = material.passCount > 1 ? material.FindPass("InkNormals") : -1;
+
                 _inkDraws.Add(new SInkDraw
                 {
                     Renderer = target,
                     Submesh = submesh,
                     InkClass = otter ? _OTTER_INK_CLASS : inkClass,
-                    Cull = cull
+                    Material = pass >= 0 ? material : _normalMaterials[cull],
+                    Pass = Mathf.Max(0, pass)
                 });
             }
         }
@@ -453,6 +480,7 @@ public class CScreenFinish : MonoBehaviour
     private static void ReleaseObject(Object target)
     {
         if (Application.isPlaying) Destroy(target);
+
         else DestroyImmediate(target);
     }
 }

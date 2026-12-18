@@ -231,13 +231,20 @@ Shader "SudalCafe/Heyseong/Otter Fur"
                         clamp(rimReferenceDepth / max(vz, .001), .35, 1.6);
                     float2 dir = normalize(mul((float3x3)UNITY_MATRIX_V, ns).xy + 1e-5);
                     float2 off = at + dir * float2(1, _ProjectionParams.x) * px / _ScreenParams.xy;
-                    float behind = -ViewPoint(off).z;
+                    float behind;
 
+                    UNITY_BRANCH
                     if (_OtterViewReady > .5)
                     {
                         float otter = tex2Dlod(_OtterViewDepth, float4(off, 0, 0)).r;
                         behind = otter > 0 ? otter : 1e4;
                     }
+
+                    else
+                    {
+                        behind = -ViewPoint(off).z;
+                    }
+
                     float3 lv = mul((float3x3)UNITY_MATRIX_V, light);
                     float rim = smoothstep(.084, .168, behind - vz) *
                                 smoothstep(-.1, .45, dot(dir, normalize(lv.xy + 1e-5)));
@@ -252,21 +259,29 @@ Shader "SudalCafe/Heyseong/Otter Fur"
                 float2 pixel = 1 / _ScreenParams.xy;
                 float3 dx1 = ViewPoint(uv + float2(pixel.x, 0)) - p, dx0 = p - ViewPoint(uv - float2(pixel.x, 0));
                 float3 dy1 = ViewPoint(uv + float2(0, pixel.y)) - p, dy0 = p - ViewPoint(uv - float2(0, pixel.y));
-                float3 sn =
-                    normalize(cross(abs(dx1.z) < abs(dx0.z) ? dx1 : dx0, abs(dy1.z) < abs(dy0.z) ? dy1 : dy0) + 1e-10);
-                sn *= _ProjectionParams.x;
-                float z = max(.4, -p.z), occ = 0;
+                float z = max(.4, -p.z);
 
-                for (int j = 0; j < 4; j++)
+                UNITY_BRANCH
+                if (_ScreenAO > 0)
                 {
-                    float k = j + .5, angle = k * 2.39996;
-                    float2 offset = float2(cos(angle) * pixel.x / pixel.y, sin(angle) * _ProjectionParams.x) *
-                                    clamp(.17 / z, .001, .035) * sqrt(k / 4);
-                    float3 v = ViewPoint(uv + offset) - p;
-                    float dist = length(v);
-                    occ += max(0, dot(sn, v) - .008) / (dist + .004) * (1 - smoothstep(.008, .32, dist));
+                    float3 sn =
+                        normalize(cross(abs(dx1.z) < abs(dx0.z) ? dx1 : dx0,
+                                abs(dy1.z) < abs(dy0.z) ? dy1 : dy0) + 1e-10);
+                    sn *= _ProjectionParams.x;
+                    float occ = 0;
+
+                    for (int j = 0; j < 4; j++)
+                    {
+                        float k = j + .5, angle = k * 2.39996;
+                        float2 offset = float2(cos(angle) * pixel.x / pixel.y, sin(angle) * _ProjectionParams.x) *
+                                        clamp(.17 / z, .001, .035) * sqrt(k / 4);
+                        float3 v = ViewPoint(uv + offset) - p;
+                        float dist = length(v);
+                        occ += max(0, dot(sn, v) - .008) / (dist + .004) * (1 - smoothstep(.008, .32, dist));
+                    }
+                    col *= 1 - min(.31, occ * .30) * _ScreenAO * float3(.80, 1, .83);
                 }
-                col *= 1 - min(.31, occ * .30) * _ScreenAO * float3(.80, 1, .83);
+
                 float discontinuity = max(abs(dx1.z - dx0.z), abs(dy1.z - dy0.z));
                 float ink =
                     smoothstep(.003 * z + .004, .010 * z + .019, discontinuity) * lerp(.65, .34, smoothstep(3, 15, z));

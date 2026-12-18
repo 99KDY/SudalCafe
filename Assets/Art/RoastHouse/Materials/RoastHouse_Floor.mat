@@ -11,7 +11,8 @@ Material:
   m_Shader: {fileID: 4800000, guid: 638bff80e6766bd4783f90d7f469d012, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
-  m_ValidKeywords: []
+  m_ValidKeywords:
+  - _FLOOR_LIGHT
   m_InvalidKeywords: []
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
@@ -30,6 +31,7 @@ Material:
     m_Ints: []
     m_Floats:
     - _Cull: 2
+    - _FloorLight: 1
     - _Gloss: 0.978
     - _InkClass: 1
     - _Metal: 0

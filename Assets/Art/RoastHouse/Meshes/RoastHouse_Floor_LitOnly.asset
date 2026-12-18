@@ -31,11 +31,11 @@ Mesh:
   m_VariableBoneCountWeights:
     m_Data:
   m_MeshCompression: 0
-  m_IsReadable: 1
+  m_IsReadable: 0
   m_KeepVertices: 1
   m_KeepIndices: 1
   m_IndexFormat: 0
-  m_IndexBuffer: 000002000100010002000300
+  m_IndexBuffer: 000001000200020001000300
   m_VertexData:
     serializedVersion: 3
     m_VertexCount: 4
@@ -97,7 +97,7 @@ Mesh:
       format: 0
       dimension: 0
     m_DataSize: 128
-    _typelessdata: e5fb5040bd9ee925e8b7e2c0000000800000803f32318d2466660ec06666c6bfe5fb5040bd9ee9a598ddc440000000800000803f32318d2466660ec06666c63f2ac77bc1bd9ee925e8b7e2c0000000800000803f32318d2466660e406666c6bf2ac77bc1bd9ee9a598ddc440000000800000803f32318d2466660e406666c63f
+    _typelessdata: e5fb5040bd9ee925e8b7e2c0000000800000803f32318d2466660ec06666c6bf2ac77bc1bd9ee925e8b7e2c0000000800000803f32318d2466660e406666c6bfe5fb5040bd9ee9a598ddc440000000800000803f32318d2466660ec06666c63f2ac77bc1bd9ee9a598ddc440000000800000803f32318d2466660e406666c63f
   m_CompressedMesh:
     m_Vertices:
       m_NumItems: 0

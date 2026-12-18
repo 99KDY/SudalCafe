@@ -10,6 +10,7 @@ Shader "SudalCafe/RoastHouse/Room Paint"
         _Metal ("Metal Mix", Range(0, 1)) = 0
         _Sheen ("Edge Sheen", Float) = 0
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2
+        [Toggle(_FLOOR_LIGHT)] _FloorLight ("Floor Lighting", Float) = 0
         _InkClass ("Outline Class", Float) = 1
     }
     SubShader
@@ -26,11 +27,16 @@ Shader "SudalCafe/RoastHouse/Room Paint"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_fwdbase nolightmap nodynlightmap novertexlight
+            #pragma shader_feature_local_fragment _FLOOR_LIGHT
+            #pragma multi_compile_fragment _ ROOM_SHADOW_GATHER
+            #pragma target 4.5 ROOM_SHADOW_GATHER
             #include "UnityCG.cginc"
             #include "AutoLight.cginc"
             #include "RoomLight.cginc"
 
             sampler2D _MainTex;
+            sampler2D _RoomFloorLight;
+            float4 _RoomFloorBounds;
             float4 _MainTex_ST;
             float4 _Color;
             float4 _Emission;
@@ -78,12 +84,32 @@ Shader "SudalCafe/RoastHouse/Room Paint"
                 float3 sunDir = _RoomSunDir.xyz;
                 float3 sunColor = _RoomSunColor.rgb;
                 float nl = dot(n, sunDir);
-                float shadow = nl > 0 ? RoomSunShadow(i.world, n, SHADOW_ATTENUATION(i)) : 0;
+                float shadow = 0;
+
+                UNITY_BRANCH
+                if (nl > .015)
+                {
+                    shadow = RoomSunShadow(i.world, n, SHADOW_ATTENUATION(i));
+                }
+
                 float lit = smoothstep(.015, .11, nl) * smoothstep(.28, .72, shadow);
                 float form = lerp(.72, 1, smoothstep(.06, .62, nl));
 
-                // Soft half-stop bands on the bounce light keep the painted, cel-like steps of the room.
-                float3 e = RoomIndirect(p, n);
+                float3 e;
+
+            #if defined(_FLOOR_LIGHT)
+                UNITY_BRANCH
+                if (_RoomFloorBounds.z > 0 && abs(i.world.y) < .0001 && n.y > .9999)
+                {
+                    float2 uv = (i.world.xz - _RoomFloorBounds.xy) / _RoomFloorBounds.zw;
+                    e = tex2Dlod(_RoomFloorLight, float4(uv, 0, 0)).rgb;
+                }
+
+                else
+            #endif
+                {
+                    e = RoomIndirect(p, n);
+                }
                 float le = max(RoomLuma(e), 1e-4);
                 float lg = log2(le) * 2;
                 float lq = floor(lg) + smoothstep(.3, .7, frac(lg));
@@ -96,25 +122,34 @@ Shader "SudalCafe/RoastHouse/Room Paint"
                 float edge = lit * (1 - lit) * 4;
                 col += albedo * albedo * sunColor * edge * .32;
 
-                float3 h = normalize(sunDir + v);
-                float g = smoothstep(_Gloss - .012, _Gloss + .012, max(dot(n, h), 0));
-                float3 specColor = lerp(float3(1, .95, .86), albedo * 1.7 + .08, _Metal);
-                col += specColor * sunColor * g * lit * _Spec;
-
-                float3 r = reflect(-v, n);
-
-                if (_Metal > 0)
+                UNITY_BRANCH
+                if (_Spec != 0)
                 {
-                    float3 env = RoomEnv(r, p);
-                    float lv = max(RoomLuma(env), 1e-4);
-                    float lvq = floor(lv * 4) / 4 + smoothstep(.35, .65, frac(lv * 4)) / 4;
-                    env *= lerp(1, lvq / lv, .6);
-                    float3 metal = albedo * (env * 1.15 + e * .35 + s * .55);
-                    col = lerp(col, metal, _Metal);
+                    float3 h = normalize(sunDir + v);
+                    float g = smoothstep(_Gloss - .012, _Gloss + .012, max(dot(n, h), 0));
+                    float3 specColor = lerp(float3(1, .95, .86), albedo * 1.7 + .08, _Metal);
+                    col += specColor * sunColor * g * lit * _Spec;
                 }
 
-                float fresnel = pow(1 - max(dot(n, v), 0), 4);
-                col += RoomEnv(r, p) * fresnel * _Sheen;
+                UNITY_BRANCH
+                if (_Metal > 0 || _Sheen != 0)
+                {
+                    float3 env = RoomEnv(reflect(-v, n), p);
+
+                    if (_Metal > 0)
+                    {
+                        float lv = max(RoomLuma(env), 1e-4);
+                        float lvq = floor(lv * 4) / 4 + smoothstep(.35, .65, frac(lv * 4)) / 4;
+                        float3 banded = env * lerp(1, lvq / lv, .6);
+                        float3 metal = albedo * (banded * 1.15 + e * .35 + s * .55);
+                        col = lerp(col, metal, _Metal);
+                    }
+
+                    float rim = 1 - saturate(dot(n, v));
+                    float rimSquared = rim * rim;
+                    col += env * (rimSquared * rimSquared * _Sheen);
+                }
+
                 col += albedo * (_RoomSkyColor.rgb * .55 + sunColor * .25) * RoomPoolShimmer(p, n);
                 col += _Emission.rgb;
 
@@ -153,8 +188,6 @@ Shader "SudalCafe/RoastHouse/Room Paint"
 
             float4 frag(v2f i) : SV_Target
             {
-                // The camera depth pass has no light bias; cut it like the colour pass so the top view's
-                // screen-space shadows are read on the floor, while the sun map keeps the whole ceiling.
                 if (all(unity_LightShadowBias == 0)) ClipAboveRoomCut(i.worldY);
 
                 SHADOW_CASTER_FRAGMENT(i)

@@ -5,11 +5,11 @@ OcclusionCullingSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 2
   m_OcclusionBakeSettings:
-    smallestOccluder: 5
-    smallestHole: 0.25
+    smallestOccluder: 0.75
+    smallestHole: 0.12
     backfaceThreshold: 100
-  m_SceneGUID: 00000000000000000000000000000000
-  m_OcclusionCullingData: {fileID: 0}
+  m_SceneGUID: f5ff2b8a275c3e9408a01dd7efbfb1c5
+  m_OcclusionCullingData: {fileID: 36300000, guid: 0ab7fa456dace6749ad4698ee616e893, type: 2}
 --- !u!104 &2
 RenderSettings:
   m_ObjectHideFlags: 0
@@ -576,7 +576,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 0b7c76204c1be964f9c694ce08ea782b, type: 2}
+  - {fileID: 2100000, guid: 20789b6a35a4f6147b9392bcb6c4319a, type: 2}
   - {fileID: 2100000, guid: 6f73a12e575fb9f4d89e0dd12ee8121f, type: 2}
   - {fileID: 2100000, guid: a4479008279c8b946a85345369d91b10, type: 2}
   - {fileID: 2100000, guid: d7cdf37a0acd04943a6563df6fc86766, type: 2}
@@ -962,7 +962,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 0b7c76204c1be964f9c694ce08ea782b, type: 2}
+  - {fileID: 2100000, guid: 20789b6a35a4f6147b9392bcb6c4319a, type: 2}
   - {fileID: 2100000, guid: aaa7fa6901329234c8459f4c2cdef0b3, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
@@ -1333,7 +1333,7 @@ GameObject:
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
-  m_StaticEditorFlags: 4
+  m_StaticEditorFlags: 22
   m_IsActive: 1
 --- !u!4 &336341295
 Transform:
@@ -3435,7 +3435,7 @@ GameObject:
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
-  m_StaticEditorFlags: 4
+  m_StaticEditorFlags: 22
   m_IsActive: 1
 --- !u!4 &626725331
 Transform:
@@ -4578,7 +4578,7 @@ Light:
   m_InnerSpotAngle: 21.80208
   m_CookieSize: 10
   m_Shadows:
-    m_Type: 2
+    m_Type: 0
     m_Resolution: 3
     m_CustomResolution: -1
     m_Strength: 1
@@ -6054,7 +6054,7 @@ GameObject:
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
-  m_StaticEditorFlags: 4
+  m_StaticEditorFlags: 22
   m_IsActive: 1
 --- !u!4 &1348759349
 Transform:
@@ -8435,7 +8435,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 0b7c76204c1be964f9c694ce08ea782b, type: 2}
+  - {fileID: 2100000, guid: 20789b6a35a4f6147b9392bcb6c4319a, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -8597,7 +8597,7 @@ MonoBehaviour:
   - {fileID: 4800000, guid: fa6ecdc9bb2a606478664da2cf7c6c30, type: 3}
   _cutAboveHeight: 0
   _cutHeight: 2.135
-  _lineWidth: 1.1019
+  _lineWidth: 1
   _lineStrength: 1
   _lineTone: {r: 0.0104, g: 0.0042, b: 0.005, a: 1}
   _contactShade: 1
@@ -8984,7 +8984,7 @@ GameObject:
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
-  m_StaticEditorFlags: 4
+  m_StaticEditorFlags: 22
   m_IsActive: 1
 --- !u!4 &1931311858
 Transform:
@@ -10605,6 +10605,19 @@ MonoBehaviour:
   m_Name:
   m_EditorClassIdentifier:
   _availableMachine: 0
+--- !u!1001 &1927546801
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications: []
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 61e605dfa2065124eb92becef537a111, type: 3}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -10623,3 +10636,4 @@ SceneRoots:
   - {fileID: 1762922058}
   - {fileID: 477944147}
   - {fileID: 1312735995}
+  - {fileID: 1927546801}

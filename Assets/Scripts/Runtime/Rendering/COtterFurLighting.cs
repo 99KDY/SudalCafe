@@ -20,7 +20,8 @@ public class COtterFurLighting : MonoBehaviour
     [SerializeField, Min(0f)] private float _depthBias = 0.006f;
 
     private readonly List<SkinnedMeshRenderer> _children = new List<SkinnedMeshRenderer>();
-    private readonly List<Renderer> _casters = new List<Renderer>();
+    private readonly List<SkinnedMeshRenderer> _casters = new List<SkinnedMeshRenderer>();
+    private readonly List<Mesh> _meshes = new List<Mesh>();
     private RenderTexture _depth;
     private Material _depthMaterial;
     private CommandBuffer _commands;
@@ -49,6 +50,8 @@ public class COtterFurLighting : MonoBehaviour
             if (target != null) target.RemoveCommandBuffer(CameraEvent.BeforeForwardOpaque, _viewCommands);
         }
 
+        _casters.Clear();
+        _meshes.Clear();
         _viewCameras.Clear();
         _viewCommands?.Release();
         _viewCommands = null;
@@ -76,7 +79,16 @@ public class COtterFurLighting : MonoBehaviour
 
         Material material = GetDepthMaterial();
 
-        if (material == null || !CollectCasters(out Vector3 toLight)) return;
+        if (material == null || !CollectCasters(out Vector3 toLight, out bool changed))
+        {
+            _casters.Clear();
+            _meshes.Clear();
+            _viewCommands?.Clear();
+            Shader.SetGlobalVector(_PARAMS_ID, Vector4.zero);
+            Shader.SetGlobalFloat(_VIEW_READY_ID, 0f);
+
+            return;
+        }
 
         Bounds bounds = _casters[0].bounds;
 
@@ -89,33 +101,22 @@ public class COtterFurLighting : MonoBehaviour
         Matrix4x4 capture = BuildKeyMatrix(bounds, -toLight, out float depthRange);
         EnsureDepthTarget();
 
-        _commands ??= new CommandBuffer { name = "Otter Key Depth" };
-        _commands.Clear();
-        _commands.SetRenderTarget(_depth);
-        _commands.ClearRenderTarget(true, true, Color.white);
-        _commands.SetGlobalMatrix(_CAPTURE_ID, capture);
+        if (changed || _commands == null) RecordDepth(material);
 
-        foreach (Renderer caster in _casters)
-        {
-            int submeshCount = caster is SkinnedMeshRenderer skinned && skinned.sharedMesh != null
-                ? skinned.sharedMesh.subMeshCount
-                : 0;
-
-            for (int submesh = 0; submesh < submeshCount; submesh++)
-            {
-                _commands.DrawRenderer(caster, material, submesh, 0);
-            }
-        }
-
+        Shader.SetGlobalMatrix(_CAPTURE_ID, capture);
         Graphics.ExecuteCommandBuffer(_commands);
         Shader.SetGlobalTexture(_DEPTH_ID, _depth);
         Shader.SetGlobalMatrix(_MATRIX_ID, capture);
         Shader.SetGlobalVector(_PARAMS_ID, new Vector4(1f, _depthBias / depthRange, 1f / _DEPTH_SIZE, 0f));
-        RecordViewDepth(material);
     }
 
-    private void RecordViewDepth(Material material)
+    private void RecordDepth(Material material)
     {
+        _commands ??= new CommandBuffer { name = "Otter Key Depth" };
+        _commands.Clear();
+        _commands.SetRenderTarget(_depth);
+        _commands.ClearRenderTarget(true, true, Color.white);
+
         _viewCommands ??= new CommandBuffer { name = "Otter View Depth" };
         _viewCommands.Clear();
         _viewCommands.GetTemporaryRT(_VIEW_DEPTH_ID, -1, -1, 24, FilterMode.Point, RenderTextureFormat.RFloat,
@@ -123,14 +124,14 @@ public class COtterFurLighting : MonoBehaviour
         _viewCommands.SetRenderTarget(_VIEW_DEPTH_ID);
         _viewCommands.ClearRenderTarget(true, true, Color.clear);
 
-        foreach (Renderer caster in _casters)
+        for (int i = 0; i < _casters.Count; i++)
         {
-            int submeshCount = caster is SkinnedMeshRenderer skinned && skinned.sharedMesh != null
-                ? skinned.sharedMesh.subMeshCount
-                : 0;
+            SkinnedMeshRenderer caster = _casters[i];
+            int count = _meshes[i].subMeshCount;
 
-            for (int submesh = 0; submesh < submeshCount; submesh++)
+            for (int submesh = 0; submesh < count; submesh++)
             {
+                _commands.DrawRenderer(caster, material, submesh, 0);
                 _viewCommands.DrawRenderer(caster, material, submesh, 1);
             }
         }
@@ -149,27 +150,49 @@ public class COtterFurLighting : MonoBehaviour
         _viewCameras.Add(target);
     }
 
-    private bool CollectCasters(out Vector3 toLight)
+    private bool CollectCasters(out Vector3 toLight, out bool changed)
     {
         toLight = Vector3.up;
-        _casters.Clear();
+        changed = false;
         GetComponentsInChildren(false, _children);
+        int count = 0;
 
         foreach (SkinnedMeshRenderer child in _children)
         {
             Material shared = child.sharedMaterial;
+            Mesh mesh = child.sharedMesh;
 
-            if (shared == null || !shared.HasProperty(_KEY_LIGHT_ID)) continue;
+            if (shared == null || mesh == null || !shared.HasProperty(_KEY_LIGHT_ID)) continue;
 
-            if (_casters.Count == 0) toLight = ((Vector3)shared.GetVector(_KEY_LIGHT_ID)).normalized;
+            if (count == 0) toLight = ((Vector3)shared.GetVector(_KEY_LIGHT_ID)).normalized;
 
-            _casters.Add(child);
+            if (count == _casters.Count)
+            {
+                _casters.Add(child);
+                _meshes.Add(mesh);
+                changed = true;
+            }
+
+            else if (_casters[count] != child || _meshes[count] != mesh)
+            {
+                _casters[count] = child;
+                _meshes[count] = mesh;
+                changed = true;
+            }
+
+            count++;
         }
 
-        return _casters.Count > 0 && toLight.sqrMagnitude > 0f;
+        if (count < _casters.Count)
+        {
+            _casters.RemoveRange(count, _casters.Count - count);
+            _meshes.RemoveRange(count, _meshes.Count - count);
+            changed = true;
+        }
+
+        return count > 0 && toLight.sqrMagnitude > 0f;
     }
 
-    // 월드 → 빛 쪽에서 본 상자: xy = 깊이 지도 uv, z = 빛에서 멀어지는 깊이(0~1).
     private static Matrix4x4 BuildKeyMatrix(Bounds bounds, Vector3 lightForward, out float depthRange)
     {
         Vector3 up = Mathf.Abs(lightForward.y) > 0.99f ? Vector3.forward : Vector3.up;
@@ -226,6 +249,7 @@ public class COtterFurLighting : MonoBehaviour
     private static void ReleaseObject(Object target)
     {
         if (Application.isPlaying) Destroy(target);
+
         else DestroyImmediate(target);
     }
 }

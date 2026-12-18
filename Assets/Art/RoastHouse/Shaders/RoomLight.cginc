@@ -1,8 +1,6 @@
 #ifndef ROAST_HOUSE_ROOM_LIGHT_INCLUDED
 #define ROAST_HOUSE_ROOM_LIGHT_INCLUDED
 
-// Values are filled by CRoomLighting. Positions are in "paint space" (world * _RoomUnit) so falloff matches the
-// art scale the room was painted at.
 #define ROOM_MAX_WINDOWS 8
 #define ROOM_MAX_PATCHES 8
 #define ROOM_MAX_LAMPS 14
@@ -35,8 +33,20 @@ sampler2D _RoomSunDepth;
 float4x4 _RoomSunMatrix;
 float _RoomSunDepthReady;
 float _RoomSunDepthSize;
-sampler2D _RoomMoverDepth;
+
+#if defined(ROOM_SHADOW_GATHER) && defined(SHADER_API_D3D11)
+    #define ROOM_COMBINED_DEPTH
+    UNITY_DECLARE_TEX2D(_RoomMoverDepth);
+#else
+    sampler2D _RoomMoverDepth;
+#endif
+
 float _RoomMoverReady;
+
+float4 EncodeRoomInk(float3 normal, float inkClass)
+{
+    return float4(normal * 127 + 128, inkClass) / 255;
+}
 
 float RoomLuma(float3 c)
 {
@@ -48,13 +58,11 @@ float3 ToPaintSpace(float3 world)
     return world * _RoomUnit;
 }
 
-// x = 1 while a top-down camera draws, y = height above which the room is cut away.
 void ClipAboveRoomCut(float worldY)
 {
     if (_RoomCut.x > .5) clip(_RoomCut.y - worldY);
 }
 
-// Sun visibility at any world point, read from the static sun depth map (1 = lit).
 float RoomSunVisibility(float3 world, float bias)
 {
     if (_RoomSunDepthReady < .5)
@@ -74,23 +82,34 @@ float RoomSunVisibility(float3 world, float bias)
 
 float RoomSunDepthAt(float2 uv)
 {
-    float d = tex2Dlod(_RoomSunDepth, float4(uv, 0, 0)).r;
+    #if defined(ROOM_COMBINED_DEPTH)
+        return UNITY_SAMPLE_TEX2D_LOD(_RoomMoverDepth, uv, 0).r;
+    #else
+        float room = tex2Dlod(_RoomSunDepth, float4(uv, 0, 0)).r;
+        float mover = tex2Dlod(_RoomMoverDepth, float4(uv, 0, 0)).r;
 
-    return _RoomMoverReady > .5 ? min(d, tex2Dlod(_RoomMoverDepth, float4(uv, 0, 0)).r) : d;
+        return min(room, mover);
+    #endif
 }
 
 float RoomSunCompare(float2 uv, float z)
 {
     float2 p = uv * _RoomSunDepthSize - .5;
     float2 f = frac(p);
-    float2 b = (floor(p) + .5) / _RoomSunDepthSize;
-    float t = 1. / _RoomSunDepthSize;
-    float a = step(z, RoomSunDepthAt(b));
-    float c = step(z, RoomSunDepthAt(b + float2(t, 0)));
-    float d = step(z, RoomSunDepthAt(b + float2(0, t)));
-    float e = step(z, RoomSunDepthAt(b + t));
+    #if defined(ROOM_COMBINED_DEPTH)
+        float4 lit = step(z, _RoomMoverDepth.GatherRed(sampler_RoomMoverDepth, uv));
 
-    return lerp(lerp(a, c, f.x), lerp(d, e, f.x), f.y);
+        return lerp(lerp(lit.w, lit.z, f.x), lerp(lit.x, lit.y, f.x), f.y);
+    #else
+        float2 b = (floor(p) + .5) / _RoomSunDepthSize;
+        float t = 1. / _RoomSunDepthSize;
+        float a = step(z, RoomSunDepthAt(b));
+        float c = step(z, RoomSunDepthAt(b + float2(t, 0)));
+        float d = step(z, RoomSunDepthAt(b + float2(0, t)));
+        float e = step(z, RoomSunDepthAt(b + t));
+
+        return lerp(lerp(a, c, f.x), lerp(d, e, f.x), f.y);
+    #endif
 }
 
 float RoomSunSoft(float3 world, float3 n)
@@ -125,6 +144,7 @@ float RoomSunSoft(float3 world, float3 n)
         }
     }
 
+    UNITY_BRANCH
     if (count < .5)
     {
         return 1;
@@ -134,10 +154,27 @@ float RoomSunSoft(float3 world, float3 n)
     float pen = clamp(gap * .0279 * uvPerMeter, 1.2 / _RoomSunDepthSize, search * 1.3);
     float lit = 0;
 
-    for (int v = 0; v < 7; v++)
-    {
-        for (int u = 0; u < 7; u++)
+    #if defined(ROOM_COMBINED_DEPTH)
+        for (int row = -1; row <= 1; row++)
         {
+            for (int column = -1; column <= 1; column++)
+            {
+                lit += RoomSunCompare(c.xy + mul(turn, float2(column, row)) * pen, z);
+            }
+        }
+
+        UNITY_BRANCH
+        if (lit == 0 || lit == 9) return lit / 9;
+    #endif
+
+    for (uint v = 0; v < 7; v++)
+    {
+        for (uint u = 0; u < 7; u++)
+        {
+            #if defined(ROOM_COMBINED_DEPTH)
+                if (v % 3u == 0u && u % 3u == 0u) continue;
+            #endif
+
             lit += RoomSunCompare(c.xy + mul(turn, (float2(u, v) - 3) / 3) * pen, z);
         }
     }
@@ -155,7 +192,6 @@ float RoomSunShadow(float3 world, float3 n, float unityShadow)
     return RoomSunSoft(world, n);
 }
 
-// Water ripple light thrown up onto the faces above the bench tank.
 float RoomPoolShimmer(float3 p, float3 n)
 {
     if (_RoomPool.w <= 0)
@@ -165,7 +201,8 @@ float RoomPoolShimmer(float3 p, float3 n)
 
     float height = p.y - _RoomPool.y;
 
-    if (height < .08)
+    UNITY_BRANCH
+    if (height < .08 || n.y * 1.2 >= -.1)
     {
         return 0;
     }
@@ -178,6 +215,7 @@ float RoomPoolShimmer(float3 p, float3 n)
     float fall = exp(-dot(q, q) * 2.2 / blur) / blur;
     float face = saturate(-n.y * 1.2 - .1);
 
+    UNITY_BRANCH
     if (fall * face < .003)
     {
         return 0;
@@ -198,7 +236,6 @@ float RoomPoolShimmer(float3 p, float3 n)
     return lines * spots * fall * face * _RoomPool.w * 1.8;
 }
 
-// Every light except the sun: floor/ceiling ambient, window sky panels, sun pools on the floor, lamps.
 float3 RoomIndirect(float3 p, float3 n)
 {
     float3 e = lerp(_RoomAmbBottom.rgb, _RoomAmbTop.rgb, saturate(n.y * .5 + .5));
@@ -237,13 +274,12 @@ float3 RoomIndirect(float3 p, float3 n)
         float d2 = dot(d, d);
         float3 l = d * rsqrt(max(d2, 1e-4));
         float cone = lerp(1, .22 + .78 * smoothstep(.05, .75, l.y), _RoomLampColors[k].w);
-        e += _RoomLampColors[k].rgb * _RoomLamps[k].w * cone * max(dot(n, l) * .8 + .2, 0) / (d2 + .35);
+        e += _RoomLampColors[k].rgb * cone * max(dot(n, l) * .8 + .2, 0) / (d2 + .35);
     }
 
     return e;
 }
 
-// What metal and glaze reflect: floor colour below, wall colour, ceiling colour above, bright bands at windows.
 float3 RoomEnv(float3 r, float3 p)
 {
     float3 e = lerp(_RoomEnvLow.rgb, _RoomEnvMid.rgb, smoothstep(-.35, .05, r.y));

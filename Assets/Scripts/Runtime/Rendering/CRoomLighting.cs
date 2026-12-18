@@ -5,13 +5,18 @@ using UnityEngine.Rendering;
 [ExecuteAlways]
 public class CRoomLighting : MonoBehaviour
 {
+    private const string _SHADOW_GATHER = "ROOM_SHADOW_GATHER";
     private const int _MAX_WINDOWS = 8;
     private const int _MAX_SUN_POOLS = 8;
     private const int _MAX_LAMPS = 14;
     private const int _SUN_DEPTH_SIZE = 2048;
+    private const int _FLOOR_LIGHT_SIZE = 512;
+    private const int _FLOOR_LIGHT_PASS = 1;
     private const float _SUN_MOVE_THRESHOLD = 0.9999f;
     private const float _MOVER_REFRESH_SECONDS = 0.5f;
 
+    private static readonly int _FLOOR_LIGHT_ID = Shader.PropertyToID("_RoomFloorLight");
+    private static readonly int _FLOOR_BOUNDS_ID = Shader.PropertyToID("_RoomFloorBounds");
     private static readonly int _SUN_DIR_ID = Shader.PropertyToID("_RoomSunDir");
     private static readonly int _SUN_COLOR_ID = Shader.PropertyToID("_RoomSunColor");
     private static readonly int _SKY_COLOR_ID = Shader.PropertyToID("_RoomSkyColor");
@@ -45,62 +50,62 @@ public class CRoomLighting : MonoBehaviour
     private static readonly int _SUN_CAPTURE_ID = Shader.PropertyToID("_SunCaptureMatrix");
 
     [Header("햇빛")]
-    [Tooltip("방 안 햇빛의 방향과 그림자를 정하는 해")]
+    [Tooltip("실내 그림자의 방향을 결정하는 광원")]
     [SerializeField] private Light _sun;
     [SerializeField, ColorUsage(false, true)] private Color _sunColor = new Color(1.85f, 1.4738f, 1.0428f);
     [Tooltip("창으로 들어오는 하늘빛")]
     [SerializeField, ColorUsage(false, true)] private Color _skyColor = new Color(2.4746f, 3.0741f, 3.4893f);
-    [Tooltip("위를 보는 면이 받는 은은한 빛")]
+    [Tooltip("위쪽을 향한 면의 환경광")]
     [SerializeField, ColorUsage(false, true)] private Color _ambientTop = new Color(0.9019f, 0.8427f, 0.6842f);
-    [Tooltip("아래를 보는 면이 받는 바닥 되비침")]
+    [Tooltip("아래쪽을 향한 면의 환경광")]
     [SerializeField, ColorUsage(false, true)] private Color _ambientBottom = new Color(0.2997f, 0.1581f, 0.0811f);
-    [Tooltip("바닥에 떨어진 햇빛 자리가 되비추는 빛")]
+    [Tooltip("햇빛이 닿는 바닥의 반사광")]
     [SerializeField, ColorUsage(false, true)] private Color _sunPoolColor = new Color(1.5377f, 0.8945f, 0.3736f);
 
     [Header("창과 실내 조명")]
-    [Tooltip("xyz = 창 가운데, w = 창 넓이")]
+    [Tooltip("XYZ = 창 중심, W = 면적")]
     [SerializeField] private Vector4[] _windows = new Vector4[0];
-    [Tooltip("xyz = 창이 방 안쪽으로 향한 방향, w = 밝기")]
+    [Tooltip("XYZ = 창에서 실내를 향하는 방향, W = 밝기")]
     [SerializeField] private Vector4[] _windowFacings = new Vector4[0];
-    [Tooltip("xyz = 바닥에 떨어진 햇빛 자리 가운데, w = 넓이")]
+    [Tooltip("XYZ = 바닥에 비친 햇빛의 중심, W = 면적")]
     [SerializeField] private Vector4[] _sunPools = new Vector4[0];
-    [Tooltip("xyz = 조명 위치, w = 세기")]
+    [Tooltip("XYZ = 조명 위치, W = 강도")]
     [SerializeField] private Vector4[] _lamps = new Vector4[0];
-    [Tooltip("rgb = 조명 색, w = 1이면 갓이 있어 아래쪽을 더 밝힘")]
+    [Tooltip("RGB = 조명 색상, W = 아래쪽으로 빛을 집중하는 비율")]
     [SerializeField] private Vector4[] _lampColors = new Vector4[0];
 
-    [Header("되비침")]
-    [Tooltip("금속·유약이 아래쪽으로 비추는 바닥 색")]
+    [Header("환경 반사")]
+    [Tooltip("바닥 반사색")]
     [SerializeField, ColorUsage(false, true)] private Color _reflectLow = new Color(0.127f, 0.0526f, 0.0225f);
-    [Tooltip("금속·유약이 옆으로 비추는 벽 색")]
+    [Tooltip("벽 반사색")]
     [SerializeField, ColorUsage(false, true)] private Color _reflectMiddle = new Color(0.6023f, 0.4707f, 0.2789f);
-    [Tooltip("금속·유약이 위쪽으로 비추는 천장 색")]
+    [Tooltip("천장 반사색")]
     [SerializeField, ColorUsage(false, true)] private Color _reflectHigh = new Color(0.8843f, 0.8308f, 0.7013f);
 
     [Header("명암")]
-    [Tooltip("밝기를 계단처럼 나누는 정도")]
+    [Tooltip("명암 단계의 선명도")]
     [SerializeField, Range(0f, 1f)] private float _band = 1f;
-    [Tooltip("그늘을 하늘빛으로 식히는 정도")]
+    [Tooltip("그림자에 푸른색을 더하는 강도")]
     [SerializeField, Range(0f, 1f)] private float _shadowCool = 1f;
 
-    [Header("작업대 물빛")]
-    [Tooltip("xyz = 수면 가운데(빛 좌표), w = 위쪽 면에 일렁이는 물빛 세기")]
+    [Header("수조 굴절광")]
+    [Tooltip("XYZ = 조명 좌표계의 수면 중심, W = 굴절광 강도")]
     [SerializeField] private Vector4 _poolCenter;
-    [Tooltip("xy = 수조 긴 축 방향, zw = 수조 반 크기(빛 좌표)")]
+    [Tooltip("XY = 수조의 긴 축 방향, ZW = 조명 좌표계에서 각 축 길이의 절반")]
     [SerializeField] private Vector4 _poolShape = new Vector4(0f, -1f, 2f, 2f);
 
     [Header("공간")]
     [Tooltip("월드 좌표를 조명 계산 좌표로 변환하는 배율")]
     [SerializeField, Min(0.01f)] private float _roomUnit = 0.9368f;
-    [Tooltip("햇빛 줄기와 실내 공기를 그릴 실내 공간(월드)")]
+    [Tooltip("빛줄기와 안개를 계산할 월드 공간 범위")]
     [SerializeField] private Bounds _interior =
         new Bounds(new Vector3(-6.2f, 2.9f, -0.47f), new Vector3(19f, 5.8f, 13.2f));
 
-    [Header("햇빛 그림자 지도")]
+    [Header("실내 그림자 맵")]
     [SerializeField] private Shader _sunDepthShader;
-    [Tooltip("방 밖에 있지만 햇빛을 가리는 물체(작업대 기계 등)")]
+    [Tooltip("기본 목록 외에 그림자 맵에 포함할 렌더러")]
     [SerializeField] private Renderer[] _extraSunBlockers = new Renderer[0];
-    [Tooltip("그림자 지도가 덮는 상자를 방 물체보다 넓히는 거리(m)")]
+    [Tooltip("그림자 맵의 경계 여백(m)")]
     [SerializeField, Min(0f)] private float _sunDepthPadding = 0.1f;
 
     private readonly Vector4[] _windowBuffer = new Vector4[_MAX_WINDOWS];
@@ -108,10 +113,16 @@ public class CRoomLighting : MonoBehaviour
     private readonly Vector4[] _sunPoolBuffer = new Vector4[_MAX_SUN_POOLS];
     private readonly Vector4[] _lampBuffer = new Vector4[_MAX_LAMPS];
     private readonly Vector4[] _lampColorBuffer = new Vector4[_MAX_LAMPS];
+    private readonly List<Material> _sharedMaterials = new List<Material>();
     private readonly List<Renderer> _sunBlockers = new List<Renderer>();
     private readonly List<MeshRenderer> _childRenderers = new List<MeshRenderer>();
     private RenderTexture _sunDepth;
+    private RenderTexture _floorLight;
     private Material _sunDepthMaterial;
+    private bool _blendDepth;
+    private bool _combineDepth;
+    private int _restoreStart;
+    private int _restoreEnd;
     private CommandBuffer _sunCommands;
     private Vector3 _sunForward;
     private readonly List<Renderer> _movers = new List<Renderer>();
@@ -121,17 +132,25 @@ public class CRoomLighting : MonoBehaviour
     private Bounds _sunBounds;
     private bool _sunCaptureReady;
     private float _nextMoverRefresh;
+    private Renderer[] _renderers;
+    private bool _lightingDirty;
 
-    /// <summary>햇빛 줄기와 실내 공기를 그릴 실내 공간(월드).</summary>
     public Bounds Interior => _interior;
 
-    /// <summary>빛 계산 좌표 배율(빛 좌표 = 월드 × 배율).</summary>
     public float RoomUnit => _roomUnit;
+
+    internal Renderer[] Renderers => _renderers;
 
     private void OnEnable()
     {
+        _lightingDirty = true;
         PushGlobals();
         RenderSunDepth();
+    }
+
+    private void OnValidate()
+    {
+        _lightingDirty = true;
     }
 
     private void Update()
@@ -140,7 +159,7 @@ public class CRoomLighting : MonoBehaviour
 
         bool sunMoved = _sun != null && Vector3.Dot(_sun.transform.forward, _sunForward) < _SUN_MOVE_THRESHOLD;
 
-        if (sunMoved) RenderSunDepth();
+        if (sunMoved || (_sunDepth != null && !_sunDepth.IsCreated())) RenderSunDepth();
     }
 
     private void LateUpdate()
@@ -150,9 +169,12 @@ public class CRoomLighting : MonoBehaviour
 
     private void OnDisable()
     {
+        if (_combineDepth) Shader.DisableKeyword(_SHADOW_GATHER);
+
         Shader.SetGlobalFloat(_ACTIVE_ID, 0f);
         Shader.SetGlobalFloat(_MOVER_READY_ID, 0f);
         _sunCaptureReady = false;
+        _renderers = null;
 
         if (_moverCommands != null)
         {
@@ -175,6 +197,15 @@ public class CRoomLighting : MonoBehaviour
             _sunCommands = null;
         }
 
+        Shader.SetGlobalVector(_FLOOR_BOUNDS_ID, Vector4.zero);
+
+        if (_floorLight != null)
+        {
+            _floorLight.Release();
+            ReleaseObject(_floorLight);
+            _floorLight = null;
+        }
+
         if (_sunDepth != null)
         {
             _sunDepth.Release();
@@ -193,6 +224,15 @@ public class CRoomLighting : MonoBehaviour
     {
         Vector3 toSun = _sun != null ? -_sun.transform.forward : Vector3.up;
         Shader.SetGlobalVector(_SUN_DIR_ID, toSun);
+
+        if (!_lightingDirty)
+        {
+            if (_floorLight != null && !_floorLight.IsCreated()) RenderFloorLight();
+
+            return;
+        }
+
+        _lightingDirty = false;
         Shader.SetGlobalVector(_SUN_COLOR_ID, (Vector4)_sunColor);
         Shader.SetGlobalVector(_SKY_COLOR_ID, (Vector4)_skyColor);
         Shader.SetGlobalVector(_AMB_TOP_ID, (Vector4)_ambientTop);
@@ -202,11 +242,18 @@ public class CRoomLighting : MonoBehaviour
         Shader.SetGlobalVector(_ENV_MID_ID, (Vector4)_reflectMiddle);
         Shader.SetGlobalVector(_ENV_HIGH_ID, (Vector4)_reflectHigh);
 
-        // 전역 배열은 처음 넣은 길이로 고정되므로 항상 셰이더 최대 길이로 채워 넣는다.
         int windowCount = Mathf.Min(CopyPadded(_windows, _windowBuffer),
             CopyPadded(_windowFacings, _windowFacingBuffer));
         int poolCount = CopyPadded(_sunPools, _sunPoolBuffer);
         int lampCount = Mathf.Min(CopyPadded(_lamps, _lampBuffer), CopyPadded(_lampColors, _lampColorBuffer));
+
+        for (int i = 0; i < lampCount; i++)
+        {
+            Vector4 color = _lampColorBuffer[i];
+            float intensity = _lampBuffer[i].w;
+            _lampColorBuffer[i] = new Vector4(color.x * intensity, color.y * intensity, color.z * intensity, color.w);
+        }
+
         Shader.SetGlobalVectorArray(_WINDOWS_ID, _windowBuffer);
         Shader.SetGlobalVectorArray(_WINDOW_NORMALS_ID, _windowFacingBuffer);
         Shader.SetGlobalVectorArray(_PATCHES_ID, _sunPoolBuffer);
@@ -222,9 +269,42 @@ public class CRoomLighting : MonoBehaviour
         Shader.SetGlobalFloat(_SHADOW_COOL_ID, _shadowCool);
         Shader.SetGlobalFloat(_UNIT_ID, _roomUnit);
         Shader.SetGlobalFloat(_ACTIVE_ID, 1f);
+        RenderFloorLight();
 
-        // 위에서 보는 카메라만 그리는 동안 켠다(CScreenFinish).
         Shader.SetGlobalVector(_CUT_ID, Vector4.zero);
+    }
+
+    private void RenderFloorLight()
+    {
+        Shader.SetGlobalVector(_FLOOR_BOUNDS_ID, Vector4.zero);
+
+        if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null ||
+            !SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.ARGBHalf)) return;
+
+        Material material = GetSunDepthMaterial();
+        Vector3 size = _interior.size;
+
+        if (material == null || material.passCount <= _FLOOR_LIGHT_PASS || size.x <= 0f || size.z <= 0f) return;
+
+        if (_floorLight == null)
+        {
+            _floorLight = new RenderTexture(_FLOOR_LIGHT_SIZE, _FLOOR_LIGHT_SIZE, 0,
+                RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear)
+            {
+                name = "Room Floor Light",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+                hideFlags = HideFlags.HideAndDontSave
+            };
+        }
+
+        Vector3 min = _interior.min;
+        Vector4 bounds = new Vector4(min.x, min.z, size.x, size.z);
+        Shader.SetGlobalVector(_FLOOR_BOUNDS_ID, bounds);
+        RenderTexture previous = RenderTexture.active;
+        Graphics.Blit(null, _floorLight, material, _FLOOR_LIGHT_PASS);
+        RenderTexture.active = previous;
+        Shader.SetGlobalTexture(_FLOOR_LIGHT_ID, _floorLight);
     }
 
     private static int CopyPadded(Vector4[] source, Vector4[] target)
@@ -286,6 +366,8 @@ public class CRoomLighting : MonoBehaviour
         Shader.SetGlobalFloat(_SUN_DEPTH_SIZE_ID, _sunDepth.width);
         Shader.SetGlobalMatrix(_SUN_MATRIX_ID, capture);
         Shader.SetGlobalFloat(_SUN_DEPTH_READY_ID, 1f);
+        _restoreStart = 0;
+        _restoreEnd = _SUN_DEPTH_SIZE;
         _sunCapture = capture;
         _sunBounds = bounds;
         _sunCaptureReady = true;
@@ -298,6 +380,7 @@ public class CRoomLighting : MonoBehaviour
 
         if (material == null)
         {
+            _renderers = null;
             Shader.SetGlobalFloat(_MOVER_READY_ID, 0f);
 
             return;
@@ -312,13 +395,35 @@ public class CRoomLighting : MonoBehaviour
         _moverDepth = EnsureDepthTarget(_moverDepth, "Room Mover Depth");
         _moverCommands ??= new CommandBuffer { name = "Room Mover Depth" };
         _moverCommands.Clear();
+
+        if (_combineDepth)
+        {
+            if (!_moverDepth.IsCreated() || _restoreEnd - _restoreStart >= _SUN_DEPTH_SIZE)
+            {
+                _moverCommands.CopyTexture(_sunDepth, _moverDepth);
+            }
+
+            else if (_restoreEnd > _restoreStart)
+            {
+                _moverCommands.CopyTexture(_sunDepth, 0, 0, _restoreStart, 0, _restoreEnd - _restoreStart,
+                    _SUN_DEPTH_SIZE, _moverDepth, 0, 0, _restoreStart, 0);
+            }
+
+            _restoreStart = _SUN_DEPTH_SIZE;
+            _restoreEnd = 0;
+        }
+
         _moverCommands.SetRenderTarget(_moverDepth);
-        _moverCommands.ClearRenderTarget(true, true, Color.white);
+
+        if (!_combineDepth) _moverCommands.ClearRenderTarget(true, true, Color.white);
+
         _moverCommands.SetGlobalMatrix(_SUN_CAPTURE_ID, _sunCapture);
 
         foreach (Renderer mover in _movers)
         {
             if (mover == null || !CastsSunShadow(mover)) continue;
+
+            if (_combineDepth) IncludeShadow(mover.bounds);
 
             int submeshCount = GetSubmeshCount(mover);
 
@@ -333,12 +438,24 @@ public class CRoomLighting : MonoBehaviour
         Shader.SetGlobalFloat(_MOVER_READY_ID, 1f);
     }
 
+    private void IncludeShadow(Bounds bounds)
+    {
+        Vector3 axis = _sunCapture.GetRow(0);
+        Vector3 offset = Vector3.Scale(axis, bounds.extents);
+        float radius = Mathf.Abs(offset.x) + Mathf.Abs(offset.y) + Mathf.Abs(offset.z);
+        float center = Vector3.Dot(axis, bounds.center) + _sunCapture.m03;
+        int start = Mathf.FloorToInt((center - radius) * _SUN_DEPTH_SIZE) - 1;
+        int end = Mathf.CeilToInt((center + radius) * _SUN_DEPTH_SIZE) + 1;
+        _restoreStart = Mathf.Max(0, Mathf.Min(_restoreStart, start));
+        _restoreEnd = Mathf.Min(_SUN_DEPTH_SIZE, Mathf.Max(_restoreEnd, end));
+    }
+
     private void CollectMovers()
     {
         _movers.Clear();
-        Renderer[] all = FindObjectsByType<Renderer>(FindObjectsSortMode.None);
+        _renderers = FindObjectsByType<Renderer>(FindObjectsInactive.Include, FindObjectsSortMode.None);
 
-        foreach (Renderer candidate in all)
+        foreach (Renderer candidate in _renderers)
         {
             bool mesh = candidate is MeshRenderer || candidate is SkinnedMeshRenderer;
 
@@ -350,7 +467,6 @@ public class CRoomLighting : MonoBehaviour
         }
     }
 
-    // 그림자를 드리우는 방 물체만 넣는다(창 유리·물처럼 그림자를 끈 것은 햇빛을 통과시킴).
     private void CollectSunBlockers()
     {
         _sunBlockers.Clear();
@@ -358,22 +474,24 @@ public class CRoomLighting : MonoBehaviour
 
         foreach (MeshRenderer child in _childRenderers)
         {
-            if (CastsSunShadow(child)) _sunBlockers.Add(child);
+            if (CastsSunShadow(child) && GetSubmeshCount(child) > 0) _sunBlockers.Add(child);
         }
 
         foreach (Renderer extra in _extraSunBlockers)
         {
-            if (extra != null && CastsSunShadow(extra)) _sunBlockers.Add(extra);
+            if (extra == null || !CastsSunShadow(extra) || GetSubmeshCount(extra) == 0) continue;
+
+            _sunBlockers.Add(extra);
         }
     }
 
     private static bool CastsSunShadow(Renderer renderer)
     {
         return renderer.enabled && renderer.gameObject.activeInHierarchy
-            && renderer.shadowCastingMode != ShadowCastingMode.Off && GetSubmeshCount(renderer) > 0;
+            && renderer.shadowCastingMode != ShadowCastingMode.Off;
     }
 
-    private static int GetSubmeshCount(Renderer renderer)
+    private int GetSubmeshCount(Renderer renderer)
     {
         if (renderer is SkinnedMeshRenderer skinned)
         {
@@ -382,13 +500,18 @@ public class CRoomLighting : MonoBehaviour
 
         if (renderer.TryGetComponent(out MeshFilter filter) && filter.sharedMesh != null)
         {
-            return filter.sharedMesh.subMeshCount;
+            int count = filter.sharedMesh.subMeshCount;
+
+            if (!renderer.isPartOfStaticBatch) return count;
+
+            renderer.GetSharedMaterials(_sharedMaterials);
+
+            return Mathf.Min(count, _sharedMaterials.Count);
         }
 
         return 0;
     }
 
-    // 월드 → 해 쪽에서 본 상자: xy = 그림자 지도 uv, z = 해에서 멀어지는 깊이(0~1).
     private static Matrix4x4 BuildSunMatrix(Bounds bounds, Vector3 sunForward)
     {
         Vector3 up = Mathf.Abs(sunForward.y) > 0.99f ? Vector3.forward : Vector3.up;
@@ -417,14 +540,15 @@ public class CRoomLighting : MonoBehaviour
         _sunDepth = EnsureDepthTarget(_sunDepth, "Room Sun Depth");
     }
 
-    private static RenderTexture EnsureDepthTarget(RenderTexture target, string targetName)
+    private RenderTexture EnsureDepthTarget(RenderTexture target, string targetName)
     {
         if (target != null) return target;
 
         RenderTextureFormat format = SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.RFloat)
             ? RenderTextureFormat.RFloat
             : RenderTextureFormat.RHalf;
-        target = new RenderTexture(_SUN_DEPTH_SIZE, _SUN_DEPTH_SIZE, 24, format, RenderTextureReadWrite.Linear)
+        int depthBits = _blendDepth ? 0 : 24;
+        target = new RenderTexture(_SUN_DEPTH_SIZE, _SUN_DEPTH_SIZE, depthBits, format, RenderTextureReadWrite.Linear)
         {
             name = targetName,
             filterMode = FilterMode.Point,
@@ -448,6 +572,20 @@ public class CRoomLighting : MonoBehaviour
 
         _sunDepthMaterial = new Material(shader) { hideFlags = HideFlags.HideAndDontSave };
         _sunDepthMaterial.SetFloat("_Cull", (float)CullMode.Off);
+        _blendDepth = SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.RFloat)
+            && SystemInfo.SupportsBlendingOnRenderTextureFormat(RenderTextureFormat.RFloat);
+
+        if (_blendDepth)
+        {
+            _sunDepthMaterial.SetInt("_DepthOp", (int)BlendOp.Min);
+            _sunDepthMaterial.SetInt("_DstBlend", (int)BlendMode.One);
+        }
+
+        _combineDepth = _blendDepth && SystemInfo.graphicsDeviceType == GraphicsDeviceType.Direct3D11
+            && SystemInfo.graphicsShaderLevel >= 45
+            && (SystemInfo.copyTextureSupport & CopyTextureSupport.Basic) != 0;
+
+        if (_combineDepth) Shader.EnableKeyword(_SHADOW_GATHER);
 
         return _sunDepthMaterial;
     }
@@ -455,6 +593,7 @@ public class CRoomLighting : MonoBehaviour
     private static void ReleaseObject(Object target)
     {
         if (Application.isPlaying) Destroy(target);
+
         else DestroyImmediate(target);
     }
 }
