@@ -5108,8 +5108,12 @@ MonoBehaviour:
   _catchLeadTime: 0.12
   _catchSpeedRange: {x: 0.96, y: 2.56}
   _titleUiPrefab: {fileID: 2655592622068949110, guid: 9916bd878d004ee4f81ef67237870c1b, type: 3}
+  _titleForeground:
+  - {fileID: 336341296}
+  - {fileID: 224773662}
   _titleCameraOffset: {x: 4.5, y: 2.4, z: -2.1}
   _titleCameraSize: 2.1
+  _titleNearClip: {x: 0.16, y: 0.43}
   _titleStandBack: 0.22
   _titleTransitionTime: 1.35
   _showDebugMenuBoard: 0

@@ -76,13 +76,17 @@ public class CCafeOtter : MonoBehaviour
 
     [Header("타이틀")]
     [SerializeField] private Canvas _titleUiPrefab;
+    [SerializeField] private Renderer[] _titleForeground = System.Array.Empty<Renderer>();
     [SerializeField] private Vector3 _titleCameraOffset = new Vector3(4.5f, 2.4f, -2.1f);
     [SerializeField, Min(0.1f)] private float _titleCameraSize = 2.1f;
+    [SerializeField] private Vector2 _titleNearClip; // X: upward slope; Y: distance (zero disables).
     [SerializeField, Min(0f)] private float _titleStandBack = 0.22f;
     [SerializeField, Min(0.1f)] private float _titleTransitionTime = 1.35f;
 
+    private readonly List<Renderer> _hiddenTitleForeground = new List<Renderer>();
     private readonly List<CCustomer> _afterHoursGuests = new List<CCustomer>();
     private readonly List<CCustomerActor> _afterHoursActors = new List<CCustomerActor>(2);
+    private float _titleProjectionAspect;
     private EMode _mode;
     private float _floorY;
     private Vector3 _station;
@@ -256,6 +260,8 @@ public class CCafeOtter : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (_titleProjectionAspect > 0f && _workCamera != null) _workCamera.ResetProjectionMatrix();
+        RestoreTitleForeground();
         if (_nightFade != null) Destroy(_nightFade.gameObject);
         ClearAfterHoursGuests();
         _businessUI?.RecipeBook?.Close();
@@ -267,6 +273,8 @@ public class CCafeOtter : MonoBehaviour
     {
         if (_mode == EMode.Title)
         {
+            if (_titleNearClip.y > 0f && !Mathf.Approximately(_titleProjectionAspect, _workCamera.aspect))
+                ApplyTitleProjection();
             if (_titleSaveSlots?.IsOpen == true && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
                 _titleSaveSlots.Cancel();
             return;
@@ -387,6 +395,7 @@ public class CCafeOtter : MonoBehaviour
     private void ShowTitle()
     {
         _mode = EMode.Title;
+        HideTitleForeground();
         CSoundManager.Instance?.PlayBGM(EBackgroundSound.Title);
         if (_businessUI != null) _businessUI.gameObject.SetActive(false);
 
@@ -404,6 +413,7 @@ public class CCafeOtter : MonoBehaviour
         cameraTransform.SetPositionAndRotation(focus + _titleCameraOffset,
             Quaternion.LookRotation(-_titleCameraOffset));
         _workCamera.orthographicSize = _titleCameraSize;
+        if (_titleNearClip.y > 0f) ApplyTitleProjection();
         _hallCamera.gameObject.SetActive(false);
         _workCamera.gameObject.SetActive(true);
 
@@ -413,6 +423,34 @@ public class CCafeOtter : MonoBehaviour
         if (CGameManager.Instance?.SupportsSaveSlots == true)
             _titleSaveSlots = new CTitleSaveSlots(start, DescribeSaveSlot, visible =>
                 _audioSettings?.SetEntryVisible(!visible));
+    }
+
+    private void ApplyTitleProjection()
+    {
+        _workCamera.ResetProjectionMatrix();
+        _titleProjectionAspect = _workCamera.aspect;
+        // Keep the pool edge in shot while clipping the cabinet below it.
+        Vector4 nearPlane = new Vector4(0f, _titleNearClip.x, -1f, -_titleNearClip.y);
+        _workCamera.projectionMatrix = _workCamera.CalculateObliqueMatrix(nearPlane);
+    }
+
+    private void HideTitleForeground()
+    {
+        foreach (Renderer renderer in _titleForeground)
+        {
+            if (renderer == null || renderer.forceRenderingOff) continue;
+            renderer.forceRenderingOff = true;
+            _hiddenTitleForeground.Add(renderer);
+        }
+    }
+
+    private void RestoreTitleForeground()
+    {
+        foreach (Renderer renderer in _hiddenTitleForeground)
+        {
+            if (renderer != null) renderer.forceRenderingOff = false;
+        }
+        _hiddenTitleForeground.Clear();
     }
 
     private string DescribeSaveSlot(int slot)
@@ -454,6 +492,11 @@ public class CCafeOtter : MonoBehaviour
 
     private IEnumerator EnterHallFromTitle()
     {
+        if (_titleProjectionAspect > 0f)
+        {
+            _workCamera.ResetProjectionMatrix();
+            _titleProjectionAspect = 0f;
+        }
         // 홀 카메라의 추적 컴포넌트만 먼저 켜서 도착할 구도를 받아옴
         _hallCamera.enabled = false;
         _hallCamera.gameObject.SetActive(true);
@@ -463,6 +506,7 @@ public class CCafeOtter : MonoBehaviour
 
         yield return BlendWorkCamera(hallPose, hallProjection, Mathf.Max(0.1f, _titleTransitionTime));
         ReturnToHall();
+        RestoreTitleForeground();
         _hallCamera.enabled = true;
         _workCamera.transform.SetPositionAndRotation(_workCameraPose.position, _workCameraPose.rotation);
         _workCamera.orthographicSize = _workCameraSize;
