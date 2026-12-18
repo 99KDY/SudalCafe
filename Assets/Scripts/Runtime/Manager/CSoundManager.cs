@@ -67,6 +67,15 @@ public class CSoundManager : MonoBehaviour
     private EBackgroundSound _lastBackGround = EBackgroundSound.None;
     private EBackgroundSound _currentBackGround = EBackgroundSound.None;
 
+    private CBusinessBand _businessBand;
+    private CBusinessMusicCatalog _musicCatalog;
+    private CBusinessTrack _selectedBusinessTrack;
+    private CBusinessTrack _playingBusinessTrack;
+    private readonly List<CBusinessTrack> _releaseWhenReady = new List<CBusinessTrack>();
+
+    public IReadOnlyList<CBusinessTrack> BusinessTracks =>
+        _musicCatalog != null ? _musicCatalog.Tracks : Array.Empty<CBusinessTrack>();
+    public CBusinessTrack SelectedBusinessTrack => _selectedBusinessTrack;
     private float _fadeFactor = 1.0f;
 
     private float _bgmLevel = DefaultVolume;
@@ -87,6 +96,9 @@ public class CSoundManager : MonoBehaviour
         Instance = this;
         DontDestroyOnLoad(gameObject);
         ResetDictionary();
+        _musicCatalog = Resources.Load<CBusinessMusicCatalog>("Sound/Background/BusinessMusicCatalog");
+        foreach (CBusinessTrack track in BusinessTracks)
+            if (track != null && TrySelectBusinessTrack(track.Id)) break;
         if (!_seDict.TryGetValue(EEffectSound.FeverStart, out var fever) || fever.audioClip == null)
         {
             AudioClip chime = Resources.Load<AudioClip>("Sound/Effect/FeverStart");
@@ -103,7 +115,11 @@ public class CSoundManager : MonoBehaviour
         BindVolumeSliders(_bgmSlider, _seSlider);
     }
 
-    private void Start() => SetVolume();
+    private void Start()
+    {
+        if (_bgmSource != null) _businessBand = new CBusinessBand(_bgmSource, _bgmSource.transform);
+        SetVolume();
+    }
 
     private void OnDestroy()
     {
@@ -132,7 +148,9 @@ public class CSoundManager : MonoBehaviour
             _lastBackGround = _currentBackGround;
             StartBackgroundTrack(_currentBackGround);
         }
-        else if (_lastBackGround != _currentBackGround)
+        else if (_lastBackGround != _currentBackGround
+            || (_currentBackGround == EBackgroundSound.CafeOpen && _selectedBusinessTrack != _playingBusinessTrack
+                && _selectedBusinessTrack?.IsReady == true))
         {
             if (_fadeFactor > 0.0f)
             {
@@ -156,6 +174,10 @@ public class CSoundManager : MonoBehaviour
                 _fadeFactor = 1.0f;
             }
         }
+        _businessBand?.Update();
+        for (int i = _releaseWhenReady.Count - 1; i >= 0; i--)
+            if (_releaseWhenReady[i].TryReleaseExcept(_selectedBusinessTrack, _playingBusinessTrack))
+                _releaseWhenReady.RemoveAt(i);
         SetVolume();
     }
 
@@ -193,17 +215,27 @@ public class CSoundManager : MonoBehaviour
     {
         if (_bgmSource == null) return;
 
+        _businessBand?.Stop();
         _bgmSource.Stop();
+        CBusinessTrack previous = _playingBusinessTrack;
+        _playingBusinessTrack = null;
+        _bgmSource.clip = null;
+        ReleaseBusinessTrack(previous);
         if (!_bgmDict.TryGetValue(soundType, out var bgm))
         {
-            _bgmSource.clip = null;
             return;
         }
 
-        _bgmSource.clip = bgm.audioClip;
-        _bgmSource.volume = Mathf.Clamp01(bgm.volume);
+        CBusinessTrack track = soundType == EBackgroundSound.CafeOpen && bgm.loop
+            && _selectedBusinessTrack?.IsReady == true ? _selectedBusinessTrack : null;
+        _playingBusinessTrack = track;
+        _bgmSource.clip = track?.Backing ?? bgm.audioClip;
+        _bgmSource.volume = Mathf.Clamp01(bgm.volume * (track?.VolumeScale ?? 1f));
         _bgmSource.loop = bgm.loop;
-        _bgmSource.Play();
+        if (track != null && _businessBand != null)
+            _businessBand.PlayAligned(_bgmSource, track);
+        else
+            _bgmSource.Play();
     }
 
     private void SetVolume()
@@ -365,6 +397,34 @@ public class CSoundManager : MonoBehaviour
             CLogger.Error($"사운드 없음 - {soundType}");
         }
     }
+
+    // The gramophone UI can list BusinessTracks and select by stable ID.
+    // The settings preview and game both use the same player.
+    public bool TrySelectBusinessTrack(string id)
+    {
+        CBusinessTrack next = _musicCatalog?.Find(id);
+        if (next == null || next.Backing.loadState == AudioDataLoadState.Failed) return false;
+        if (_selectedBusinessTrack == next) return true;
+
+        CBusinessTrack previous = _selectedBusinessTrack;
+        _selectedBusinessTrack = next;
+        next.Prepare();
+        ReleaseBusinessTrack(previous);
+        return true;
+    }
+
+    private void ReleaseBusinessTrack(CBusinessTrack track)
+    {
+        if (track == null || track == _selectedBusinessTrack || track == _playingBusinessTrack) return;
+        if (!track.TryReleaseExcept(_selectedBusinessTrack, _playingBusinessTrack) && !_releaseWhenReady.Contains(track))
+            _releaseWhenReady.Add(track);
+    }
+
+    public bool IsBandInstrumentEnabled(EBandInstrument instrument)
+        => _businessBand?.IsEnabled(instrument) == true;
+
+    public void SetBandInstrumentEnabled(EBandInstrument instrument, bool enabled)
+        => _businessBand?.SetEnabled(instrument, enabled);
 
     public void StopBGM()
     {
