@@ -18,7 +18,7 @@ Shader "SudalCafe/RoastHouse/Bench Water"
     }
     SubShader
     {
-        Tags { "RenderType"="Opaque" }
+        Tags { "RenderType"="Opaque" "Queue"="Geometry-1" }
 
         Pass
         {
@@ -31,6 +31,9 @@ Shader "SudalCafe/RoastHouse/Bench Water"
             #include "RoomLight.cginc"
 
             #define WAVE_COUNT 24
+
+            static const float RIM_WIDTH = .03;
+            static const float RIM_WAVE_SCALE = 2.5;
 
             float4 _DeepColor;
             float4 _Clarity;
@@ -62,6 +65,9 @@ Shader "SudalCafe/RoastHouse/Bench Water"
                 float3 world : TEXCOORD1;
                 float3 faceNormal : TEXCOORD2;
                 float4 waterLight : TEXCOORD3;
+            #if defined(_FACE_SIDE)
+                float rimDepth : TEXCOORD4;
+            #endif
             };
 
             float2 WaveSlope(float2 p, float t)
@@ -301,7 +307,12 @@ Shader "SudalCafe/RoastHouse/Bench Water"
                 float g = .55;
                 float mu = dot(rd, sunIn);
                 float phase = (1 - g * g) / pow(1 + g * g - 2 * g * mu, 1.5);
+            #if defined(SHADER_API_MOBILE)
+                const int steps = 6;
+            #else
                 const int steps = 12;
+            #endif
+
                 float dt = t0 / steps;
                 float jitter = frac(52.9829189 * frac(dot(pixel, float2(.06711056, .00583715))));
                 float3 extinction = k + .8 * _Scatter;
@@ -354,6 +365,7 @@ Shader "SudalCafe/RoastHouse/Bench Water"
                                     (1 - t1Transmit);
                     col = lerp(above, mirror, f);
                 }
+
                 else
                 {
                     col = ShadeEnd(hit, nrm, kind, rd, sunLocal);
@@ -370,6 +382,17 @@ Shader "SudalCafe/RoastHouse/Bench Water"
                 o.world = mul(unity_ObjectToWorld, v.vertex).xyz;
                 o.faceNormal = normalize(v.normal);
                 o.waterLight = float4(IndirectAt(float3(0, 0, 0), float3(0, 1, 0)) * .4, SunAverage());
+
+            #if defined(_FACE_SIDE)
+                float amplitude = 0;
+
+                for (int k = 0; k < WAVE_COUNT; k++)
+                {
+                    amplitude += _Waves[k].w;
+                }
+
+                o.rimDepth = amplitude * abs(_WaveAmp) * RIM_WAVE_SCALE + RIM_WIDTH;
+            #endif
 
                 return o;
             }
@@ -394,8 +417,14 @@ Shader "SudalCafe/RoastHouse/Bench Water"
                 col = lerp(col, min(RoomEnv(reflected, paint), 2.2) * .7, f * .7);
 
                 float along = abs(faceN.x) > .5 ? p.z : p.x;
-                float d = -p.y + WaveHeight(p.xz, _WaterTime) * 2.5;
-                clip(d);
+                float d = -p.y;
+
+                UNITY_BRANCH
+                if (d < i.rimDepth)
+                {
+                    d += WaveHeight(p.xz, _WaterTime) * RIM_WAVE_SCALE;
+                    clip(d);
+                }
 
                 UNITY_BRANCH
                 if (d < .008)
@@ -404,7 +433,7 @@ Shader "SudalCafe/RoastHouse/Bench Water"
                     col = lerp(col, rim, (1 - smoothstep(0, .008, d)) * .85);
                 }
 
-                col *= lerp(.8, 1, smoothstep(.008, .03, d));
+                col *= lerp(.8, 1, smoothstep(.008, RIM_WIDTH, d));
                 float edge = min(_WaterHalf.x - abs(along), _WaterHalf.y + p.y);
 
                 UNITY_BRANCH
@@ -430,14 +459,19 @@ Shader "SudalCafe/RoastHouse/Bench Water"
                 float3 env = min(RoomEnv(LocalToWorldDir(r), paint), 2.2) * .75;
                 float3 col = lerp(under, env, f);
 
-                float vis = SunVisibility(i.world);
                 float3 n2 = normalize(float3(-g.x - gs.x * .25, 1, -g.y - gs.y * .25));
                 float rs = max(dot(r, sunLocal), 0);
                 float highlight = pow(rs, 2500) * 1.6 + pow(rs, 250) * .08;
                 float2 cell = floor(p.xz * 80);
                 float twinkle = step(.6, Hash21(cell + floor(t * 7 + Hash21(cell) * 7)));
                 float spark = smoothstep(.993, .999, dot(reflect(-v, n2), sunLocal)) * twinkle * 5;
-                col += _RoomSunColor.rgb * vis * (highlight + spark) * (f * 3 + .3);
+
+                UNITY_BRANCH
+                if (highlight + spark > 0)
+                {
+                    float vis = SunVisibility(i.world);
+                    col += _RoomSunColor.rgb * vis * (highlight + spark) * (f * 3 + .3);
+                }
 
                 float e = min(_WaterHalf.x - abs(p.x), _WaterHalf.z - abs(p.z));
                 col = lerp(col, col * 1.35 + _CausticColor.rgb * .08, 1 - smoothstep(.006, .02, e));

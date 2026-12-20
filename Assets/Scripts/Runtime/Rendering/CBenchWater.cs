@@ -9,6 +9,8 @@ public class CBenchWater : MonoBehaviour
     private const int _WAVE_SEED = 5;
     private const float _WAVE_HEIGHT_PER_LENGTH = 0.0045f;
     private const float _CAUSTIC_SHIFT = 1.6f;
+    private const int _MOBILE_CAUSTIC_RESOLUTION = 512;
+    private const int _MOBILE_CAUSTIC_GRID = 192;
 
     private static readonly int _WAVES_ID = Shader.PropertyToID("_Waves");
     private static readonly int _WAVE_AMP_ID = Shader.PropertyToID("_WaveAmp");
@@ -41,7 +43,7 @@ public class CBenchWater : MonoBehaviour
     [Header("물빛")]
     [Tooltip("물속에서 흩어지는 빛 색")]
     [SerializeField] private Color _scatterColor = new Color32(0x40, 0xb4, 0xdc, 0xff);
-    [Tooltip("빛이 물 1 m 를 지나고 남는 색(맑기)")]
+    [Tooltip("물속을 1m 통과한 빛의 색상")]
     [SerializeField] private Color _clarityColor = new Color32(0x9f, 0xe2, 0xf4, 0xff);
     [Tooltip("수조 바닥 모래 색")]
     [SerializeField] private Color _floorColor = new Color32(0xd8, 0xd4, 0xc4, 0xff);
@@ -66,7 +68,7 @@ public class CBenchWater : MonoBehaviour
     [SerializeField, Min(0.01f)] private float _shortestWave = 0.0747f;
 
     [Header("바닥 빛 무늬")]
-    [Tooltip("빛 무늬 지도 해상도")]
+    [Tooltip("수조 바닥 굴절광 텍스처 해상도")]
     [SerializeField] private int _causticResolution = 1024;
     [Tooltip("햇빛을 굴절시키는 수면 격자 칸 수")]
     [SerializeField, Range(32, 320)] private int _causticGrid = 256;
@@ -133,7 +135,6 @@ public class CBenchWater : MonoBehaviour
         ReleaseObject(_causticMesh);
     }
 
-    // 긴 물결에서 짧은 물결까지 길이를 고르게 줄여 가며 방향만 제각각인 물결 스물네 겹.
     private void BuildWaves()
     {
         long seed = _WAVE_SEED;
@@ -152,7 +153,7 @@ public class CBenchWater : MonoBehaviour
     {
         if (_surface == null || _sides == null)
         {
-            Debug.LogWarning("수면과 옆면 렌더러를 연결해야 물이 보임", this);
+            Debug.LogWarning("수조의 수면 또는 옆면 렌더러가 연결되지 않았습니다.", this);
 
             return;
         }
@@ -181,7 +182,6 @@ public class CBenchWater : MonoBehaviour
         _lastSun = sunLocal;
         RenderCaustics(time, sunLocal);
 
-        // 빛 무늬를 색마다 조금씩 어긋나게 읽어 가장자리에 무지개 기운을 준다.
         float flat = new Vector2(sunLocal.x, sunLocal.z).magnitude;
 
         if (flat < 1e-4f) flat = 1f;
@@ -194,7 +194,6 @@ public class CBenchWater : MonoBehaviour
         _properties.SetFloat(_WATER_TIME_ID, time);
         _properties.SetVector(_WATER_HALF_ID, _tankHalf);
 
-        // 셰이더는 선형 색을 받으므로 감마 색을 직접 바꿔 넘긴다.
         _properties.SetVector(_DEEP_COLOR_ID, _scatterColor.linear);
         _properties.SetVector(_CLARITY_ID, _clarityColor.linear);
         _properties.SetVector(_FLOOR_COLOR_ID, _floorColor.linear);
@@ -210,7 +209,6 @@ public class CBenchWater : MonoBehaviour
         _sides.SetPropertyBlock(_properties);
     }
 
-    // 수면 격자 점마다 햇빛을 물결대로 굴절시켜 바닥에 떨어뜨리고, 격자가 좁아진 만큼 빛을 모아 더한다.
     private void RenderCaustics(float time, Vector3 sunLocal)
     {
         if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null || _causticMesh == null) return;
@@ -250,8 +248,10 @@ public class CBenchWater : MonoBehaviour
             RenderTextureFormat format = SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.RHalf)
                 ? RenderTextureFormat.RHalf
                 : RenderTextureFormat.ARGBHalf;
-            _caustics = new RenderTexture(_causticResolution, _causticResolution, 0, format,
-                RenderTextureReadWrite.Linear)
+            int size = Application.isMobilePlatform
+                ? Mathf.Min(_causticResolution, _MOBILE_CAUSTIC_RESOLUTION)
+                : _causticResolution;
+            _caustics = new RenderTexture(size, size, 0, format, RenderTextureReadWrite.Linear)
             {
                 name = "Bench Caustics",
                 useMipMap = true,
@@ -305,7 +305,6 @@ public class CBenchWater : MonoBehaviour
         return mesh;
     }
 
-    // 수면(y = 0)에서 바닥까지 내려가는 벽 한 장. 바깥에서 보이도록 감는 방향을 맞춘다.
     private void AddWall(Vector3 normal, List<Vector3> vertices, List<Vector3> normals, List<int> triangles)
     {
         bool alongZ = Mathf.Abs(normal.x) > 0.5f;
@@ -342,7 +341,7 @@ public class CBenchWater : MonoBehaviour
 
     private Mesh BuildCausticGrid()
     {
-        int cells = _causticGrid;
+        int cells = Application.isMobilePlatform ? Mathf.Min(_causticGrid, _MOBILE_CAUSTIC_GRID) : _causticGrid;
         int row = cells + 1;
         Vector3[] vertices = new Vector3[row * row];
         int[] indices = new int[cells * cells * 6];
@@ -377,12 +376,12 @@ public class CBenchWater : MonoBehaviour
         {
             name = "Bench Caustic Grid",
             hideFlags = HideFlags.HideAndDontSave,
-            indexFormat = IndexFormat.UInt32
+            indexFormat = vertices.Length > ushort.MaxValue ? IndexFormat.UInt32 : IndexFormat.UInt16
         };
         mesh.vertices = vertices;
         mesh.triangles = indices;
 
-        // 셰이더가 정점을 화면 좌표로 바로 옮기므로 잘려 나가지 않게 넉넉히 잡는다.
+        // 정점 셰이더에서 이동한 격자가 기본 메시 경계를 벗어날 수 있음
         mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 1000f);
         mesh.UploadMeshData(true);
 
@@ -403,6 +402,7 @@ public class CBenchWater : MonoBehaviour
         if (target == null) return;
 
         if (Application.isPlaying) Destroy(target);
+
         else DestroyImmediate(target);
     }
 }

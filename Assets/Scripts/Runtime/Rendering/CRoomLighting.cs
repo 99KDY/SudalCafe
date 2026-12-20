@@ -10,7 +10,11 @@ public class CRoomLighting : MonoBehaviour
     private const int _MAX_WINDOWS = 8;
     private const int _MAX_SUN_POOLS = 8;
     private const int _MAX_LAMPS = 14;
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+    private const int _SUN_DEPTH_SIZE = 1536;
+#else
     private const int _SUN_DEPTH_SIZE = 2048;
+#endif
     private const int _FLOOR_LIGHT_SIZE = 512;
     private const int _FLOOR_LIGHT_PASS = 1;
     private const float _SUN_MOVE_THRESHOLD = 0.9999f;
@@ -46,6 +50,9 @@ public class CRoomLighting : MonoBehaviour
     private static readonly int _SUN_MATRIX_ID = Shader.PropertyToID("_RoomSunMatrix");
     private static readonly int _SUN_DEPTH_READY_ID = Shader.PropertyToID("_RoomSunDepthReady");
     private static readonly int _ACTIVE_ID = Shader.PropertyToID("_RoomLightActive");
+    private static readonly int _CAPTURE_SCALE_ID = Shader.PropertyToID("_SunCaptureScale");
+    private static readonly int _MOVER_UV_ID = Shader.PropertyToID("_RoomMoverUV");
+    private static readonly int _MOVER_BOUNDS_ID = Shader.PropertyToID("_RoomMoverBounds");
     private static readonly int _MOVER_DEPTH_ID = Shader.PropertyToID("_RoomMoverDepth");
     private static readonly int _MOVER_READY_ID = Shader.PropertyToID("_RoomMoverReady");
     private static readonly int _SUN_CAPTURE_ID = Shader.PropertyToID("_SunCaptureMatrix");
@@ -122,6 +129,7 @@ public class CRoomLighting : MonoBehaviour
     private Material _sunDepthMaterial;
     private bool _blendDepth;
     private bool _combineDepth;
+    private bool _gatherShadows;
     private int _restoreStart;
     private int _restoreEnd;
     private CommandBuffer _sunCommands;
@@ -175,7 +183,7 @@ public class CRoomLighting : MonoBehaviour
 
     private void OnDisable()
     {
-        if (_combineDepth) Shader.DisableKeyword(_SHADOW_GATHER);
+        if (_gatherShadows) Shader.DisableKeyword(_SHADOW_GATHER);
 
         Shader.SetGlobalFloat(_ACTIVE_ID, 0f);
         Shader.SetGlobalFloat(_MOVER_READY_ID, 0f);
@@ -356,6 +364,7 @@ public class CRoomLighting : MonoBehaviour
         _sunCommands.SetRenderTarget(_sunDepth);
         _sunCommands.ClearRenderTarget(true, true, Color.white);
         _sunCommands.SetGlobalMatrix(_SUN_CAPTURE_ID, capture);
+        _sunCommands.SetGlobalFloat(_CAPTURE_SCALE_ID, 1f);
 
         foreach (Renderer blocker in _sunBlockers)
         {
@@ -398,7 +407,9 @@ public class CRoomLighting : MonoBehaviour
             _nextMoverRefresh = Time.realtimeSinceStartup + _MOVER_REFRESH_SECONDS;
         }
 
-        _moverDepth = EnsureDepthTarget(_moverDepth, "Room Mover Depth");
+        int size = GetMoverDepthSize();
+        float scale = (float)_SUN_DEPTH_SIZE / size;
+        _moverDepth = EnsureDepthTarget(_moverDepth, "Room Mover Depth", size);
         _moverCommands ??= new CommandBuffer { name = "Room Mover Depth" };
         _moverCommands.Clear();
 
@@ -424,6 +435,7 @@ public class CRoomLighting : MonoBehaviour
         if (!_combineDepth) _moverCommands.ClearRenderTarget(true, true, Color.white);
 
         _moverCommands.SetGlobalMatrix(_SUN_CAPTURE_ID, _sunCapture);
+        _moverCommands.SetGlobalFloat(_CAPTURE_SCALE_ID, scale);
 
         foreach (Renderer mover in _movers)
         {
@@ -439,9 +451,47 @@ public class CRoomLighting : MonoBehaviour
             }
         }
 
+        Shader.SetGlobalVector(_MOVER_UV_ID, new Vector4(scale, (1f - scale) * 0.5f, 0f, 0f));
+
         Graphics.ExecuteCommandBuffer(_moverCommands);
         Shader.SetGlobalTexture(_MOVER_DEPTH_ID, _moverDepth);
         Shader.SetGlobalFloat(_MOVER_READY_ID, 1f);
+    }
+
+    private int GetMoverDepthSize()
+    {
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+        Vector4 rect = new Vector4(1f, 1f, 0f, 0f);
+
+        foreach (Renderer mover in _movers)
+        {
+            if (mover == null || !CastsSunShadow(mover)) continue;
+
+            Bounds bounds = mover.bounds;
+            Vector3 center = _sunCapture.MultiplyPoint3x4(bounds.center);
+
+            for (int axis = 0; axis < 2; axis++)
+            {
+                Vector3 offset = Vector3.Scale(_sunCapture.GetRow(axis), bounds.extents);
+                float radius = Mathf.Abs(offset.x) + Mathf.Abs(offset.y) + Mathf.Abs(offset.z);
+                rect[axis] = Mathf.Min(rect[axis], center[axis] - radius);
+                rect[axis + 2] = Mathf.Max(rect[axis + 2], center[axis] + radius);
+            }
+        }
+
+        Shader.SetGlobalVector(_MOVER_BOUNDS_ID, rect);
+
+        if (_moverDepth != null && _moverDepth.width == _SUN_DEPTH_SIZE) return _SUN_DEPTH_SIZE;
+
+        const float margin = 0.25f + 2f / _SUN_DEPTH_SIZE;
+
+        if (rect.x >= margin && rect.y >= margin && rect.z <= 1f - margin && rect.w <= 1f - margin)
+        {
+            return _SUN_DEPTH_SIZE / 2;
+        }
+#endif
+
+        return _SUN_DEPTH_SIZE;
     }
 
     private void IncludeShadow(Bounds bounds)
@@ -590,18 +640,24 @@ public class CRoomLighting : MonoBehaviour
 
     private void EnsureSunDepthTarget()
     {
-        _sunDepth = EnsureDepthTarget(_sunDepth, "Room Sun Depth");
+        _sunDepth = EnsureDepthTarget(_sunDepth, "Room Sun Depth", _SUN_DEPTH_SIZE);
     }
 
-    private RenderTexture EnsureDepthTarget(RenderTexture target, string targetName)
+    private RenderTexture EnsureDepthTarget(RenderTexture target, string targetName, int size)
     {
-        if (target != null) return target;
+        if (target != null)
+        {
+            if (target.width == size) return target;
+
+            target.Release();
+            ReleaseObject(target);
+        }
 
         RenderTextureFormat format = SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.RFloat)
             ? RenderTextureFormat.RFloat
             : RenderTextureFormat.RHalf;
         int depthBits = _blendDepth ? 0 : 24;
-        target = new RenderTexture(_SUN_DEPTH_SIZE, _SUN_DEPTH_SIZE, depthBits, format, RenderTextureReadWrite.Linear)
+        target = new RenderTexture(size, size, depthBits, format, RenderTextureReadWrite.Linear)
         {
             name = targetName,
             filterMode = FilterMode.Point,
@@ -634,11 +690,14 @@ public class CRoomLighting : MonoBehaviour
             _sunDepthMaterial.SetInt("_DstBlend", (int)BlendMode.One);
         }
 
-        _combineDepth = _blendDepth && SystemInfo.graphicsDeviceType == GraphicsDeviceType.Direct3D11
-            && SystemInfo.graphicsShaderLevel >= 45
+        GraphicsDeviceType device = SystemInfo.graphicsDeviceType;
+        bool canGather = SystemInfo.graphicsShaderLevel >= 45;
+        _combineDepth = _blendDepth && device == GraphicsDeviceType.Direct3D11 && canGather
             && (SystemInfo.copyTextureSupport & CopyTextureSupport.Basic) != 0;
+        bool mobileVulkan = Application.isMobilePlatform && device == GraphicsDeviceType.Vulkan;
+        _gatherShadows = _combineDepth || (mobileVulkan && canGather);
 
-        if (_combineDepth) Shader.EnableKeyword(_SHADOW_GATHER);
+        if (_gatherShadows) Shader.EnableKeyword(_SHADOW_GATHER);
 
         return _sunDepthMaterial;
     }

@@ -23,6 +23,7 @@ Shader "Hidden/SudalCafe/RoastHouse/Sun Depth"
             #include "UnityCG.cginc"
 
             float4x4 _SunCaptureMatrix;
+            float _SunCaptureScale;
 
         #if defined(UNITY_REVERSED_Z)
             #define SUN_FAR_CLIP 0.0
@@ -41,7 +42,8 @@ Shader "Hidden/SudalCafe/RoastHouse/Sun Depth"
                 v2f o;
                 float3 c = mul(_SunCaptureMatrix, mul(unity_ObjectToWorld, vertex)).xyz;
                 o.depth = c.z;
-                o.pos = float4(c.xy * 2 - 1, lerp(UNITY_NEAR_CLIP_VALUE, SUN_FAR_CLIP, saturate(c.z)), 1);
+                float2 xy = (c.xy * 2 - 1) * _SunCaptureScale;
+                o.pos = float4(xy, lerp(UNITY_NEAR_CLIP_VALUE, SUN_FAR_CLIP, saturate(c.z)), 1);
 
             #if UNITY_UV_STARTS_AT_TOP
                 o.pos.y = -o.pos.y;
