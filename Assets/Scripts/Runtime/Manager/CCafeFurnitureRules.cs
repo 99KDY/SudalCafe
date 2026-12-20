@@ -28,6 +28,7 @@ internal static class CCafeFurnitureRules
     public static readonly CCafeFurnitureItem[] Items =
     {
         new CCafeFurnitureItem("bookshelf", "책장", "Bookshelf", 180, 2, 1),
+        new CCafeFurnitureItem("piano", "피아노", "Piano", 240, 3, 2),
         new CCafeFurnitureItem("chess-table", "체스 테이블", "ChessTable", 240, 2, 2),
         new CCafeFurnitureItem("yeoul-statue", "여울이 금동상", "YeoulGoldStatue", 500, 2, 2),
         new CCafeFurnitureItem(GramophoneId, "축음기", "Gramophone", 220, 2, 1),
