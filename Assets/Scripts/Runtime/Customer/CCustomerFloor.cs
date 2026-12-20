@@ -13,6 +13,8 @@ public sealed class CCustomerFloor : MonoBehaviour
     [SerializeField] private Transform _aisle;
     [SerializeField] private Transform _firstOrderSpot;
     [SerializeField] private Transform _lastOrderSpot;
+    [SerializeField] private Transform _sodamWaitingSpot;
+    [SerializeField] private Transform _boriWaitingSpot;
     [SerializeField, Min(0.1f)] private float _walkSpeed = 2.8f;
     [SerializeField, Min(0f)] private float _lingerSeconds = 20f;
     [SerializeField, Min(1f)] private float _reorderSeconds = 24f;
@@ -40,7 +42,7 @@ public sealed class CCustomerFloor : MonoBehaviour
 
     public bool CanOrder(CCustomer customer)
         => !_visits.TryGetValue(customer, out Visit visit)
-            || (visit.State == VisitState.Staying && Time.time >= visit.NextAction);
+            || (visit.State == VisitState.Staying && !customer.IsTalking && Time.time >= visit.NextAction);
 
     public bool StartOrder(CCustomer customer, int index, int capacity)
     {
@@ -48,6 +50,7 @@ public sealed class CCustomerFloor : MonoBehaviour
 
         if (!_visits.TryGetValue(customer, out Visit visit))
         {
+            customer.BeginVisit();
             CCustomerActor prefab = customer.CustomerData.IsSpecialCustomer ? _specialPrefab : _regularPrefab;
             if (prefab == null) return false;
 
@@ -76,6 +79,22 @@ public sealed class CCustomerFloor : MonoBehaviour
 
     public bool IsAtOrderSpot(CCustomer customer)
         => !_visits.TryGetValue(customer, out Visit visit) || visit.State == VisitState.Ordering;
+
+    internal bool TryGetHallWaitingPose(CCustomer customer, out Pose pose)
+    {
+        pose = default;
+        if (!customer.IsMissingPreferredFurniture) return false;
+
+        Transform spot = customer.CustomerData.CustomerID switch
+        {
+            51 => _sodamWaitingSpot,
+            52 => _boriWaitingSpot,
+            _ => null
+        };
+        if (spot == null) return false;
+        pose = new Pose(spot.position, spot.rotation);
+        return true;
+    }
 
     public bool TryGetOrderScreenPoint(CCustomer customer, out Vector2 point)
     {
@@ -171,7 +190,8 @@ public sealed class CCustomerFloor : MonoBehaviour
             visit.State = VisitState.Staying;
             visit.NextAction = Time.time + _reorderSeconds;
         }
-        else if (!customer.CustomerData.IsSpecialCustomer || Random.value < _leaveImmediatelyChance)
+        else if (!customer.CustomerData.IsSpecialCustomer
+            || (!customer.NeedsPreferredFurniture && Random.value < _leaveImmediatelyChance))
         {
             StartLeaving(visit);
             return;
@@ -183,6 +203,12 @@ public sealed class CCustomerFloor : MonoBehaviour
         }
 
         visit.Route.Enqueue(visit.RoamSpot);
+        if (customer.TryGetPreferredFurniturePose(out Pose standing) || TryGetHallWaitingPose(customer, out standing))
+        {
+            Vector3 target = standing.position;
+            visit.Route.Enqueue(new Vector3(visit.RoamSpot.x, target.y, target.z));
+            visit.Route.Enqueue(target);
+        }
         visit.TowardsCounter = false;
     }
 
@@ -204,7 +230,7 @@ public sealed class CCustomerFloor : MonoBehaviour
         foreach (var entry in _visits)
         {
             Visit visit = entry.Value;
-            if (visit.State == VisitState.Lingering && Time.time >= visit.NextAction)
+            if (visit.State == VisitState.Lingering && !entry.Key.IsTalking && Time.time >= visit.NextAction)
                 StartLeaving(visit);
 
             if (visit.Route.Count > 0)
@@ -221,8 +247,19 @@ public sealed class CCustomerFloor : MonoBehaviour
                 visit.Actor.transform.rotation = _firstOrderSpot.rotation;
                 visit.OrderBounds = MeasureOrderPose(visit);
             }
-            else if (visit.State == VisitState.Staying)
+            else if ((visit.State == VisitState.Lingering || visit.State == VisitState.Staying)
+                && TryGetHallWaitingPose(entry.Key, out Pose waiting))
             {
+                visit.Actor.transform.rotation = waiting.rotation;
+            }
+            else if (visit.State == VisitState.Staying && !entry.Key.IsTalking)
+            {
+                if (entry.Key.TryGetPreferredFurniturePose(out Pose furniture))
+                {
+                    visit.Actor.transform.rotation = furniture.rotation;
+                    continue;
+                }
+
                 visit.TowardsCounter = !visit.TowardsCounter;
                 Vector3 stroll = Vector3.Lerp(visit.RoamSpot, visit.OrderSpot, 0.55f);
                 visit.Route.Enqueue(visit.TowardsCounter ? stroll : visit.RoamSpot);
@@ -262,6 +299,24 @@ public sealed class CCustomerFloor : MonoBehaviour
     public void CloseBusiness()
     {
         foreach (Visit visit in _visits.Values) StartLeaving(visit);
+    }
+
+    internal CCustomer FindNearbyDialogueGuest(Vector3 position, float range)
+    {
+        float nearest = range * range;
+        CCustomer result = null;
+        foreach (var entry in _visits)
+        {
+            Visit visit = entry.Value;
+            if ((visit.State != VisitState.Lingering && visit.State != VisitState.Staying)
+                || !entry.Key.CanTalkDuringVisit) continue;
+            Vector3 offset = visit.Actor.transform.position - position;
+            offset.y = 0;
+            if (offset.sqrMagnitude >= nearest) continue;
+            nearest = offset.sqrMagnitude;
+            result = entry.Key;
+        }
+        return result;
     }
 
     public void Clear()

@@ -525,8 +525,13 @@ internal sealed class CCafeFurniturePlacement
             && otter.z >= rect.yMin * size - .25f && otter.z <= rect.yMax * size + .25f) return false;
         foreach (Vector2Int cell in rect.allPositionsWithin)
             if (_fixedCells.Contains(cell)) return false;
-        return !_fixedCells.Contains(CCafeFurnitureRules.FriendCell(_editing, _position));
+        Pose standing = CCafeFurnitureRules.FriendPose(_editing, _position);
+        Vector3 side = standing.rotation * Vector3.right * .12f;
+        return !IsFixedCell(standing.position - side) && !IsFixedCell(standing.position + side);
     }
+
+    private bool IsFixedCell(Vector3 point) => _fixedCells.Contains(new Vector2Int(
+        Mathf.FloorToInt(point.x / CCafeFurnitureRules.Cell), Mathf.FloorToInt(point.z / CCafeFurnitureRules.Cell)));
 
     private void Preview()
     {
@@ -551,8 +556,8 @@ internal sealed class CCafeFurniturePlacement
         for (int z = r.yMin; z < r.yMax; z++)
             for (int x = r.xMin; x < r.xMax; x++)
                 DrawMarker(parent, CCafeFurnitureRules.Floor(new Vector2(x + .5f, z + .5f)) + Vector3.up * .029f, .47f, c);
-        Vector2Int spot = CCafeFurnitureRules.FriendCell(_editing, _position);
-        DrawMarker(parent, CCafeFurnitureRules.Floor(spot + new Vector2(.5f, .5f)) + Vector3.up * .035f,
+        Pose standing = CCafeFurnitureRules.FriendPose(_editing, _position);
+        DrawMarker(parent, standing.position + Vector3.up * .035f,
             .29f, new Color(1f, .62f, .14f, .85f));
     }
 
@@ -666,9 +671,8 @@ internal sealed class CCafeFurniturePlacement
             box.center = Vector3.up * .45f;
             var anchor = new GameObject("Friend Stand 1").transform;
             anchor.SetParent(model.transform, true);
-            anchor.position = CCafeFurnitureRules.Floor(CCafeFurnitureRules.FriendCell(item, saved)
-                + new Vector2(.5f, .5f));
-            anchor.rotation = Quaternion.LookRotation(model.transform.position - anchor.position, Vector3.up);
+            Pose standing = CCafeFurnitureRules.FriendPose(item, saved);
+            anchor.SetPositionAndRotation(standing.position, standing.rotation);
         }
     }
 

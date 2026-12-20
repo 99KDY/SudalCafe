@@ -1,4 +1,7 @@
+using System.Collections.Generic;
 using UnityEngine;
+
+internal enum EGuestDialogueCompletion { None, LegacyFirst, RegularFirst, FirstPerformance }
 
 /// <summary>
 /// 손님 한 명의 주문 상태와 서빙 결과를 관리합니다.
@@ -15,13 +18,43 @@ public class CCustomer : MonoBehaviour
 
     private CustomerDialogueData _currentOrder;
     private bool _visitedToday;
+    private CDrinkSO _servedDrink;
+    private bool _heardPerformance;
 
     public CCustomerSO CustomerData => _customerData;
     public CustomerDialogueData CurrentOrder => _currentOrder;
-    public int Affinity => CCustomerProgressStore.GetAffinity(_customerData != null ? _customerData.CustomerID : 0);
+    public double Affinity => CCustomerProgressStore.GetAffinity(CustomerId);
     public bool VisitedToday => _visitedToday;
     public bool HasSeenFirstAfterHoursDialogue => _customerData != null
         && CCustomerProgressStore.HasSeenFirstAfterHoursDialogue(_customerData.CustomerID);
+    private int CustomerId => _customerData != null ? _customerData.CustomerID : 0;
+    private bool HasPreferredFurniture => _customerData != null && !string.IsNullOrWhiteSpace(_customerData.PreferredFurnitureId);
+    private bool HasInstalledFurniture => HasPreferredFurniture
+        && CGameManager.Instance?.FindFurniture(_customerData.PreferredFurnitureId)?.placed == true;
+    private bool HasMaxAffinity => _customerData != null && Affinity >= _customerData.RequiredAffinity;
+    internal bool NeedsPreferredFurniture => HasPreferredFurniture && HasMaxAffinity && !IsRegular;
+    internal bool IsMissingPreferredFurniture => HasPreferredFurniture && !HasInstalledFurniture;
+    internal bool CanTalkDuringVisit => _customerData != null && _customerData.IsSpecialCustomer
+        && HasPreferredFurniture && _currentOrder == null && _servedDrink != null;
+    internal bool CanTalkAfterClosing => CanStayAfterClosing() && (HasPreferredFurniture
+        || !string.IsNullOrWhiteSpace(HasSeenFirstAfterHoursDialogue
+            ? _customerData.RepeatAfterHoursDialogue : _customerData.FirstAfterHoursDialogue));
+    internal bool IsTalking { get; set; }
+    internal bool IsRegular => _customerData != null && _customerData.IsSpecialCustomer
+        && (HasPreferredFurniture ? HasInstalledFurniture && CCustomerProgressStore.IsRegular(CustomerId) : HasMaxAffinity);
+
+    internal bool TryGetPreferredFurniturePose(out Pose pose)
+    {
+        pose = default;
+        if (!HasPreferredFurniture || !IsRegular) return false;
+
+        CFurnitureSaveData placement = CGameManager.Instance?.FindFurniture(_customerData.PreferredFurnitureId);
+        CCafeFurnitureItem item = CCafeFurnitureRules.Find(_customerData.PreferredFurnitureId);
+        if (placement?.placed != true || item == null) return false;
+
+        pose = CCafeFurnitureRules.FriendPose(item, placement);
+        return true;
+    }
 
     /// <summary>손님을 생성한 직후에 호출해 주세요. 주문을 시작하기 전에 해당 손님의 SO를 연결합니다.</summary>
     public void Initialize(CCustomerSO data)
@@ -33,7 +66,20 @@ public class CCustomer : MonoBehaviour
     public void BeginBusinessDay()
     {
         _visitedToday = false;
+        BeginVisit();
         CancelOrder();
+    }
+
+    internal void BeginVisit()
+    {
+        _servedDrink = null;
+        _heardPerformance = false;
+    }
+
+    // 실제 연주 시스템에서 이 손님이 곡을 들었을 때 호출한다.
+    public void ReportHeardPerformance()
+    {
+        if (_visitedToday) _heardPerformance = true;
     }
 
     /// <summary>호출부가 선택한 주문을 등록합니다. 성공하면 CurrentOrder에서 카드에 표시할 대사를 읽을 수 있습니다.</summary>
@@ -49,19 +95,34 @@ public class CCustomer : MonoBehaviour
 
         _visitedToday = true;
         _currentOrder = order;
+        RefreshRegularStatus();
         return true;
     }
 
-    /// <summary>정답 음료를 받으면 현재 주문을 비웁니다. 특별 손님의 호감도는 1 올려 저장합니다.</summary>
+    /// <summary>정답 음료를 받으면 주문을 비우고 특별 손님의 호감도를 올립니다.</summary>
     /// <remarks>true가 반환된 경우에만 주문 카드와 탁자 잔을 비우고 완료 횟수를 올려 주세요.</remarks>
     public bool TryServe(CDrinkSO drink)
     {
         if (_currentOrder == null || drink == null || _currentOrder.CustomerOrder != drink) return false;
 
         CancelOrder();
-        if (_customerData != null && _customerData.IsSpecialCustomer)
-            CCustomerProgressStore.IncreaseAffinity(_customerData.CustomerID);
+        _servedDrink = drink;
+        if (_customerData.IsSpecialCustomer)
+        {
+            if (HasPreferredFurniture)
+                CCustomerProgressStore.IncreaseAffinity(CustomerId, HasInstalledFurniture ? 2.5 : 1.0, _customerData.RequiredAffinity);
+            else
+                CCustomerProgressStore.IncreaseAffinity(CustomerId, 1.0);
+            RefreshRegularStatus();
+        }
         return true;
+    }
+
+    private void RefreshRegularStatus()
+    {
+        if (_customerData == null || !_customerData.IsSpecialCustomer || IsRegular
+            || !HasMaxAffinity || !HasInstalledFurniture) return;
+        CCustomerProgressStore.MarkRegular(CustomerId);
     }
 
     /// <summary>마감 등으로 주문을 취소합니다. 마감 후 잔류 여부를 판단할 수 있도록 그날 방문 기록은 보존합니다.</summary>
@@ -73,42 +134,81 @@ public class CCustomer : MonoBehaviour
     /// <summary>영업이 끝난 직후 홀에 남을 손님인지 판단합니다.</summary>
     public bool CanStayAfterClosing()
     {
-        // 호출부에서는 마감할 때 이 결과를 사용하고, BeginBusinessDay는 다음 영업을 시작할 때 호출해 주세요.
-        if (_customerData == null) return false;
-        if (!_customerData.IsSpecialCustomer || !_visitedToday) return false;   // 특별 손님이 아니거나 오늘 방문하지 않은 손님은 홀에 남을 수 없음
-
-        return Affinity >= _customerData.RequiredAffinity;       // 호감도가 기준 이상이면 홀에 남을 수 있음
+        return _visitedToday && IsRegular;
     }
 
-    /// <summary>마감 후 손님과 상호작용할 때 보여 줄 대사를 선택합니다.</summary>
-    public bool TryGetAfterHoursDialogue(out string dialogue)
+    internal bool TryGetDialogue(bool afterHours, List<string> lines, out EGuestDialogueCompletion completion)
     {
-        // TODO: 홀에 남은 손님인지 확인한 뒤, 첫 대화 완료 여부에 따라 SO의 첫 대사나 반복 대사를 골라 주세요.
-        // 보여 줄 대사가 비어 있으면 false를 반환해 주세요. 대사를 조회할 때는 완료 여부를 변경하지 마세요.
+        lines.Clear();
+        completion = EGuestDialogueCompletion.None;
+        if (afterHours ? !CanStayAfterClosing() : !CanTalkDuringVisit) return false;
+        RefreshRegularStatus();
 
-        dialogue = null;
-        if (!CanStayAfterClosing()) return false;   // 홀에 남을 수 없는 손님이면 대사 없음
-
-        string dialoguechoice;                      // 대화 선택지
-        if (HasSeenFirstAfterHoursDialogue)
+        if (!HasPreferredFurniture)
         {
-            dialoguechoice = _customerData.RepeatAfterHoursDialogue;
+            string legacy = HasSeenFirstAfterHoursDialogue
+                ? _customerData.RepeatAfterHoursDialogue : _customerData.FirstAfterHoursDialogue;
+            if (string.IsNullOrWhiteSpace(legacy)) return false;
+            if (!HasSeenFirstAfterHoursDialogue) completion = EGuestDialogueCompletion.LegacyFirst;
+            lines.Add(legacy);
+            return true;
         }
-        else
-        {
-            dialoguechoice = _customerData.FirstAfterHoursDialogue;
-        }
-        
-        if (string.IsNullOrWhiteSpace(dialoguechoice)) return false;
 
-        dialogue = dialoguechoice;
-        return true;
+        if (NeedsPreferredFurniture)
+            return AddLines(_customerData.AffinityReachedDialogue, lines);
+
+        if (!IsRegular)
+        {
+            if (AddRandomCandidate(_customerData.LingeringDialogueOptions, lines)) return true;
+            string selected = null;
+            int count = 0;
+            foreach (string line in _customerData.LingeringDialogue)
+                if (!string.IsNullOrWhiteSpace(line) && Random.Range(0, ++count) == 0) selected = line;
+            if (selected == null) return false;
+            lines.Add(selected);
+            return true;
+        }
+
+        if (!CCustomerProgressStore.HasSeenRegularFirstDialogue(CustomerId)
+            && AddLines(_customerData.RegularFirstDialogue, lines))
+        {
+            completion = EGuestDialogueCompletion.RegularFirst;
+            return true;
+        }
+
+        if (_heardPerformance && !CCustomerProgressStore.HasSeenFirstPerformanceDialogue(CustomerId)
+            && AddLines(_customerData.FirstPerformanceDialogue, lines))
+        {
+            completion = EGuestDialogueCompletion.FirstPerformance;
+            return true;
+        }
+
+        return AddRandomCandidate(_customerData.RegularRepeatDialogue, lines);
     }
 
-    /// <summary>플레이어가 마감 후 첫 대화를 끝까지 봤을 때 대화 UI에서 호출해 주세요.</summary>
-    public void CompleteAfterHoursDialogue()
+    private bool AddRandomCandidate(IReadOnlyList<CustomerDialogueSequence> choices, List<string> lines)
     {
-        if (_customerData == null) return;
-        CCustomerProgressStore.MarkFirstAfterHoursDialogueSeen(_customerData.CustomerID);
+        CustomerDialogueSequence selected = null;
+        int count = 0;
+        foreach (CustomerDialogueSequence choice in choices)
+        {
+            if (choice == null || (choice.RequiresHeardPerformance && !_heardPerformance)
+                || (choice.RequiredServedDrink != null && choice.RequiredServedDrink != _servedDrink)) continue;
+            bool hasLine = false;
+            foreach (string line in choice.Lines)
+                if (!string.IsNullOrWhiteSpace(line)) { hasLine = true; break; }
+            if (hasLine && Random.Range(0, ++count) == 0) selected = choice;
+        }
+        return selected != null && AddLines(selected.Lines, lines);
     }
+
+    private static bool AddLines(IReadOnlyList<string> source, List<string> lines)
+    {
+        foreach (string line in source)
+            if (!string.IsNullOrWhiteSpace(line)) lines.Add(line);
+        return lines.Count > 0;
+    }
+
+    internal void CompleteDialogue(EGuestDialogueCompletion completion) =>
+        CCustomerProgressStore.CompleteDialogue(CustomerId, completion);
 }

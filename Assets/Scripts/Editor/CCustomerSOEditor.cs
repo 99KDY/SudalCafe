@@ -1,4 +1,5 @@
 using UnityEditor;
+using UnityEngine;
 
 [CustomEditor(typeof(CCustomerSO))]
 [CanEditMultipleObjects]
@@ -15,19 +16,23 @@ public class CCustomerSOEditor : Editor
         }
 
         DrawPropertiesExcluding(data, "m_Script", "_requiredAffinity", "_firstAfterHoursDialogue", "_repeatAfterHoursDialogue",
-            "_regularCustomerReward", "_lingeringDialogue", "_affinityReachedDialogue", "_regularFirstDialogue", "_regularRepeatDialogue");
+            "_regularCustomerReward", "_preferredFurnitureId", "_lingeringDialogue", "_lingeringDialogueOptions",
+            "_affinityReachedDialogue", "_regularFirstDialogue", "_firstPerformanceDialogue", "_regularRepeatDialogue");
 
         var isSpecialCustomer = data.FindProperty("_isSpecialCustomer");
         if (!isSpecialCustomer.hasMultipleDifferentValues && isSpecialCustomer.boolValue)
         {
             EditorGUILayout.PropertyField(data.FindProperty("_requiredAffinity"));
+            EditorGUILayout.PropertyField(data.FindProperty("_preferredFurnitureId"), new GUIContent("선호 가구 ID", "예: bookshelf, piano"));
             EditorGUILayout.PropertyField(data.FindProperty("_firstAfterHoursDialogue"));
             EditorGUILayout.PropertyField(data.FindProperty("_repeatAfterHoursDialogue"));
             EditorGUILayout.PropertyField(data.FindProperty("_regularCustomerReward"));
-            EditorGUILayout.PropertyField(data.FindProperty("_lingeringDialogue"), true);
-            EditorGUILayout.PropertyField(data.FindProperty("_affinityReachedDialogue"), true);
-            EditorGUILayout.PropertyField(data.FindProperty("_regularFirstDialogue"), true);
-            EditorGUILayout.PropertyField(data.FindProperty("_regularRepeatDialogue"), true);
+            EditorGUILayout.PropertyField(data.FindProperty("_lingeringDialogue"), new GUIContent("낮은 호감도 (무작위)"), true);
+            EditorGUILayout.PropertyField(data.FindProperty("_lingeringDialogueOptions"), new GUIContent("낮은 호감도 후보 (음료 조건)"), true);
+            EditorGUILayout.PropertyField(data.FindProperty("_affinityReachedDialogue"), new GUIContent("가구 요청 (순서대로)"), true);
+            EditorGUILayout.PropertyField(data.FindProperty("_regularFirstDialogue"), new GUIContent("단골 첫 대화 (순서대로)"), true);
+            EditorGUILayout.PropertyField(data.FindProperty("_firstPerformanceDialogue"), new GUIContent("첫 연주 후 대사 (순서대로)"), true);
+            EditorGUILayout.PropertyField(data.FindProperty("_regularRepeatDialogue"), new GUIContent("단골 반복 대사 (무작위)"), true);
         }
 
         data.ApplyModifiedProperties();

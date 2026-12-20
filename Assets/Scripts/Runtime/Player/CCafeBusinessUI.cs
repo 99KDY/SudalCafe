@@ -31,6 +31,8 @@ public class CCafeBusinessUI : MonoBehaviour
     public CCafeUpgradeUI Upgrades { get; private set; }
     public CCafeRecipeBookUI RecipeBook { get; private set; }
     internal CCafeFurniturePlacement Furniture { get; private set; }
+    [SerializeField] private CCafeGuestDialogueUI _guestDialogue;
+    internal CCafeGuestDialogueUI GuestDialogue { get; private set; }
 
     private Button _upgradeButton;
     private Button _recipeBookButton;
@@ -101,7 +103,11 @@ public class CCafeBusinessUI : MonoBehaviour
         RecipeBook = new CCafeRecipeBookUI(overlayRoot, _progressText.font, otter.CloseRecipeBook);
         CreateRecipeBookButton(overlayRoot, otter);
         if (string.Equals(otter.gameObject.scene.name, "Pooltest4", System.StringComparison.OrdinalIgnoreCase))
+        {
             Furniture = new CCafeFurniturePlacement(otter, otter.FurnitureHallCamera, overlayRoot, _progressText.font);
+            GuestDialogue = _guestDialogue;
+            GuestDialogue?.Bind(otter.TryTalkToGuest);
+        }
         _openingTutorial = new CCafeOpeningTutorialUI(overlayRoot, _progressText.font);
         _tutorialPointer = new CCafeTutorialPointerUI(overlayRoot, _progressText.font, orders);
         CreateInstallationButton(overlayRoot, otter);

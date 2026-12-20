@@ -28,7 +28,14 @@ public class CustomerDialogueSequence
 {
     [TextArea] [SerializeField] private List<string> _lines = new List<string>();
 
+    [Tooltip("비워 두면 음료와 관계없이 후보가 됩니다.")]
+    [SerializeField] private CDrinkSO _requiredServedDrink;
+    [Tooltip("이번 방문에 실제로 연주를 들은 이후에만 후보가 됩니다.")]
+    [SerializeField] private bool _requiresHeardPerformance;
+
     public IReadOnlyList<string> Lines => _lines;
+    public CDrinkSO RequiredServedDrink => _requiredServedDrink;
+    public bool RequiresHeardPerformance => _requiresHeardPerformance;
 }
 
 [CreateAssetMenu(fileName = "CustomerSO", menuName = "Sudalcafe/CustomerSO")]
@@ -48,6 +55,8 @@ public class CCustomerSO : ScriptableObject
 
     [Header("단골 설정")]
     [Min(0)] [SerializeField] private int _requiredAffinity = 2;
+    [Tooltip("가구 목록에서 사용하는 ID입니다. 보유 여부가 아닌 설치 여부를 확인할 때 사용합니다.")]
+    [SerializeField] private string _preferredFurnitureId;
     [Tooltip("단골이 된 특별 손님이 마감 뒤 처음 만났을 때 하는 대사입니다.")]
     [TextArea] [SerializeField] private string _firstAfterHoursDialogue;
     [Tooltip("첫 대화 이후에 하는 대사입니다. 비워둘 수 있습니다.")]
@@ -56,14 +65,18 @@ public class CCustomerSO : ScriptableObject
 
     [Header("손님 대화")]
     [TextArea] [SerializeField] private List<string> _lingeringDialogue = new List<string>();
+    [SerializeField] private List<CustomerDialogueSequence> _lingeringDialogueOptions = new List<CustomerDialogueSequence>();
     [TextArea] [SerializeField] private List<string> _affinityReachedDialogue = new List<string>();
     [TextArea] [SerializeField] private List<string> _regularFirstDialogue = new List<string>();
-    [Tooltip("후보 하나를 선택하면 그 안의 대사를 순서대로 읽습니다.")]
+    [TextArea] [SerializeField] private List<string> _firstPerformanceDialogue = new List<string>();
+    [Tooltip("항목 하나가 대사 후보입니다. 음료가 지정된 항목은 해당 음료를 서빙한 경우에만 사용합니다.")]
     [SerializeField] private List<CustomerDialogueSequence> _regularRepeatDialogue = new List<CustomerDialogueSequence>();
 
     public IReadOnlyList<string> LingeringDialogue => _lingeringDialogue;
+    public IReadOnlyList<CustomerDialogueSequence> LingeringDialogueOptions => _lingeringDialogueOptions;
     public IReadOnlyList<string> AffinityReachedDialogue => _affinityReachedDialogue;
     public IReadOnlyList<string> RegularFirstDialogue => _regularFirstDialogue;
+    public IReadOnlyList<string> FirstPerformanceDialogue => _firstPerformanceDialogue;
     public IReadOnlyList<CustomerDialogueSequence> RegularRepeatDialogue => _regularRepeatDialogue;
 
     public int CustomerID => _customerID;
@@ -71,6 +84,7 @@ public class CCustomerSO : ScriptableObject
     public CCustomerActor ActorPrefab => _actorPrefab;
     public bool IsSpecialCustomer => _isSpecialCustomer;
     public int RequiredAffinity => Mathf.Max(0, _requiredAffinity);
+    public string PreferredFurnitureId => _preferredFurnitureId;
     public IReadOnlyList<CustomerDialogueData> Orders => _customerLists;
     public string FirstAfterHoursDialogue => _firstAfterHoursDialogue;
     public string RepeatAfterHoursDialogue => _repeatAfterHoursDialogue;

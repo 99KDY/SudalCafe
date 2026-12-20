@@ -37,7 +37,7 @@ public static class CAfterHoursGuestCheck
             throw new InvalidOperationException("검사용 보리 SO의 첫 주문을 읽지 못했습니다.");
 
         var storeType = typeof(CCustomer).Assembly.GetType("CCustomerProgressStore", true);
-        var affinities = (Dictionary<int, int>)storeType.GetField("AffinityByCustomerId", PrivateStatic).GetValue(null);
+        var progress = (Dictionary<int, CustomerSaveData>)storeType.GetField("ProgressByCustomerId", PrivateStatic).GetValue(null);
         Scene preview = EditorSceneManager.NewPreviewScene();
         var temporary = new List<ScriptableObject>();
         var testIds = new List<int>();
@@ -80,7 +80,7 @@ public static class CAfterHoursGuestCheck
             {
                 // 실게임 손님과 겹치지 않는 ID와 메모리 안의 SO 복제본만 사용합니다.
                 int id = int.MaxValue - testIds.Count;
-                while (affinities.ContainsKey(id) || testIds.Contains(id)) id--;
+                while (progress.ContainsKey(id) || testIds.Contains(id)) id--;
                 testIds.Add(id);
                 CCustomerSO data = Object.Instantiate(sample);
                 temporary.Add(data);
@@ -90,6 +90,7 @@ public static class CAfterHoursGuestCheck
                     values.FindProperty("_customerName").stringValue = name;
                     values.FindProperty("_isSpecialCustomer").boolValue = special;
                     values.FindProperty("_requiredAffinity").intValue = requiredAffinity;
+                    values.FindProperty("_preferredFurnitureId").stringValue = "";
                     values.ApplyModifiedPropertiesWithoutUndo();
                 }
 
@@ -111,7 +112,7 @@ public static class CAfterHoursGuestCheck
         {
             EditorSceneManager.ClosePreviewScene(preview);
             foreach (ScriptableObject asset in temporary) Object.DestroyImmediate(asset);
-            foreach (int id in testIds) affinities.Remove(id);
+            foreach (int id in testIds) progress.Remove(id);
         }
 
         return $"마감 후 단골 검사: {passed}/{CheckCount} 통과\n" + string.Join("\n", checks);
