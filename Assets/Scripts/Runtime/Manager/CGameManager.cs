@@ -61,6 +61,7 @@ public class CGameManager : MonoBehaviour
     private IReadOnlyList<CMachineSlot> _saveSlots;
     private readonly List<CFurnitureSaveData> _furniture = new List<CFurnitureSaveData>();
     internal IReadOnlyList<CFurnitureSaveData> Furniture => _furniture;
+    public bool IsFriendNotebookUnlocked => CCustomerProgressStore.HasSeenRegularFirstDialogue(52);
     internal int FurnitureRevision { get; private set; }
     private string _cafeOpenTrackId, _cafeClosedTrackId;
     private readonly HashSet<string> _purchasedCafeTrackIds = new HashSet<string>();

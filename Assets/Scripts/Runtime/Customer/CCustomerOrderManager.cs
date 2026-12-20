@@ -45,6 +45,13 @@ public class CCustomerOrderManager : MonoBehaviour
         => _customerFloor != null ? _customerFloor.TakeAfterHoursActor(customer) : null;
 
     public void CloseCustomerFloor() => _customerFloor?.CloseBusiness();
+    internal CCustomer FindNearbyDialogueGuest(Vector3 position, float range) =>
+        _customerFloor?.FindNearbyDialogueGuest(position, range);
+    internal bool TryGetHallWaitingPose(CCustomer guest, out Pose pose)
+    {
+        pose = default;
+        return _customerFloor != null && _customerFloor.TryGetHallWaitingPose(guest, out pose);
+    }
 
     public void BindShooting(CShootingManager shooting) => _shooting = shooting;
 

@@ -43,6 +43,21 @@ public class CustomerSaveData
     public int customerId;
     public int affinity;
     public bool firstDialogueSeen;
+    [JsonProperty(Required = Required.Default, DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public bool affinityHalf;
+    [JsonProperty(Required = Required.Default, DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public bool isRegular;
+    [JsonProperty(Required = Required.Default, DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public bool regularFirstDialogueSeen;
+    [JsonProperty(Required = Required.Default, DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public bool firstPerformanceDialogueSeen;
+
+    internal CustomerSaveData CopyFor(int id)
+    {
+        var copy = (CustomerSaveData)MemberwiseClone();
+        copy.customerId = id;
+        return copy;
+    }
 }
 
 public static class CSaveManager

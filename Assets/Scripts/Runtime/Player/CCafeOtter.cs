@@ -85,7 +85,11 @@ public class CCafeOtter : MonoBehaviour
 
     private readonly List<Renderer> _hiddenTitleForeground = new List<Renderer>();
     private readonly List<CCustomer> _afterHoursGuests = new List<CCustomer>();
-    private readonly List<CCustomerActor> _afterHoursActors = new List<CCustomerActor>(2);
+    private CCustomerOrderManager _customerOrders;
+    private readonly List<(CCustomer Guest, CCustomerActor Actor, Pose Fallback)> _afterHoursActors =
+        new List<(CCustomer, CCustomerActor, Pose)>(2);
+    private int _afterHoursFurnitureRevision = -1;
+    private const float GuestTalkRange = 2.1f;
     private float _titleProjectionAspect;
     private EMode _mode;
     private float _floorY;
@@ -128,7 +132,8 @@ public class CCafeOtter : MonoBehaviour
         && CGameManager.Instance != null && !CGameManager.Instance.IsOpeningNight;
     public bool IsHallModalOpen => IsInstallingMachines || IsBusinessMenuOpen
         || _businessUI?.Upgrades?.IsOpen == true || _businessUI?.IsStoryUnlockPending == true
-        || _businessUI?.RecipeBook?.IsOpen == true || _businessUI?.Furniture?.IsOpen == true;
+        || _businessUI?.RecipeBook?.IsOpen == true || _businessUI?.Furniture?.IsOpen == true
+        || _businessUI?.GuestDialogue?.IsOpen == true;
 
     internal Camera FurnitureHallCamera => _hallCamera;
     internal bool CanUseGramophone => !CAudioSettingsUI.BlocksGameplayInput && !IsBusinessMenuOpen
@@ -195,13 +200,14 @@ public class CCafeOtter : MonoBehaviour
 
         if (_useBusinessCycle)
         {
+            _customerOrders = _workUI.GetComponentInChildren<CCustomerOrderManager>(true);
             if (CGameManager.Instance != null && !CGameManager.Instance.SupportsSaveSlots)
                 CGameManager.Instance.CloseBusiness();
             CCafeBusinessUI uiPrefab = Resources.Load<CCafeBusinessUI>("Prefabs/UI/CafeBusinessUI");
             if (uiPrefab != null)
             {
                 _businessUI = Instantiate(uiPrefab);
-                _businessUI.Bind(this, _shooting, _workUI.GetComponentInChildren<CCustomerOrderManager>(true));
+                _businessUI.Bind(this, _shooting, _customerOrders);
                 _hallCamera.GetComponent<CHallOrbitCamera>()?.BindMobileControls(_businessUI);
             }
 
@@ -223,26 +229,46 @@ public class CCafeOtter : MonoBehaviour
         foreach (CCustomer guest in guests)
         {
             if (guest == null) continue;
-            CCustomerActor staying = orders?.TakeAfterHoursActor(guest);
-            if (staying != null)
+            CCustomerActor actor = orders?.TakeAfterHoursActor(guest);
+            if (actor == null)
             {
-                _afterHoursActors.Add(staying);
-                continue;
+                CCustomerActor prefab = guest.CustomerData?.ActorPrefab;
+                if (prefab == null || _afterHoursActors.Count >= 2) continue;
+
+                Transform spot = _afterHoursActors.Count == 0
+                    ? _afterHoursGuestSpot : _secondAfterHoursGuestSpot;
+                if (spot == null) continue;
+                actor = Instantiate(prefab, spot, false);
             }
 
-            CCustomerActor prefab = guest.CustomerData?.ActorPrefab;
-            if (prefab == null || _afterHoursActors.Count >= 2) continue;
+            Transform fallbackSpot = _afterHoursActors.Count == 0 ? _afterHoursGuestSpot : _secondAfterHoursGuestSpot;
+            Pose fallback = guest.TryGetPreferredFurniturePose(out _) && fallbackSpot != null
+                ? new Pose(fallbackSpot.position, fallbackSpot.rotation)
+                : new Pose(actor.transform.position, actor.transform.rotation);
+            _afterHoursActors.Add((guest, actor, fallback));
+        }
+        RefreshAfterHoursGuestSpots();
+    }
 
-            Transform spot = _afterHoursActors.Count == 0
-                ? _afterHoursGuestSpot : _secondAfterHoursGuestSpot;
-            if (spot == null) continue;
-            _afterHoursActors.Add(Instantiate(prefab, spot, false));
+    private void RefreshAfterHoursGuestSpots()
+    {
+        if (_afterHoursActors.Count == 0 || CGameManager.Instance is not CGameManager manager
+            || _afterHoursFurnitureRevision == manager.FurnitureRevision) return;
+
+        _afterHoursFurnitureRevision = manager.FurnitureRevision;
+        foreach (var (guest, actor, fallback) in _afterHoursActors)
+        {
+            if (actor == null) continue;
+            if (!guest.TryGetPreferredFurniturePose(out Pose standing)
+                && _customerOrders?.TryGetHallWaitingPose(guest, out standing) != true)
+                standing = fallback;
+            actor.transform.SetPositionAndRotation(standing.position, standing.rotation);
         }
     }
 
     private void SetAfterHoursGuestsVisible(bool visible)
     {
-        foreach (CCustomerActor actor in _afterHoursActors)
+        foreach (var (_, actor, _) in _afterHoursActors)
         {
             if (actor != null) actor.gameObject.SetActive(visible);
         }
@@ -250,12 +276,47 @@ public class CCafeOtter : MonoBehaviour
 
     private void ClearAfterHoursGuests()
     {
+        _businessUI?.GuestDialogue?.Cancel();
         SetAfterHoursGuestsVisible(false);
-        foreach (CCustomerActor actor in _afterHoursActors)
+        foreach (var (_, actor, _) in _afterHoursActors)
         {
             if (actor != null) Destroy(actor.gameObject);
         }
         _afterHoursActors.Clear();
+        _afterHoursFurnitureRevision = -1;
+    }
+
+    private CCustomer FindNearbyGuest()
+    {
+        if (CAudioSettingsUI.BlocksGameplayInput || IsHallModalOpen) return null;
+        if (_mode == EMode.BusinessHall)
+        {
+            if (CGameManager.Instance?.CanMakeDrinks != true) return null;
+            return _customerOrders?.FindNearbyDialogueGuest(transform.position, GuestTalkRange);
+        }
+        if (_mode != EMode.Hall) return null;
+
+        CCustomer closest = null;
+        float nearest = GuestTalkRange * GuestTalkRange;
+        foreach (var (guest, actor, _) in _afterHoursActors)
+        {
+            if (actor == null || !actor.gameObject.activeInHierarchy) continue;
+            // 구형 마감 대사는 없는 손님도 있으므로 대화 버튼을 띄우기 전에 확인한다.
+            if (!guest.CanTalkAfterClosing) continue;
+            Vector3 offset = actor.transform.position - transform.position;
+            offset.y = 0f;
+            if (offset.sqrMagnitude >= nearest) continue;
+            nearest = offset.sqrMagnitude;
+            closest = guest;
+        }
+        return closest;
+    }
+
+    internal void TryTalkToGuest()
+    {
+        CCustomer guest = FindNearbyGuest();
+        if (guest != null && _businessUI?.GuestDialogue?.TryOpen(guest, _mode == EMode.Hall) == true)
+            SetMotion(EMotion.Idle);
     }
 
     private void OnDestroy()
@@ -279,16 +340,18 @@ public class CCafeOtter : MonoBehaviour
                 _titleSaveSlots.Cancel();
             return;
         }
+        if (_mode == EMode.Hall) RefreshAfterHoursGuestSpots();
+        CCafeGuestDialogueUI dialogue = _businessUI?.GuestDialogue;
+        dialogue?.ShowPrompt(FindNearbyGuest() != null);
         if (_mode == EMode.EnteringHall || _mode == EMode.EnteringBusiness || _mode == EMode.EnteringWork) return;
 
         if (_useBusinessCycle && (_mode == EMode.Work || _mode == EMode.BusinessHall) && CGameManager.Instance != null
             && CGameManager.Instance.BusinessState == EBusinessState.Closed)
         {
-            var orders = _workUI.GetComponentInChildren<CCustomerOrderManager>(true);
             _afterHoursGuests.Clear();
-            orders?.CollectAfterHoursGuests(_afterHoursGuests);
-            ShowAfterHoursGuests(_afterHoursGuests, orders);
-            orders?.CloseCustomerFloor();
+            _customerOrders?.CollectAfterHoursGuests(_afterHoursGuests);
+            ShowAfterHoursGuests(_afterHoursGuests, _customerOrders);
+            _customerOrders?.CloseCustomerFloor();
             ReturnToHall();
             return;
         }
@@ -310,6 +373,16 @@ public class CCafeOtter : MonoBehaviour
         bool mobile = UnityEngine.Device.Application.isMobilePlatform;
         Keyboard keys = mobile ? null : Keyboard.current;
         bool pressedF = keys != null && keys.fKey.wasPressedThisFrame;
+        if (dialogue?.IsOpen == true)
+        {
+            if (keys?.escapeKey.wasPressedThisFrame == true) dialogue.Cancel();
+            return;
+        }
+        if (pressedF && dialogue?.IsPromptVisible == true)
+        {
+            TryTalkToGuest();
+            return;
+        }
         if (pressedF && _businessUI?.Furniture?.TryInteractNearby() == true) return;
 
         if (IsInstallingMachines)

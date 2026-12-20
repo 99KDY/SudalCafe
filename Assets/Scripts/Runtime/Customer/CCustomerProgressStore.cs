@@ -3,31 +3,16 @@ using UnityEngine;
 
 internal static class CCustomerProgressStore
 {
-    // 손님을 다시 만들어도 같은 ID면 진행 기록을 가져옴.
-    private static readonly Dictionary<int, int> AffinityByCustomerId = new Dictionary<int, int>();
-    private static readonly HashSet<int> FirstAfterHoursDialogueSeenByCustomerId = new HashSet<int>();
+    private static readonly Dictionary<int, CustomerSaveData> ProgressByCustomerId = new Dictionary<int, CustomerSaveData>();
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void ClearSession()
-    {
-        AffinityByCustomerId.Clear();
-        FirstAfterHoursDialogueSeenByCustomerId.Clear();
-    }
+    private static void ClearSession() => ProgressByCustomerId.Clear();
 
     public static List<CustomerSaveData> Capture()
     {
-        var ids = new HashSet<int>(AffinityByCustomerId.Keys);
-        ids.UnionWith(FirstAfterHoursDialogueSeenByCustomerId);
-        var customers = new List<CustomerSaveData>();
-        foreach (int id in ids)
-        {
-            customers.Add(new CustomerSaveData
-            {
-                customerId = id,
-                affinity = GetAffinity(id),
-                firstDialogueSeen = HasSeenFirstAfterHoursDialogue(id)
-            });
-        }
+        var customers = new List<CustomerSaveData>(ProgressByCustomerId.Count);
+        foreach (CustomerSaveData customer in ProgressByCustomerId.Values)
+            customers.Add(customer.CopyFor(customer.customerId));
         return customers;
     }
 
@@ -37,50 +22,67 @@ internal static class CCustomerProgressStore
         foreach (CustomerSaveData customer in customers)
         {
             if (customer.customerId >= 56 && customer.customerId <= 59) continue;
-            RestoreCustomer(customer.customerId, customer);
+            ProgressByCustomerId[customer.customerId] = customer.CopyFor(customer.customerId);
         }
 
-        // v1 저장의 이전 ID만 옮기고 이미 새 ID가 있으면 그 기록을 우선한다.
+        // 새 ID의 기록이 있으면 이전 ID의 기록보다 우선한다.
         foreach (CustomerSaveData customer in customers)
         {
             if (customer.customerId < 56 || customer.customerId > 59) continue;
             int newId = customer.customerId - 45;
-            if (!AffinityByCustomerId.ContainsKey(newId)) RestoreCustomer(newId, customer);
+            if (!ProgressByCustomerId.ContainsKey(newId))
+                ProgressByCustomerId.Add(newId, customer.CopyFor(newId));
         }
     }
 
-    private static void RestoreCustomer(int id, CustomerSaveData customer)
+    private static CustomerSaveData Find(int id) =>
+        ProgressByCustomerId.TryGetValue(id, out CustomerSaveData progress) ? progress : null;
+
+    private static CustomerSaveData GetOrCreate(int id)
     {
-        AffinityByCustomerId[id] = customer.affinity;
-        if (customer.firstDialogueSeen) FirstAfterHoursDialogueSeenByCustomerId.Add(id);
+        if (!ProgressByCustomerId.TryGetValue(id, out CustomerSaveData progress))
+        {
+            progress = new CustomerSaveData { customerId = id };
+            ProgressByCustomerId.Add(id, progress);
+        }
+        return progress;
     }
 
-    public static int GetAffinity(int customerId)
+    public static double GetAffinity(int id)
     {
-        if (customerId <= 0) return 0;
-
-        return AffinityByCustomerId.TryGetValue(customerId, out int affinity) ? affinity : 0;
+        CustomerSaveData progress = Find(id);
+        return (progress?.affinity ?? 0) + (progress?.affinityHalf == true ? 0.5 : 0.0);
     }
 
-    public static bool HasSeenFirstAfterHoursDialogue(int customerId)
+    public static void IncreaseAffinity(int id, double amount, int maximum = int.MaxValue)
     {
-        return FirstAfterHoursDialogueSeenByCustomerId.Contains(customerId);
+        if (id <= 0) return;
+        double affinity = GetAffinity(id);
+        if (affinity >= maximum) return;
+
+        // 0.5 단위만 필요하므로 기존 정수 필드를 보존하고 반 칸만 따로 저장한다.
+        double next = System.Math.Min(maximum, affinity + amount);
+        CustomerSaveData progress = GetOrCreate(id);
+        progress.affinity = (int)next;
+        progress.affinityHalf = next > progress.affinity;
     }
 
-    public static void MarkFirstAfterHoursDialogueSeen(int customerId)
+    public static bool IsRegular(int id) => Find(id)?.isRegular == true;
+    public static void MarkRegular(int id) => GetOrCreate(id).isRegular = true;
+    public static bool HasSeenFirstAfterHoursDialogue(int id) => Find(id)?.firstDialogueSeen == true;
+    public static bool HasSeenRegularFirstDialogue(int id) => Find(id)?.regularFirstDialogueSeen == true;
+    public static bool HasSeenFirstPerformanceDialogue(int id) => Find(id)?.firstPerformanceDialogueSeen == true;
+
+    public static void CompleteDialogue(int id, EGuestDialogueCompletion completion)
     {
-        if (customerId <= 0) return;
-        if (FirstAfterHoursDialogueSeenByCustomerId.Add(customerId))
-            CGameManager.Instance?.SaveCheckpoint();
-    }
-
-    public static void IncreaseAffinity(int customerId)
-    {
-        if (customerId <= 0) return;
-
-        int affinity = GetAffinity(customerId);
-        if (affinity == int.MaxValue) return;
-
-        AffinityByCustomerId[customerId] = affinity + 1;
+        if (id <= 0 || completion == EGuestDialogueCompletion.None) return;
+        CustomerSaveData progress = GetOrCreate(id);
+        switch (completion)
+        {
+            case EGuestDialogueCompletion.LegacyFirst: progress.firstDialogueSeen = true; break;
+            case EGuestDialogueCompletion.RegularFirst: progress.regularFirstDialogueSeen = true; break;
+            case EGuestDialogueCompletion.FirstPerformance: progress.firstPerformanceDialogueSeen = true; break;
+        }
+        CGameManager.Instance?.SaveCheckpoint();
     }
 }

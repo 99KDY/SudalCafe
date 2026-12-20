@@ -28,6 +28,7 @@ internal static class CCafeFurnitureRules
     public static readonly CCafeFurnitureItem[] Items =
     {
         new CCafeFurnitureItem("bookshelf", "책장", "Bookshelf", 180, 2, 1),
+        new CCafeFurnitureItem("piano", "피아노", "Piano", 240, 3, 2),
         new CCafeFurnitureItem("chess-table", "체스 테이블", "ChessTable", 240, 2, 2),
         new CCafeFurnitureItem("yeoul-statue", "여울이 금동상", "YeoulGoldStatue", 500, 2, 2),
         new CCafeFurnitureItem(GramophoneId, "축음기", "Gramophone", 220, 2, 1),
@@ -56,6 +57,15 @@ internal static class CCafeFurnitureRules
 
     public static Vector3 Floor(Vector2 point) => new Vector3(point.x * Cell, 0, point.y * Cell);
     public static Quaternion Facing(CFurnitureSaveData slot) => Quaternion.Euler(0, slot.rotation * 90f, 0);
+
+    public static Pose FriendPose(CCafeFurnitureItem item, CFurnitureSaveData slot)
+    {
+        Quaternion facing = Facing(slot);
+        // 실제 모델의 +Z가 정면이다. 회전 전 깊이를 쓰면 네 방향 모두 앞쪽 중앙에 선다.
+        Vector3 front = facing * Vector3.forward;
+        Vector3 standing = Position(item, slot) + front * ((item.Depth + 1) * Cell * .5f);
+        return new Pose(standing, Quaternion.LookRotation(-front));
+    }
 
     public static Vector2Int FriendCell(CCafeFurnitureItem item, CFurnitureSaveData slot)
     {
