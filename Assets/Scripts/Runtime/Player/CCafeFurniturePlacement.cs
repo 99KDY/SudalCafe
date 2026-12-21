@@ -40,6 +40,8 @@ internal sealed class CCafeFurniturePlacement
     private Camera _overview;
     private GameObject _ghost;
     private CCafeFurnitureItem _editing;
+    private EFurnitureCategory _inventoryCategory;
+    private static readonly string[] InventoryTabs = { "악기", "특수", "장식" };
     private CFurnitureSaveData _position;
     private int _shownRevision = -1;
     private bool _hallWasEnabled;
@@ -418,17 +420,29 @@ internal sealed class CCafeFurniturePlacement
         if (!IsOpen && !_otter.CanOpenFurniture || Manager?.CanManageFurniture != true) return;
         EndWorld();
         _otter.SetFurnitureHud(false);
+        var tabs = new FurnitureUiAction[InventoryTabs.Length];
+        for (int i = 0; i < tabs.Length; i++)
+        {
+            var category = (EFurnitureCategory)i;
+            tabs[i] = new FurnitureUiAction(InventoryTabs[i], () =>
+            {
+                _inventoryCategory = category;
+                OpenInventory();
+            });
+        }
+
         var rows = new List<FurnitureUiAction>();
         foreach (CCafeFurnitureItem item in CCafeFurnitureRules.Items)
         {
+            if (item.Category != _inventoryCategory) continue;
             CFurnitureSaveData owned = Manager.FindFurniture(item.Id);
-            if (owned == null) continue;
-            rows.Add(new FurnitureUiAction(item.Name, () => BeginPlacement(item), thumbnail: item.Asset,
-                detail: owned.placed ? "설치 중" : "보관 중"));
+            rows.Add(new FurnitureUiAction(item.Name, () => BeginPlacement(item),
+                enabled: owned != null, thumbnail: item.Asset,
+                detail: owned == null ? "미구매" : owned.placed ? "설치 중" : "보관 중"));
         }
-        if (rows.Count == 0) rows.Add(new FurnitureUiAction("구매한 가구가 없어요", null, false));
         _menu.Show("가구 배치", "가구를 골라 홀에 놓거나 회수할 수 있어요.", rows,
-            new[] { new FurnitureUiAction("가구 상점", OpenShop) });
+            new[] { new FurnitureUiAction("가구 상점", OpenShop) },
+            tabs: tabs, activeTab: (int)_inventoryCategory);
     }
 
     private void BeginPlacement(CCafeFurnitureItem item)
@@ -539,8 +553,9 @@ internal sealed class CCafeFurniturePlacement
         bool valid = IsValid();
         _ghost.transform.SetPositionAndRotation(CCafeFurnitureRules.Position(_editing, _position), CCafeFurnitureRules.Facing(_position));
         _confirm.interactable = valid;
-        _hint.text = valid ? _editing.Name + "  /  초록 칸에 설치 · 드래그로 이동"
-            : "이곳에는 설치할 수 없어요 · 설치 가능한 초록색 칸을 골라주세요";
+        _hint.text = (valid ? _editing.Name + "  /  초록 칸에 설치 · 드래그로 이동"
+            : "이곳에는 설치할 수 없어요 · 설치 가능한 초록색 칸을 골라주세요")
+            + "\n빨강 × 출입구   /   주황 × 친구 이용 자리";
         DrawSelection(valid);
     }
 
@@ -589,29 +604,63 @@ internal sealed class CCafeFurniturePlacement
         if (!EnsureMarker()) return;
         var vertices = new List<Vector3>();
         var triangles = new List<int>();
+        var colors = new List<Color>();
         var visited = new HashSet<Vector2Int>();
+        var reserved = new HashSet<Vector2Int>();
+        foreach (CFurnitureSaveData placed in Manager.Furniture)
+        {
+            if (!placed.placed || placed.id == _editing.Id) continue;
+            CCafeFurnitureItem item = CCafeFurnitureRules.Find(placed.id);
+            if (item != null) reserved.Add(CCafeFurnitureRules.FriendCell(item, placed));
+        }
+
+        var available = new Color(.18f, .82f, .57f, .46f);
+        var entrance = new Color(.94f, .22f, .20f, .70f);
+        var friend = new Color(1f, .62f, .14f, .72f);
         Vector3 dx = Vector3.right * .23f, dz = Vector3.forward * .23f;
+
         foreach (RectInt zone in CCafeFurnitureRules.FloorZones)
             foreach (Vector2Int cell in zone.allPositionsWithin)
-            {
-                if (!visited.Add(cell) || _fixedCells.Contains(cell)) continue;
-                Vector3 p = CCafeFurnitureRules.Floor((Vector2)cell + Vector2.one * .5f) + Vector3.up * .022f;
-                int i = vertices.Count;
-                vertices.Add(p - dx - dz); vertices.Add(p - dx + dz);
-                vertices.Add(p + dx + dz); vertices.Add(p + dx - dz);
-                triangles.Add(i); triangles.Add(i + 1); triangles.Add(i + 2);
-                triangles.Add(i); triangles.Add(i + 2); triangles.Add(i + 3);
-            }
-        var grid = new GameObject("Available furniture cells", typeof(MeshFilter), typeof(MeshRenderer));
+                if (!CCafeFurnitureRules.EntranceClearance.Contains(cell) && !reserved.Contains(cell)
+                    && !_fixedCells.Contains(cell) && visited.Add(cell))
+                    AddTile(cell, available, false);
+
+        foreach (Vector2Int cell in CCafeFurnitureRules.EntranceClearance.allPositionsWithin)
+            if (visited.Add(cell)) AddTile(cell, entrance, true);
+
+        foreach (Vector2Int cell in reserved)
+            if (visited.Add(cell)) AddTile(cell, friend, true);
+
+        var grid = new GameObject("Furniture availability and reserved cells", typeof(MeshFilter), typeof(MeshRenderer));
         grid.transform.SetParent(_guides, false);
         _floorMesh = new Mesh { name = "Furniture floor grid" };
         _floorMesh.SetVertices(vertices);
         _floorMesh.SetTriangles(triangles, 0);
-        var colors = new Color[vertices.Count];
-        for (int i = 0; i < colors.Length; i++) colors[i] = Color.white;
-        _floorMesh.colors = colors;
+        _floorMesh.SetColors(colors);
         grid.GetComponent<MeshFilter>().sharedMesh = _floorMesh;
-        PaintMarker(grid.GetComponent<MeshRenderer>(), new Color(.18f, .82f, .57f, .46f));
+        PaintMarker(grid.GetComponent<MeshRenderer>(), Color.white);
+
+        void AddTile(Vector2Int cell, Color color, bool blocked)
+        {
+            Vector3 center = CCafeFurnitureRules.Floor((Vector2)cell + Vector2.one * .5f) + Vector3.up * .022f;
+            AddQuad(center, dx, dz, color);
+            if (!blocked) return;
+            // A cross makes the reserved cells distinguishable even without color.
+            Vector3 mark = center + Vector3.up * .002f;
+            var cross = new Color(.24f, .12f, .10f, .88f);
+            AddQuad(mark, (Vector3.right + Vector3.forward) * .115f, (-Vector3.right + Vector3.forward) * .018f, cross);
+            AddQuad(mark, (Vector3.right - Vector3.forward) * .115f, (Vector3.right + Vector3.forward) * .018f, cross);
+        }
+
+        void AddQuad(Vector3 center, Vector3 right, Vector3 forward, Color color)
+        {
+            int i = vertices.Count;
+            vertices.Add(center - right - forward); vertices.Add(center - right + forward);
+            vertices.Add(center + right + forward); vertices.Add(center + right - forward);
+            triangles.Add(i); triangles.Add(i + 1); triangles.Add(i + 2);
+            triangles.Add(i); triangles.Add(i + 2); triangles.Add(i + 3);
+            for (int v = 0; v < 4; v++) colors.Add(color);
+        }
     }
 
     private bool EnsureMarker()

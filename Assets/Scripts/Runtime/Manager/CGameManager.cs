@@ -341,7 +341,11 @@ public class CGameManager : MonoBehaviour
         if (data.storedMachines != null) _storedMachines.AddRange(data.storedMachines);
         CCustomerProgressStore.Restore(data.customers);
         _furniture.Clear();
-        _furniture.AddRange(data.furniture);
+        foreach (CFurnitureSaveData owned in data.furniture)
+        {
+            bool blocksEntrance = owned.placed && CCafeFurnitureRules.BlocksEntrance(CCafeFurnitureRules.Find(owned.id), owned);
+            _furniture.Add(blocksEntrance ? new CFurnitureSaveData { id = owned.id } : owned);
+        }
         RestoreGramophoneCollection(data);
         FurnitureRevision++;
     }
