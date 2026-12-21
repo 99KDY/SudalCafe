@@ -64,6 +64,8 @@ public class CCafeBusinessUI : MonoBehaviour
     [SerializeField] private CClockGauge _feverClock;
     private readonly Image[] _feverSparks = new Image[6];
     private const float FeverBurstDuration = 0.55f;
+    private const float FurnitureShopHintDuration = 3f;
+    private float _furnitureShopHintUntil;
     private bool? _displayedClosing;
     private Button _feverButton;
     private Image _feverButtonBackground;
@@ -108,7 +110,8 @@ public class CCafeBusinessUI : MonoBehaviour
             GuestDialogue = _guestDialogue;
             GuestDialogue?.Bind(otter.TryTalkToGuest);
         }
-        _openingTutorial = new CCafeOpeningTutorialUI(overlayRoot, _progressText.font);
+        _openingTutorial = new CCafeOpeningTutorialUI(overlayRoot, _progressText.font,
+            () => _furnitureShopHintUntil = Time.unscaledTime + FurnitureShopHintDuration);
         _tutorialPointer = new CCafeTutorialPointerUI(overlayRoot, _progressText.font, orders);
         CreateInstallationButton(overlayRoot, otter);
         CreateSaveRetryButton(overlayRoot);
@@ -252,6 +255,10 @@ public class CCafeBusinessUI : MonoBehaviour
         if (_tutorialPointer == null) return;
         var manager = CGameManager.Instance;
         bool clear = !_otter.IsHallModalOpen && !CAudioSettingsUI.BlocksGameplayInput;
+        RectTransform furnitureShop = clear && Time.unscaledTime < _furnitureShopHintUntil
+            ? Furniture?.ShopHintTarget : null;
+        if (_tutorialPointer.TryShowFurnitureShopHint(furnitureShop)) return;
+
         if (clear && manager?.IsOpeningNight == true && _otter.CanControlHallCamera)
         {
             bool mobile = UnityEngine.Device.Application.isMobilePlatform;

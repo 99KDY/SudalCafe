@@ -52,6 +52,7 @@ internal sealed class CCafeFurniturePlacement
     private Camera UiCamera => _canvas != null && _canvas.renderMode != RenderMode.ScreenSpaceOverlay
         ? _canvas.worldCamera : null;
     public bool IsOpen => _menu.IsOpen || _editing != null;
+    internal RectTransform ShopHintTarget => _shop.isActiveAndEnabled ? (RectTransform)_shop.transform : null;
 
     public CCafeFurniturePlacement(CCafeOtter otter, Camera hallCamera, RectTransform parent, TMP_FontAsset font)
     {
@@ -59,8 +60,8 @@ internal sealed class CCafeFurniturePlacement
         _canvas = parent.GetComponentInParent<Canvas>()?.rootCanvas;
         _placed = new GameObject("Placed Cafe Furniture");
         _menu = new CCafeFurnitureUI(parent, font, Close);
-        _shop = MakeButton(parent, "가구 상점", new Vector2(0, 1), new Vector2(174, -58), OpenShop);
-        _arrange = MakeButton(parent, "가구 배치", new Vector2(0, 1), new Vector2(335, -58), OpenInventory);
+        _shop = MakeButton(parent, "가구 상점", new Vector2(0, 1), new Vector2(335, -58), OpenShop);
+        _arrange = MakeButton(parent, "가구 배치", new Vector2(0, 1), new Vector2(496, -58), OpenInventory);
         bool mobile = UnityEngine.Device.Application.isMobilePlatform;
         _gramophoneButton = MakeButton(parent, mobile ? "축음기" : "축음기  [F]",
             new Vector2(.5f, .5f), Vector2.zero, () => TryInteractNearby());

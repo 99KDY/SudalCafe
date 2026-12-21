@@ -16,6 +16,7 @@ public sealed class CCafeTutorialPointerUI
     private readonly Image _lowerPad;
     private readonly HallControlHint _moveHint;
     private readonly HallControlHint _cameraHint;
+    private readonly HallControlHint _furnitureShopHint;
     private readonly Image _cameraArrow;
     private readonly TextMeshProUGUI _cameraArrowFallback;
 
@@ -54,6 +55,8 @@ public sealed class CCafeTutorialPointerUI
         _upperPad.color = _lowerPad.color = new Color32(255, 212, 92, 115);
         _moveHint = CreateHallHint("Hall Movement Guide", "Icon/Tutorial/WASDGuide", font);
         _cameraHint = CreateHallHint("Hall Camera Guide", "Icon/Tutorial/MouseGuide", font);
+        _furnitureShopHint = CreateHallHint("Furniture Shop Unlock Guide", null, font);
+        _furnitureShopHint.Icon.enabled = false;
         _cameraArrow = CreateImage("Camera Stick Arrow", new Vector2(64f, 64f), _arrow.sprite);
         _cameraArrowFallback = CreateText("Camera Stick Arrow Fallback", font, 38f);
         _cameraArrowFallback.text = "←";
@@ -109,7 +112,8 @@ public sealed class CCafeTutorialPointerUI
         var hint = new HallControlHint
         {
             Panel = CreateImage(name, Vector2.zero),
-            Icon = CreateImage("Control Diagram", new Vector2(104f, 70f), Resources.Load<Sprite>(iconPath)),
+            Icon = CreateImage("Control Diagram", new Vector2(104f, 70f),
+                iconPath != null ? Resources.Load<Sprite>(iconPath) : null),
             Label = CreateText("Control Caption", font, 24f)
         };
         CCafeSecondaryButton.ApplySurface(hint.Panel);
@@ -173,6 +177,34 @@ public sealed class CCafeTutorialPointerUI
 
     private void SetCameraArrow(bool visible, Vector2 position)
         => SetArrowVisual(_cameraArrow, _cameraArrowFallback, visible, position, Vector2.down);
+
+    internal bool TryShowFurnitureShopHint(RectTransform shop)
+    {
+        if (shop == null || !TryLocal(RectTransformUtility.WorldToScreenPoint(null,
+            shop.TransformPoint(new Vector2(shop.rect.center.x, shop.rect.yMin))), out Vector2 target))
+        {
+            _furnitureShopHint.Panel.gameObject.SetActive(false);
+            return false;
+        }
+
+        _root.gameObject.SetActive(true);
+        if (_root.GetSiblingIndex() != _parent.childCount - 1) _root.SetAsLastSibling();
+        _moveHint.Panel.gameObject.SetActive(false);
+        _cameraHint.Panel.gameObject.SetActive(false);
+        _upperPad.enabled = _lowerPad.enabled = false;
+        HideHand();
+        HideDots(0);
+        SetCameraArrow(false, Vector2.zero);
+        float bounce = 4f * Mathf.Sin(Time.unscaledTime * 7f);
+        SetArrow(true, target + Vector2.down * (26f + bounce), Vector2.up);
+
+        var size = new Vector2(Mathf.Min(320f, Mathf.Max(1f, _parent.rect.width - 16f)), 56f);
+        float limit = Mathf.Max(0f, (_parent.rect.width - size.x) * .5f - 8f);
+        var labelPosition = new Vector2(Mathf.Clamp(target.x, -limit, limit), target.y - 86f);
+        _furnitureShopHint.Label.rectTransform.sizeDelta = size - new Vector2(48f, 14f);
+        PlaceHallHint(_furnitureShopHint, labelPosition, size, "이제 가구를 살 수 있어요!");
+        return true;
+    }
 
     public void ShowWorkEntry(Vector2 screenTarget)
     {

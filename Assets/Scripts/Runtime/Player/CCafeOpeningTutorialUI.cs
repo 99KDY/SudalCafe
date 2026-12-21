@@ -34,6 +34,7 @@ public sealed class CCafeOpeningTutorialUI
     }
     private static readonly Color Ink = new Color32(77, 46, 30, 255);
     private readonly RectTransform _parent;
+    private readonly System.Action _onFurnitureUnlocked;
     private readonly RectTransform _panel;
     private readonly TextMeshProUGUI _body;
     private bool _hallDialogue;
@@ -64,9 +65,10 @@ public sealed class CCafeOpeningTutorialUI
     public bool IsStoryUnlockPending => PendingUnlockDay > 0;
     public bool IsDialogueVisible => _panel.gameObject.activeInHierarchy;
 
-    public CCafeOpeningTutorialUI(RectTransform parent, TMP_FontAsset font)
+    public CCafeOpeningTutorialUI(RectTransform parent, TMP_FontAsset font, System.Action onFurnitureUnlocked)
     {
         _parent = parent;
+        _onFurnitureUnlocked = onFurnitureUnlocked;
         TextAsset dialogue = Resources.Load<TextAsset>("Dialogue/YeoulOpening");
         _lines = dialogue != null ? JsonUtility.FromJson<DialogueLines>(dialogue.text) ?? new DialogueLines() : new DialogueLines();
         var background = new GameObject("Opening Tutorial Dialogue", typeof(Image)).GetComponent<Image>();
@@ -146,7 +148,12 @@ public sealed class CCafeOpeningTutorialUI
         UnlockLabel("Label", buttonImage.rectTransform, font, "확인", 23f, Vector2.zero, new Vector2(120f, 34f));
         button.onClick.AddListener(() =>
         {
-            CGameManager.Instance.AcknowledgeUnlock(_visibleUnlockDay);
+            var manager = CGameManager.Instance;
+            bool furnitureWasLocked = !manager.AreFurnitureUnlocked;
+            manager.AcknowledgeUnlock(_visibleUnlockDay);
+            if (_visibleUnlockDay == CGameManager.FurnitureUnlockNight
+                && furnitureWasLocked && manager.AreFurnitureUnlocked)
+                _onFurnitureUnlocked?.Invoke();
             _unlockOverlay.gameObject.SetActive(false);
             CSoundManager.Instance?.PlaySE(EEffectSound.UIClick);
         });

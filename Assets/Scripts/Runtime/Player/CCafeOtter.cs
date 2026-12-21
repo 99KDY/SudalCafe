@@ -667,6 +667,7 @@ public class CCafeOtter : MonoBehaviour
         if (!CanInstallMachines || IsHallModalOpen || !CanStartBusiness(manager)
             || (manager.NeedsOpeningWaterSetup && !_shooting.CanSetUpOpeningWater)) return;
 
+        SetMotion(EMotion.Idle);
         SetAfterHoursGuestsVisible(false);
         _mode = EMode.InstallingMachines;
         _controller.enabled = false;
