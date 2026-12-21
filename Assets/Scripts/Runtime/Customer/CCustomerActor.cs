@@ -13,6 +13,10 @@ public class CCustomerActor : MonoBehaviour
     private Transform _cupGrip;
     private bool _showCupGrip;
 
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+    private void Awake() => CMobileGuestShadow.Install(transform);
+#endif
+
     public bool WalkTo(Vector3 target, float distance)
     {
         Vector3 delta = target - transform.position;
