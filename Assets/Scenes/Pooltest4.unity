@@ -6159,6 +6159,7 @@ MonoBehaviour:
   _obstacles:
     serializedVersion: 2
     m_Bits: 1
+  _ceiling: {fileID: 1281501149}
   _collisionRadius: 0.09
   _wallClearance: 0.05
   _distanceRecoverySpeed: 5
