@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   _customerID: 2
   _customerName: "\ud1a0\ub9ac"
-  _customerPrefab: {fileID: 0}
+  _actorPrefab: {fileID: 2847886021405291954, guid: 039b65c85ca88554b8845f6f684724ad, type: 3}
   _isSpecialCustomer: 0
   _customerLists:
   - _customerDialogue: "\uc791\uc740 \uc794\uc5d0 \uc9c4\ud55c \ucee4\ud53c\ub97c \uadf8\ub300\ub85c \ub2f4\uc544 \uc8fc\uc138\uc694."
