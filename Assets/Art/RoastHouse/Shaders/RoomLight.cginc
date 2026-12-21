@@ -159,7 +159,10 @@ float FilterSunShadow(float2 center, float z, float search, float uvPerMeter, fl
 
     const float2x2 turn = float2x2(.921, -.389, .389, .921);
 
-    #if defined(SHADER_API_MOBILE)
+    #if defined(SHADER_API_MOBILE) && defined(ROOM_SHADOW_LITE)
+        const int searchSize = 3;
+        const uint filterSize = 2u;
+    #elif defined(SHADER_API_MOBILE)
         const int searchSize = 4;
         const uint filterSize = 3u;
     #else

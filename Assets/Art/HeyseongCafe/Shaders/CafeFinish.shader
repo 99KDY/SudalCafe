@@ -30,6 +30,7 @@ Shader "SudalCafe/Heyseong/Interior"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_fwdbase nolightmap nodynlightmap novertexlight
+            #pragma multi_compile_fragment _ ROOM_SHADOW_LITE
             #include "UnityCG.cginc"
             #include "AutoLight.cginc"
             #include "../../RoastHouse/Shaders/RoomLight.cginc"

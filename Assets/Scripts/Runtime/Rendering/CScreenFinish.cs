@@ -177,6 +177,8 @@ public class CScreenFinish : MonoBehaviour
     private void OnEnable()
     {
         _camera = GetComponent<Camera>();
+        if (Application.IsPlaying(gameObject) && CMobileDisplay.SupportsLightweight3D)
+            _camera.allowDynamicResolution = true;
         _lightFormat = SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.RGB111110Float)
             ? RenderTextureFormat.RGB111110Float
             : RenderTextureFormat.ARGBHalf;
@@ -305,6 +307,20 @@ public class CScreenFinish : MonoBehaviour
         }
     }
 
+    private const string BloomPreference = "SudalCafe.Graphics.Bloom";
+    public static bool BloomEnabled { get; private set; } = true;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void LoadBloomPreference()
+        => BloomEnabled = PlayerPrefs.GetInt(BloomPreference, 1) != 0;
+
+    public static void SetBloomEnabled(bool enabled)
+    {
+        BloomEnabled = enabled;
+        PlayerPrefs.SetInt(BloomPreference, enabled ? 1 : 0);
+        PlayerPrefs.Save();
+    }
+
     private void OnRenderImage(RenderTexture source, RenderTexture destination)
     {
         if (_cutAboveHeight) Shader.DisableKeyword(_HEIGHT_CUT);
@@ -339,14 +355,14 @@ public class CScreenFinish : MonoBehaviour
         RenderTexture fog = RenderTexture.GetTemporary(shadeWidth, shadeHeight, 0, _lightFormat);
         fog.filterMode = FilterMode.Bilinear;
         Graphics.Blit(inkColor, fog, _finish, _SHAFT_PASS);
-        RenderTexture glow = RenderGlow(source, halfWidth, halfHeight);
+        RenderTexture glow = BloomEnabled ? RenderGlow(source, halfWidth, halfHeight) : null;
 
         _finish.SetTexture(_SHADE_TEX_ID, shade);
         _finish.SetTexture(_FOG_TEX_ID, fog);
-        _finish.SetTexture(_GLOW_TEX_ID, glow);
+        _finish.SetTexture(_GLOW_TEX_ID, glow != null ? (Texture)glow : Texture2D.blackTexture);
         Graphics.Blit(source, destination, _finish, _FINAL_PASS);
 
-        RenderTexture.ReleaseTemporary(glow);
+        if (glow != null) RenderTexture.ReleaseTemporary(glow);
         RenderTexture.ReleaseTemporary(fog);
         RenderTexture.ReleaseTemporary(shade);
         RenderTexture.ReleaseTemporary(inkDepth);

@@ -7,6 +7,8 @@ using UnityEngine.SceneManagement;
 public class CRoomLighting : MonoBehaviour
 {
     private const string _SHADOW_GATHER = "ROOM_SHADOW_GATHER";
+    private const string _SHADOW_LITE = "ROOM_SHADOW_LITE";
+    private const string _SHADOW_LITE_PREF = "SudalCafe.Graphics.LightweightShadows";
     private const int _MAX_WINDOWS = 8;
     private const int _MAX_SUN_POOLS = 8;
     private const int _MAX_LAMPS = 14;
@@ -150,6 +152,26 @@ public class CRoomLighting : MonoBehaviour
     private bool _lightingDirty;
 
     public Bounds Interior => _interior;
+
+    public static bool LightweightShadowsEnabled { get; private set; } = true;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void LoadShadowPreference()
+        => ApplyShadowPreference(PlayerPrefs.GetInt(_SHADOW_LITE_PREF, 1) != 0);
+
+    public static void SetLightweightShadowsEnabled(bool enabled)
+    {
+        ApplyShadowPreference(enabled);
+        PlayerPrefs.SetInt(_SHADOW_LITE_PREF, enabled ? 1 : 0);
+        PlayerPrefs.Save();
+    }
+
+    private static void ApplyShadowPreference(bool enabled)
+    {
+        LightweightShadowsEnabled = enabled;
+        if (enabled) Shader.EnableKeyword(_SHADOW_LITE);
+        else Shader.DisableKeyword(_SHADOW_LITE);
+    }
 
     public float RoomUnit => _roomUnit;
 

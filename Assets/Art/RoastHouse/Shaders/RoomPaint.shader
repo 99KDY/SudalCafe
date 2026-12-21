@@ -27,6 +27,7 @@ Shader "SudalCafe/RoastHouse/Room Paint"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_fwdbase nolightmap nodynlightmap novertexlight
+            #pragma multi_compile_fragment _ ROOM_SHADOW_LITE
             #pragma shader_feature_local_fragment _FLOOR_LIGHT
             #pragma multi_compile_fragment _ ROOM_HEIGHT_CUT
             #pragma multi_compile_fragment _ ROOM_SHADOW_GATHER
