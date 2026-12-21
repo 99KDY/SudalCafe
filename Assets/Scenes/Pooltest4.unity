@@ -5159,8 +5159,8 @@ MonoBehaviour:
   _morningEntrance: {fileID: 692806955}
   _cup: {fileID: 433868894}
   _shooting: {fileID: 2076140263}
-  _walkSpeed: 2.34
-  _runSpeed: 6.33
+  _walkSpeed: 0.79
+  _runSpeed: 2.114
   _turnSpeed: 540
   _alignSpeed: 2.1
   _railSpeed: 10
@@ -5774,15 +5774,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: db4c9a5c344c75e438c44008d75315e4, type: 2}
     - target: {fileID: -8679921383154817045, guid: 5fcd8791e33e48c4385c2eeed1c6ee47, type: 3}
       propertyPath: m_LocalScale.x
-      value: 0.8966643
+      value: 0.84
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 5fcd8791e33e48c4385c2eeed1c6ee47, type: 3}
       propertyPath: m_LocalScale.y
-      value: 0.8966643
+      value: 0.84
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 5fcd8791e33e48c4385c2eeed1c6ee47, type: 3}
       propertyPath: m_LocalScale.z
-      value: 0.8966643
+      value: 0.84
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 5fcd8791e33e48c4385c2eeed1c6ee47, type: 3}
       propertyPath: m_LocalPosition.x
