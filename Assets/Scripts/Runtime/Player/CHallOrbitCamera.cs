@@ -1,5 +1,9 @@
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
+using UnityEngine.UI;
 
 public class CHallOrbitCamera : MonoBehaviour
 {
@@ -10,7 +14,7 @@ public class CHallOrbitCamera : MonoBehaviour
     [SerializeField] private float _deadZone = 0.32f;
     [SerializeField] private float _followRate = 7f;
     [SerializeField] private float _orbitSensitivity = 0.22f;
-    [SerializeField, Min(0f)] private float _stickOrbitSpeed = 120f;
+    [SerializeField, Min(0f)] private float _touchOrbitDegreesPerScreen = 170f;
     [Tooltip("값이 클수록 카메라가 드래그 방향으로 빠르게 회전")]
     [SerializeField, Min(1f)] private float _orbitRate = 24f;
     [SerializeField] private Vector2 _distanceRange = new Vector2(1.35f, 6.5f);
@@ -23,14 +27,19 @@ public class CHallOrbitCamera : MonoBehaviour
     [SerializeField, Min(0.01f)] private float _distanceRecoverySpeed = 5f;
 
     private CCafeOtter _otter;
-    private CCafeBusinessUI _mobileControls;
+    private TouchControl _orbitTouch;
+    private int _orbitTouchId;
+    private double _orbitTouchStart;
+    private readonly Dictionary<TouchControl, double> _seenTouchStarts = new Dictionary<TouchControl, double>();
+    private Vector2 _lastTouchPosition;
+    private EventSystem _touchEventSystem;
+    private PointerEventData _touchPointer;
+    private readonly List<RaycastResult> _touchHits = new List<RaycastResult>();
     private Vector3 _focus;
     private float _viewDistance;
     private float _maxCameraHeight = float.PositiveInfinity;
     private Vector3 _lastDirection;
     private Vector2 _pendingOrbit;
-
-    public void BindMobileControls(CCafeBusinessUI controls) => _mobileControls = controls;
 
     private void OnEnable()
     {
@@ -41,6 +50,7 @@ public class CHallOrbitCamera : MonoBehaviour
             ? _ceiling.bounds.min.y - Mathf.Max(_collisionRadius, camera.nearClipPlane) - _wallClearance
             : float.PositiveInfinity;
         _otter = _target.GetComponentInParent<CCafeOtter>();
+        CancelMobileDrag();
         _pendingOrbit = Vector2.zero;
         _viewDistance = _offset.magnitude;
         _lastDirection = _offset.normalized;
@@ -54,11 +64,7 @@ public class CHallOrbitCamera : MonoBehaviour
         {
             if (UnityEngine.Device.Application.isMobilePlatform)
             {
-                if (_mobileControls != null)
-                {
-                    Vector2 turn = _mobileControls.CameraStick * (_stickOrbitSpeed * Time.unscaledDeltaTime);
-                    Orbit(turn, 0f, false);
-                }
+                Orbit(ReadMobileDrag(Touchscreen.current, true), 0f, false);
             }
 
             else if (Mouse.current is Mouse mouse)
@@ -72,6 +78,7 @@ public class CHallOrbitCamera : MonoBehaviour
 
         else
         {
+            CancelMobileDrag();
             _pendingOrbit = Vector2.zero;
         }
 
@@ -80,6 +87,89 @@ public class CHallOrbitCamera : MonoBehaviour
         PlaceCamera();
     }
 
+    private Vector2 ReadMobileDrag(Touchscreen screen, bool allowOrbit)
+    {
+        Vector2 delta = Vector2.zero;
+        if (screen == null)
+        {
+            _orbitTouch = null;
+            _seenTouchStarts.Clear();
+            return delta;
+        }
+
+        if (_orbitTouch != null)
+        {
+            if (allowOrbit && _orbitTouch.device == screen && _orbitTouch.press.isPressed
+                && _orbitTouch.touchId.ReadValue() == _orbitTouchId
+                && _orbitTouch.startTime.ReadValue() == _orbitTouchStart)
+            {
+                Vector2 position = _orbitTouch.position.ReadValue();
+                delta = position - _lastTouchPosition;
+                _lastTouchPosition = position;
+            }
+            else
+            {
+                _orbitTouch = null;
+            }
+        }
+
+        foreach (TouchControl touch in screen.touches)
+        {
+            if (!touch.press.isPressed)
+            {
+                _seenTouchStarts.Remove(touch);
+                continue;
+            }
+
+            double began = touch.startTime.ReadValue();
+            if (_seenTouchStarts.TryGetValue(touch, out double seen) && seen == began) continue;
+            _seenTouchStarts[touch] = began;
+
+            // A touch that starts on UI or while orbit is blocked never takes over mid-gesture.
+            if (!allowOrbit || _orbitTouch != null
+                || IsOverUI(touch.touchId.ReadValue(), touch.startPosition.ReadValue())) continue;
+
+            _orbitTouch = touch;
+            _orbitTouchId = touch.touchId.ReadValue();
+            _orbitTouchStart = began;
+            _lastTouchPosition = touch.position.ReadValue();
+        }
+
+        return delta * (_touchOrbitDegreesPerScreen / Mathf.Max(1, Screen.height));
+    }
+
+    private bool IsOverUI(int touchId, Vector2 position)
+    {
+        if (_otter?.IsOverHallMoveStick(position) == true) return true;
+
+        EventSystem events = EventSystem.current;
+        if (events == null) return false;
+
+        if (_touchEventSystem != events)
+        {
+            _touchEventSystem = events;
+            _touchPointer = new PointerEventData(events);
+        }
+
+        _touchPointer.pointerId = touchId;
+        _touchPointer.position = position;
+        _touchHits.Clear();
+        events.RaycastAll(_touchPointer, _touchHits);
+        foreach (RaycastResult hit in _touchHits)
+        {
+            if (hit.module is GraphicRaycaster) return true;
+        }
+
+        return false;
+    }
+
+    private void CancelMobileDrag() => ReadMobileDrag(Touchscreen.current, false);
+
+    private void OnDisable() => CancelMobileDrag();
+
+    private void OnApplicationFocus(bool hasFocus) => CancelMobileDrag();
+
+    private void OnApplicationPause(bool paused) => CancelMobileDrag();
     private void Orbit(Vector2 drag, float scroll, bool smooth)
     {
         _pendingOrbit = smooth ? _pendingOrbit + drag : drag;

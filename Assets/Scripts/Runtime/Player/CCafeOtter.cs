@@ -156,6 +156,8 @@ public class CCafeOtter : MonoBehaviour
     public bool CanControlHallCamera => (_mode == EMode.Hall || _mode == EMode.BusinessHall)
         && !IsHallModalOpen && !CAudioSettingsUI.BlocksGameplayInput;
 
+    internal bool IsOverHallMoveStick(Vector2 position) => _businessUI?.IsOverMoveStick(position) == true;
+
     public bool IsWalkingDuringBusiness => _mode == EMode.BusinessHall;
     public bool CanStartManufacturing => IsWalkingDuringBusiness && !IsHallModalOpen
         && !CAudioSettingsUI.BlocksGameplayInput && CGameManager.Instance?.CanMakeDrinks == true
@@ -208,7 +210,6 @@ public class CCafeOtter : MonoBehaviour
             {
                 _businessUI = Instantiate(uiPrefab);
                 _businessUI.Bind(this, _shooting, _customerOrders);
-                _hallCamera.GetComponent<CHallOrbitCamera>()?.BindMobileControls(_businessUI);
             }
 
             CAudioSettingsUI settingsPrefab = Resources.Load<CAudioSettingsUI>("Prefabs/UI/AudioSettingsUI");
