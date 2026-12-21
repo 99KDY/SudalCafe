@@ -14,6 +14,10 @@ public class CAudioSettingsUI : MonoBehaviour
     [SerializeField] private TextMeshProUGUI _sePercent;
     [SerializeField] private Button[] _bandButtons = System.Array.Empty<Button>();
 
+    [SerializeField] private Toggle _bloomToggle;
+    [SerializeField] private RectTransform _bloomSwitchKnob;
+    [SerializeField] private TextMeshProUGUI _bloomSwitchState;
+
     private static readonly EBandInstrument[] BandInstruments =
     {
         EBandInstrument.Piano, EBandInstrument.Bass, EBandInstrument.Violin, EBandInstrument.Saxophone,
@@ -43,6 +47,11 @@ public class CAudioSettingsUI : MonoBehaviour
         _closeButton.onClick.AddListener(Close);
         _bgmSlider.onValueChanged.AddListener(UpdateBgmPercent);
         _seSlider.onValueChanged.AddListener(UpdateSePercent);
+        if (_bloomToggle != null)
+        {
+            RefreshBloomSwitch(CScreenFinish.BloomEnabled);
+            _bloomToggle.onValueChanged.AddListener(SetBloom);
+        }
         for (int i = 0; i < Mathf.Min(_bandButtons.Length, BandInstruments.Length); i++)
         {
             Button button = _bandButtons[i];
@@ -85,9 +94,31 @@ public class CAudioSettingsUI : MonoBehaviour
         if (_shooting != null) _shooting.CancelGameplayInput();
         RefreshPercentages();
         RefreshBandButtons();
+        RefreshBloomSwitch(CScreenFinish.BloomEnabled);
         _openButton.gameObject.SetActive(false);
         _modal.SetActive(true);
         if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(_bgmSlider.gameObject);
+    }
+
+    private void SetBloom(bool enabled)
+    {
+        CScreenFinish.SetBloomEnabled(enabled);
+        RefreshBloomSwitch(enabled);
+    }
+
+    private void RefreshBloomSwitch(bool enabled)
+    {
+        if (_bloomToggle == null) return;
+        _bloomToggle.SetIsOnWithoutNotify(enabled);
+        if (_bloomToggle.image != null)
+            _bloomToggle.image.color = enabled ? new Color32(83, 129, 105, 255) : new Color32(148, 128, 110, 255);
+        if (_bloomSwitchKnob != null)
+            _bloomSwitchKnob.anchoredPosition = new Vector2(enabled ? 38f : -38f, 0f);
+        if (_bloomSwitchState != null)
+        {
+            _bloomSwitchState.text = enabled ? "켬" : "끔";
+            _bloomSwitchState.rectTransform.anchoredPosition = new Vector2(enabled ? -14f : 14f, 0f);
+        }
     }
 
     private void ToggleBandInstrument(int index)
