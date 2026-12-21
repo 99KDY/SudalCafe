@@ -17,6 +17,7 @@ public class CHallOrbitCamera : MonoBehaviour
     [SerializeField] private Vector2 _pitchRange = new Vector2(12f, 65f);
     [SerializeField] private float _zoomSensitivity = 0.001f;
     [SerializeField] private LayerMask _obstacles;
+    [SerializeField] private Renderer _ceiling;
     [SerializeField, Min(0.001f)] private float _collisionRadius = 0.09f;
     [SerializeField, Min(0f)] private float _wallClearance = 0.05f;
     [SerializeField, Min(0.01f)] private float _distanceRecoverySpeed = 5f;
@@ -25,6 +26,7 @@ public class CHallOrbitCamera : MonoBehaviour
     private CCafeBusinessUI _mobileControls;
     private Vector3 _focus;
     private float _viewDistance;
+    private float _maxCameraHeight = float.PositiveInfinity;
     private Vector3 _lastDirection;
     private Vector2 _pendingOrbit;
 
@@ -35,6 +37,9 @@ public class CHallOrbitCamera : MonoBehaviour
         Camera camera = GetComponent<Camera>();
         camera.orthographic = false;
         camera.depthTextureMode |= DepthTextureMode.Depth;
+        _maxCameraHeight = _ceiling != null
+            ? _ceiling.bounds.min.y - Mathf.Max(_collisionRadius, camera.nearClipPlane) - _wallClearance
+            : float.PositiveInfinity;
         _otter = _target.GetComponentInParent<CCafeOtter>();
         _pendingOrbit = Vector2.zero;
         _viewDistance = _offset.magnitude;
@@ -170,6 +175,8 @@ public class CHallOrbitCamera : MonoBehaviour
     private float GetDistanceAboveObstacle(Vector3 pivot, Vector3 direction, float minimum)
     {
         Vector3 nearest = pivot + direction * minimum;
+        if (nearest.y > _maxCameraHeight) return 0f;
+
         Vector3 start = new Vector3(pivot.x, nearest.y, pivot.z);
 
         if (Physics.CheckCapsule(start, nearest, _collisionRadius, _obstacles, QueryTriggerInteraction.Ignore))
@@ -214,10 +221,16 @@ public class CHallOrbitCamera : MonoBehaviour
 
     private float GetClearDistance(Vector3 origin, Vector3 direction, float distance)
     {
+        if (direction.y > 0f)
+        {
+            // The ceiling is visual-only, so limit the positive climb before checking wall colliders.
+            distance = Mathf.Min(distance, Mathf.Max(0f, (_maxCameraHeight - origin.y) / direction.y));
+        }
+
         if (Physics.SphereCast(origin, _collisionRadius, direction, out RaycastHit hit, distance + _wallClearance,
             _obstacles, QueryTriggerInteraction.Ignore))
         {
-            return Mathf.Max(0f, hit.distance - _wallClearance);
+            return Mathf.Min(distance, Mathf.Max(0f, hit.distance - _wallClearance));
         }
 
         return distance;
