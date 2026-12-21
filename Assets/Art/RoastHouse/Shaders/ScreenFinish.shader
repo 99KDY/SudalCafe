@@ -90,7 +90,11 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
                 float2 radius = rPix * float2(_InkRes.y / _InkRes.x, 1);
                 float occ = 0;
 
+            #if defined(SHADER_API_MOBILE)
+                const int samples = 8;
+            #else
                 const int samples = 12;
+            #endif
 
                 UNITY_UNROLL
                 for (int s = 0; s < samples; s++)
@@ -128,7 +132,7 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
             {
                 float2 center = tex2D(_MainTex, i.uv).rg;
                 float d0 = center.g;
-                float depthScale = rcp(max(abs(d0), .2));
+                float depthScale = 30 / max(abs(d0), .2);
                 float sum = center.r;
                 float weights = 1;
 
@@ -140,7 +144,7 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
                     float2 uv = i.uv + _BlurDirection.xy * s;
                     float2 tap = tex2D(_MainTex, uv).rg;
                     float dz = (tap.g - d0) * depthScale;
-                    float w = exp(-0.1 * s * s - dz * dz * 900);
+                    float w = exp(-0.1 * s * s - dz * dz);
                     sum += tap.r * w;
                     weights += w;
                 }
@@ -197,7 +201,12 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
                 if (b <= a) return 0;
 
                 float3 haze = _Haze.rgb * (b - a) * _RoomUnit;
+            #if defined(SHADER_API_MOBILE)
+                const int steps = 8;
+            #else
                 const int steps = 16;
+            #endif
+
                 float dt = (b - a) / steps;
                 float jitter = Noise(i.pos.xy);
                 float3 start = ro + rd * (a + jitter * dt);
@@ -213,7 +222,8 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
 
                 float mu = dot(rd, _RoomSunDir.xyz);
                 float g = _ShaftForward;
-                float hg = (1 - g * g) / pow(1 + g * g - 2 * g * mu, 1.5) / 12.566;
+                float phaseBase = 1 + g * g - 2 * g * mu;
+                float hg = (1 - g * g) * rsqrt(phaseBase) / (phaseBase * 12.566);
                 float phase = lerp(.0796, hg, .75);
                 float3 shafts = _RoomSunColor.rgb * acc * dt * _RoomUnit * _ShaftDensity * phase * 12.566;
 
@@ -335,7 +345,7 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
             #endif
 
                 float4 nc = ReadInk(uv);
-                float cls = floor(nc.a + .5);
+                float cls = round(nc.a);
 
                 if (cls == GUEST_INK_CLASS) return float4(col, 1);
 
@@ -364,9 +374,8 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
                         float2 direction = float2(cos(a), sin(a));
                         float2 o = direction * px;
                         float4 ni = ReadInk(uv + o);
-                        float ci = floor(ni.a + .5);
-
-                        if (ci == GUEST_INK_CLASS || ci == 2) continue;
+                        float ci = round(ni.a);
+                        bool excluded = ci == GUEST_INK_CLASS || ci == 2;
 
                         float2 zw = ViewDepth(uv + o);
                         float invW = rcp(zw.y);
@@ -374,12 +383,13 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
                         float plane = planeCenter + dot(planeStep, direction);
                         float offset = abs(plane * invW + z * n0.z - planeDistance);
                         float edge = ci == cls ? offset : abs(p0.z) + 1;
-                        maxOffset = max(maxOffset, ci == 0 || z <= p0.z - 1e-4 ? edge : 0);
+                        bool outer = ci == 0 || z <= p0.z - 1e-4;
+                        maxOffset = max(maxOffset, outer && !excluded ? edge : 0);
 
                         if (s == 0 || s == 2)
                         {
                             float c = 1 - dot(n0, normalize(ni.xyz));
-                            crease = max(crease, c * step(.5, ni.a));
+                            crease = max(crease, ci == 0 || excluded ? 0 : c);
                         }
                     }
 
@@ -415,7 +425,7 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
                 col = col * _GainTint.rgb + _LiftTint.rgb * (1 - l);
 
                 UNITY_BRANCH
-                if (cls == 2)
+                if (cls == 2 && _OtterClean > 0)
                 {
                     col = lerp(col, Shoulder(raw * _Exposure) * _OtterTint.rgb, _OtterClean);
                 }

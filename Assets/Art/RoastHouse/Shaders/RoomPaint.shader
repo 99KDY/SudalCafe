@@ -28,6 +28,7 @@ Shader "SudalCafe/RoastHouse/Room Paint"
             #pragma fragment frag
             #pragma multi_compile_fwdbase nolightmap nodynlightmap novertexlight
             #pragma shader_feature_local_fragment _FLOOR_LIGHT
+            #pragma multi_compile_fragment _ ROOM_HEIGHT_CUT
             #pragma multi_compile_fragment _ ROOM_SHADOW_GATHER
             #pragma target 4.5 ROOM_SHADOW_GATHER
             #include "UnityCG.cginc"
@@ -75,7 +76,9 @@ Shader "SudalCafe/RoastHouse/Room Paint"
 
             float4 frag(v2f i, float facing : VFACE) : SV_Target
             {
+            #if defined(ROOM_HEIGHT_CUT)
                 ClipAboveRoomCut(i.world.y);
+            #endif
 
                 float3 p = ToPaintSpace(i.world);
                 float3 n = normalize(i.normal) * (facing > 0 ? 1 : -1);
@@ -191,6 +194,45 @@ Shader "SudalCafe/RoastHouse/Room Paint"
                 if (all(unity_LightShadowBias == 0)) ClipAboveRoomCut(i.worldY);
 
                 SHADOW_CASTER_FRAGMENT(i)
+            }
+            ENDCG
+        }
+
+        Pass
+        {
+            Name "RoomDepth"
+            Tags { "LightMode"="RoomDepth" }
+            Cull [_Cull]
+            ColorMask 0
+            ZWrite On
+
+            CGPROGRAM
+            #pragma target 3.5
+            #pragma vertex vert
+            #pragma fragment frag
+            #include "UnityCG.cginc"
+            #include "RoomLight.cginc"
+
+            struct v2f
+            {
+                float4 pos : SV_POSITION;
+                float worldY : TEXCOORD0;
+            };
+
+            v2f vert(float4 vertex : POSITION)
+            {
+                v2f o;
+                o.pos = UnityObjectToClipPos(vertex);
+                o.worldY = mul(unity_ObjectToWorld, vertex).y;
+
+                return o;
+            }
+
+            float4 frag(v2f i) : SV_Target
+            {
+                ClipAboveRoomCut(i.worldY);
+
+                return 0;
             }
             ENDCG
         }

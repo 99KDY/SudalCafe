@@ -5,7 +5,11 @@ using UnityEngine.Rendering;
 [ExecuteAlways]
 public class COtterFurLighting : MonoBehaviour
 {
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+    private const int _DEPTH_SIZE = 1024;
+#else
     private const int _DEPTH_SIZE = 2048;
+#endif
 
     private static readonly int _KEY_LIGHT_ID = Shader.PropertyToID("_KeyLight");
     private static readonly int _CAPTURE_ID = Shader.PropertyToID("_OtterKeyCapture");

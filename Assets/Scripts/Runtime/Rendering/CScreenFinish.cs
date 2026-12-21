@@ -20,6 +20,8 @@ public class CScreenFinish : MonoBehaviour
         public Material Material;
         public int Cull;
         public int Pass;
+        public Material DepthMaterial;
+        public int DepthPass;
     }
 
     [System.Serializable]
@@ -33,6 +35,7 @@ public class CScreenFinish : MonoBehaviour
 
     [SerializeField, HideInInspector] private SInkGroup[] _inkGroups = new SInkGroup[0];
 
+    private const string _HEIGHT_CUT = "ROOM_HEIGHT_CUT";
     private const float _INK_REFERENCE_HEIGHT = 1050f;
     private const int _CONTACT_SHADE_PASS = 0;
     private const int _BLUR_PASS = 1;
@@ -41,7 +44,11 @@ public class CScreenFinish : MonoBehaviour
     private const int _GLOW_DOWN_PASS = 4;
     private const int _GLOW_UP_PASS = 5;
     private const int _FINAL_PASS = 6;
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+    private const int _MAX_SHADE_HEIGHT = 360;
+#else
     private const int _MAX_SHADE_HEIGHT = 540;
+#endif
     private const int _GLOW_LEVELS = 6;
     private const int _UI_LAYER = 5;
     private const float _OTTER_INK_CLASS = 2f;
@@ -106,7 +113,7 @@ public class CScreenFinish : MonoBehaviour
     [SerializeField] private float _cutHeight = 2.135f;
 
     [Header("외곽선")]
-    [Tooltip("같은 방식으로 외곽선을 그리는 정적 메시의 서브메시를 합칩니다.")]
+    [Tooltip("외곽선 설정이 같은 정적 서브메시 병합")]
     [SerializeField] private bool _combineStaticOutlines;
     [Tooltip("선 굵기(픽셀)")]
     [SerializeField, Min(0f)] private float _lineWidth = 1.1019f;
@@ -161,6 +168,7 @@ public class CScreenFinish : MonoBehaviour
     private RenderTextureFormat _lightFormat;
     private Material _finish;
     private CommandBuffer _inkCommands;
+    private CommandBuffer _depthCommands;
     private float _nextRendererRefresh;
     private Renderer[] _renderers;
 
@@ -178,8 +186,18 @@ public class CScreenFinish : MonoBehaviour
 
     private void OnDisable()
     {
+        if (_cutAboveHeight) Shader.DisableKeyword(_HEIGHT_CUT);
+
         Shader.SetGlobalVector(_ROOM_CUT_ID, Vector4.zero);
         Shader.SetGlobalFloat(_MESH_INK_OFF_ID, 0f);
+
+        if (_depthCommands != null)
+        {
+            if (_camera != null) _camera.RemoveCommandBuffer(CameraEvent.BeforeForwardOpaque, _depthCommands);
+
+            _depthCommands.Release();
+            _depthCommands = null;
+        }
 
         if (_inkCommands != null)
         {
@@ -202,8 +220,33 @@ public class CScreenFinish : MonoBehaviour
     {
         Vector4 cut = _cutAboveHeight ? new Vector4(1f, _cutHeight, 0f, 0f) : Vector4.zero;
         Shader.SetGlobalVector(_ROOM_CUT_ID, cut);
-
         Shader.SetGlobalFloat(_MESH_INK_OFF_ID, 1f);
+
+        if (_cutAboveHeight) Shader.EnableKeyword(_HEIGHT_CUT);
+    }
+
+    private void OnPreRender()
+    {
+        _depthCommands?.Clear();
+
+        if (!_cutAboveHeight || _room == null || !EnsureMaterials()) return;
+
+        if (_depthCommands == null)
+        {
+            _depthCommands = new CommandBuffer { name = "Room Depth" };
+            _camera.AddCommandBuffer(CameraEvent.BeforeForwardOpaque, _depthCommands);
+        }
+
+        UpdateRenderers();
+        DrawSurfaces(_depthCommands, true);
+    }
+
+    private void UpdateRenderers()
+    {
+        Renderer[] targets = _room != null ? _room.Renderers : null;
+        bool refresh = (targets == null || !Application.isPlaying) && Time.realtimeSinceStartup >= _nextRendererRefresh;
+
+        if (targets != _renderers || refresh) RefreshRenderers(targets);
     }
 
     private void RefreshRenderers(Renderer[] targets)
@@ -226,7 +269,7 @@ public class CScreenFinish : MonoBehaviour
         {
             SInkDraw next = _inkDraws[start + count];
 
-            if (next.Renderer != first.Renderer || next.Material != first.Material
+            if (next.Renderer != first.Renderer || next.Material != first.Material || next.DepthPass != first.DepthPass
                 || next.Cull != first.Cull || next.InkClass != first.InkClass
                 || next.Submesh != first.Submesh + count) break;
 
@@ -264,6 +307,8 @@ public class CScreenFinish : MonoBehaviour
 
     private void OnRenderImage(RenderTexture source, RenderTexture destination)
     {
+        if (_cutAboveHeight) Shader.DisableKeyword(_HEIGHT_CUT);
+
         if (!EnsureMaterials())
         {
             Graphics.Blit(source, destination);
@@ -273,14 +318,7 @@ public class CScreenFinish : MonoBehaviour
             return;
         }
 
-        Renderer[] targets = _room != null ? _room.Renderers : null;
-
-        bool refresh = (targets == null || !Application.isPlaying) && Time.realtimeSinceStartup >= _nextRendererRefresh;
-
-        if (targets != _renderers || refresh)
-        {
-            RefreshRenderers(targets);
-        }
+        if (!_cutAboveHeight || _room == null) UpdateRenderers();
 
         int width = source.width;
         int height = source.height;
@@ -323,6 +361,12 @@ public class CScreenFinish : MonoBehaviour
         _inkCommands.SetRenderTarget(inkColor, inkDepth);
         _inkCommands.ClearRenderTarget(true, true, Color.clear);
         _inkCommands.SetViewProjectionMatrices(_camera.worldToCameraMatrix, _camera.projectionMatrix);
+        DrawSurfaces(_inkCommands, false);
+        Graphics.ExecuteCommandBuffer(_inkCommands);
+    }
+
+    private void DrawSurfaces(CommandBuffer commands, bool depthOnly)
+    {
         int cullingMask = _camera.cullingMask;
         GeometryUtility.CalculateFrustumPlanes(_camera, _frustum);
         Renderer previous = null;
@@ -332,8 +376,9 @@ public class CScreenFinish : MonoBehaviour
         foreach (SInkDraw draw in _inkDraws)
         {
             Renderer target = draw.Renderer;
+            Material material = depthOnly ? draw.DepthMaterial : draw.Material;
 
-            if (target == null || draw.Material == null) continue;
+            if (target == null || material == null) continue;
 
             if (target != previous)
             {
@@ -346,24 +391,24 @@ public class CScreenFinish : MonoBehaviour
 
             if (!visible) continue;
 
-            if (draw.InkClass != lastInkClass)
+            if (!depthOnly && draw.InkClass != lastInkClass)
             {
                 lastInkClass = draw.InkClass;
-                _inkCommands.SetGlobalFloat(_INK_CLASS_DRAW_ID, lastInkClass);
+                commands.SetGlobalFloat(_INK_CLASS_DRAW_ID, lastInkClass);
             }
+
+            int pass = depthOnly ? draw.DepthPass : Mathf.Max(0, draw.Pass);
 
             if (draw.Mesh != null)
             {
-                _inkCommands.DrawMesh(draw.Mesh, target.transform.localToWorldMatrix, draw.Material, 0, 0);
+                commands.DrawMesh(draw.Mesh, target.transform.localToWorldMatrix, material, 0, pass);
             }
 
             else
             {
-                _inkCommands.DrawRenderer(target, draw.Material, draw.Submesh, Mathf.Max(0, draw.Pass));
+                commands.DrawRenderer(target, material, draw.Submesh, pass);
             }
         }
-
-        Graphics.ExecuteCommandBuffer(_inkCommands);
     }
 
     private void SetFrameValues(int width, int height, RenderTexture inkColor, RenderTexture inkDepth)
@@ -500,6 +545,7 @@ public class CScreenFinish : MonoBehaviour
                     : (int)CullMode.Back;
 
                 int pass = material.passCount > 1 ? material.FindPass("InkNormals") : -1;
+                int depthPass = _cutAboveHeight ? material.FindPass("RoomDepth") : -1;
 
                 _inkDraws.Add(new SInkDraw
                 {
@@ -508,7 +554,9 @@ public class CScreenFinish : MonoBehaviour
                     InkClass = otter ? _OTTER_INK_CLASS : inkClass,
                     Material = pass >= 0 ? material : _normalMaterials[cull],
                     Cull = cull,
-                    Pass = pass
+                    Pass = pass,
+                    DepthPass = depthPass,
+                    DepthMaterial = depthPass >= 0 ? material : null
                 });
             }
         }
