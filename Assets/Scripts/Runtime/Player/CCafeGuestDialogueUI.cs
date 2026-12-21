@@ -11,7 +11,6 @@ internal sealed class CCafeGuestDialogueUI : MonoBehaviour
     [SerializeField] private Button _cancel, _advance;
     [SerializeField] private TextMeshProUGUI _speaker, _line, _advanceLabel;
     [SerializeField] private Image _nameplate;
-    [SerializeField] private Color _neutralNameplate, _sodamNameplate, _boriNameplate;
 
     private readonly CAfterHoursDialogueSession _session = new CAfterHoursDialogueSession();
     private float _noticeUntil;
@@ -38,12 +37,7 @@ internal sealed class CCafeGuestDialogueUI : MonoBehaviour
     public bool TryOpen(CCustomer guest, bool afterHours)
     {
         if (!_session.TryBeginDialogue(guest, afterHours)) return false;
-        _nameplate.color = guest.CustomerData.CustomerID switch
-        {
-            51 => _sodamNameplate,
-            52 => _boriNameplate,
-            _ => _neutralNameplate
-        };
+        _nameplate.color = guest.CustomerData.MainColor;
         transform.SetAsLastSibling();
         _overlay.SetActive(true);
         ShowPrompt(false);

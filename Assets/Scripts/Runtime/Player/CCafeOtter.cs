@@ -215,7 +215,7 @@ public class CCafeOtter : MonoBehaviour
             if (settingsPrefab != null)
             {
                 _audioSettings = Instantiate(settingsPrefab);
-                _audioSettings.Bind(_shooting);
+                _audioSettings.Bind(_shooting, TryGoBackInCafe);
             }
 
             if (_titleUiPrefab != null) ShowTitle();
@@ -330,13 +330,51 @@ public class CCafeOtter : MonoBehaviour
         if (_audioSettings != null) Destroy(_audioSettings.gameObject);
     }
 
+    private bool TryGoBackInCafe()
+    {
+        if (_mode == EMode.Title)
+        {
+            if (_titleSaveSlots?.IsOpen != true) return false;
+            _titleSaveSlots.Cancel();
+            return true;
+        }
+
+        if (_businessUI?.GuestDialogue?.IsOpen == true)
+        {
+            _businessUI.GuestDialogue.Cancel();
+            return true;
+        }
+        if (_businessUI?.RecipeBook?.IsOpen == true)
+        {
+            CloseRecipeBook();
+            return true;
+        }
+        if (IsBusinessMenuOpen)
+        {
+            CancelBusinessMenu();
+            return true;
+        }
+        if (_businessUI?.Upgrades?.IsOpen == true)
+        {
+            CloseUpgradeMenu();
+            return true;
+        }
+        if (_businessUI?.Furniture?.TryGoBack() == true) return true;
+        if (_shooting?.TryCancelActiveInputOrCloseMachines() == true) return true;
+        if (!IsInstallingMachines) return false;
+
+        CloseMachineInstallation();
+        return true;
+    }
+
     private void Update()
     {
         if (_mode == EMode.Title)
         {
             if (_titleNearClip.y > 0f && !Mathf.Approximately(_titleProjectionAspect, _workCamera.aspect))
                 ApplyTitleProjection();
-            if (_titleSaveSlots?.IsOpen == true && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+            if (!CAudioSettingsUI.BlocksGameplayInput && _titleSaveSlots?.IsOpen == true
+                && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
                 _titleSaveSlots.Cancel();
             return;
         }
@@ -356,6 +394,8 @@ public class CCafeOtter : MonoBehaviour
             return;
         }
 
+        if (CAudioSettingsUI.BlocksGameplayInput) return;
+
         if (_businessUI?.Furniture?.IsOpen == true)
         {
             _businessUI.Furniture.UpdateInput();
@@ -367,8 +407,6 @@ public class CCafeOtter : MonoBehaviour
             if (Keyboard.current?.escapeKey.wasPressedThisFrame == true) CloseRecipeBook();
             return;
         }
-
-        if (CAudioSettingsUI.BlocksGameplayInput) return;
 
         bool mobile = UnityEngine.Device.Application.isMobilePlatform;
         Keyboard keys = mobile ? null : Keyboard.current;

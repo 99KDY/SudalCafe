@@ -14,6 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   _customerID: 52
   _customerName: "\ubcf4\ub9ac"
+  _mainColor: {r: 0.95686275, g: 0.73333335, b: 0.5921569, a: 1}
   _actorPrefab: {fileID: 7197975615796728634, guid: de3fe517a0a318747b6642a1f2694ea8, type: 3}
   _isSpecialCustomer: 1
   _requiredAffinity: 2
