@@ -3519,9 +3519,6 @@ MonoBehaviour:
   _line: {fileID: 1277934235454882504}
   _advanceLabel: {fileID: 8099349352302214173}
   _nameplate: {fileID: 4700443488431642619}
-  _neutralNameplate: {r: 0.93333334, g: 0.8509804, b: 0.70980394, a: 1}
-  _sodamNameplate: {r: 0.61960787, g: 0.78039217, b: 0.7411765, a: 1}
-  _boriNameplate: {r: 0.95686275, g: 0.73333335, b: 0.5921569, a: 1}
 --- !u!1 &4107915549054790600
 GameObject:
   m_ObjectHideFlags: 0

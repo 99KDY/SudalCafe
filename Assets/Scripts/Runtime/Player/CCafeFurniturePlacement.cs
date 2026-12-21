@@ -21,6 +21,7 @@ internal sealed class CCafeFurniturePlacement
     private const float GramophonePromptHeight = 1.48f;
     private Transform _placedGramophone;
     private bool _musicMenuOpen;
+    private EBackgroundSound? _gramophoneShopPhase;
     private readonly GameObject _tools;
     private readonly GameObject _placed;
     private readonly TMP_Text _hint;
@@ -152,11 +153,7 @@ internal sealed class CCafeFurniturePlacement
     public void UpdateInput()
     {
         if (!IsOpen) return;
-        if (Keyboard.current?.escapeKey.wasPressedThisFrame == true)
-        {
-            if (_editing != null) OpenInventory(); else Close();
-            return;
-        }
+        if (Keyboard.current?.escapeKey.wasPressedThisFrame == true && TryGoBack()) return;
         if (_editing == null) return;
         if (Keyboard.current?.rKey.wasPressedThisFrame == true) Rotate();
         if (HandleTouch()) return;
@@ -357,6 +354,7 @@ internal sealed class CCafeFurniturePlacement
         CSoundManager audio = CSoundManager.Instance;
         if (!_musicMenuOpen || audio == null || !CanReachGramophone()) { Close(); return; }
 
+        _gramophoneShopPhase = buying ? phase : (EBackgroundSound?)null;
         string selectedId = audio.GetCafeTrack(phase)?.Id;
         var rows = new List<FurnitureUiAction>();
         foreach (CBusinessTrack track in audio.BusinessTracks)
@@ -755,9 +753,19 @@ internal sealed class CCafeFurniturePlacement
         _editing = null; _position = null;
     }
 
+    internal bool TryGoBack()
+    {
+        if (!IsOpen) return false;
+        if (_editing != null) OpenInventory();
+        else if (_gramophoneShopPhase.HasValue) ShowGramophone(_gramophoneShopPhase.Value);
+        else Close();
+        return true;
+    }
+
     public void Close()
     {
         _musicMenuOpen = false;
+        _gramophoneShopPhase = null;
         EndWorld();
         _menu.Close();
         _otter.RestoreFurnitureHud();

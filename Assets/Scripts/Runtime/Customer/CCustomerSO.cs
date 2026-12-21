@@ -45,6 +45,9 @@ public class CCustomerSO : ScriptableObject
     [Tooltip("양수는 출현, 음수는 출현 제외, 0은 미지정입니다. 비활성화할 때는 기존 ID의 부호만 바꾸세요.")]
     [SerializeField] private int _customerID;
     [SerializeField] private string _customerName;
+    [Tooltip("대화 이름표에 사용하는 손님의 메인 컬러입니다.")]
+    [ColorUsage(false)]
+    [SerializeField] private Color _mainColor = new Color32(238, 217, 181, 255);
     [FormerlySerializedAs("_customerPrefab")]
     [SerializeField] private CCustomerActor _actorPrefab;
     [Tooltip("호감도를 채워 단골이 될 수 있는 특별 손님입니다.")]
@@ -81,6 +84,7 @@ public class CCustomerSO : ScriptableObject
 
     public int CustomerID => _customerID;
     public string CustomerName => _customerName;
+    public Color MainColor => _mainColor;
     public CCustomerActor ActorPrefab => _actorPrefab;
     public bool IsSpecialCustomer => _isSpecialCustomer;
     public int RequiredAffinity => Mathf.Max(0, _requiredAffinity);

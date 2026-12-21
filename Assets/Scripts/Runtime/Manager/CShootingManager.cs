@@ -758,6 +758,30 @@ public class CShootingManager : MonoBehaviour
         RefreshCupAvailability();
     }
 
+    internal bool TryCancelActiveInputOrCloseMachines()
+    {
+        if (!isActiveAndEnabled) return false;
+        if (_machineManageUI?.IsHolding == true)
+        {
+            _machineManageUI.CancelHold();
+            return true;
+        }
+        if (_machinePlacementUI?.IsDragging == true)
+        {
+            _machinePlacementUI.CancelPlacement();
+            return true;
+        }
+        if (_dragMode != DragMode.None || _finishedDrinks?.IsDragging == true || _whippedCreamExperiment?.IsDragging == true)
+        {
+            CancelPointerInput();
+            return true;
+        }
+        if (_machinePlacementUI?.IsOpen != true) return false;
+
+        _machinePlacementUI.Close();
+        return true;
+    }
+
     public void CancelGameplayInput()
     {
         CancelPointerInput();

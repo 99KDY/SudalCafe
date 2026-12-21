@@ -1,13 +1,18 @@
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
+[DefaultExecutionOrder(-100)]
 public class CAudioSettingsUI : MonoBehaviour
 {
     [SerializeField] private Button _openButton;
     [SerializeField] private Button _closeButton;
     [SerializeField] private GameObject _modal;
+    [SerializeField] private CanvasGroup _settingsGroup;
+    [SerializeField] private Button _quitButton, _quitCancelButton, _quitConfirmButton;
+    [SerializeField] private GameObject _quitConfirmation;
     [SerializeField] private Slider _bgmSlider;
     [SerializeField] private Slider _seSlider;
     [SerializeField] private TextMeshProUGUI _bgmPercent;
@@ -36,10 +41,14 @@ public class CAudioSettingsUI : MonoBehaviour
     private static CAudioSettingsUI _current;
     private CSoundManager _soundManager;
     private CShootingManager _shooting;
+    private System.Func<bool> _tryGoBackInCafe;
     private int _closedFrame = -1;
+    private GameObject _selectionBeforeQuit;
+    private bool IsQuitConfirmationOpen => _quitConfirmation != null && _quitConfirmation.activeInHierarchy;
 
     public static bool BlocksGameplayInput => _current != null
-        && (_current._modal.activeInHierarchy || _current._closedFrame == Time.frameCount);
+        && (_current._modal.activeInHierarchy || _current.IsQuitConfirmationOpen
+            || _current._closedFrame == Time.frameCount);
 
     public static bool IsOverEntry(Vector2 screenPosition) => _current != null
         && _current._openButton.isActiveAndEnabled
@@ -53,6 +62,12 @@ public class CAudioSettingsUI : MonoBehaviour
         ((RectTransform)_closeButton.transform).localScale *= 1.33f;
         _openButton.onClick.AddListener(Open);
         _closeButton.onClick.AddListener(Close);
+        if (_quitButton != null) _quitButton.onClick.AddListener(OpenQuitConfirmation);
+        if (_quitCancelButton != null) _quitCancelButton.onClick.AddListener(CancelQuit);
+        if (_quitConfirmButton != null) _quitConfirmButton.onClick.AddListener(ConfirmQuit);
+#if UNITY_ANDROID && !UNITY_EDITOR && ENABLE_LEGACY_INPUT_MANAGER
+        Input.backButtonLeavesApp = false;
+#endif
         _bgmSlider.onValueChanged.AddListener(UpdateBgmPercent);
         _seSlider.onValueChanged.AddListener(UpdateSePercent);
         RefreshGraphicsSwitches();
@@ -71,6 +86,43 @@ public class CAudioSettingsUI : MonoBehaviour
         }
     }
 
+    private void Update()
+    {
+        bool escapePressed = Keyboard.current?.escapeKey.wasPressedThisFrame == true;
+#if UNITY_ANDROID && !UNITY_EDITOR
+#if ENABLE_LEGACY_INPUT_MANAGER
+        escapePressed |= Input.GetKeyDown(KeyCode.Escape);
+#endif
+        if (escapePressed) HandleBack(true);
+#else
+        if (escapePressed) HandleBack(false);
+#endif
+    }
+
+    private void HandleBack(bool androidBack)
+    {
+        if (IsQuitConfirmationOpen)
+        {
+            CancelQuit();
+            return;
+        }
+
+        if (!androidBack || _closedFrame == Time.frameCount) return;
+        if (_modal.activeSelf)
+        {
+            Close();
+            return;
+        }
+
+        if (_tryGoBackInCafe?.Invoke() == true)
+        {
+            _closedFrame = Time.frameCount;
+            return;
+        }
+
+        OpenQuitConfirmation();
+    }
+
     private void LateUpdate()
     {
         if (!UnityEngine.Device.Application.isMobilePlatform) return;
@@ -85,9 +137,10 @@ public class CAudioSettingsUI : MonoBehaviour
         entry.anchoredPosition = new Vector2(26f, -26f);
     }
 
-    public void Bind(CShootingManager shooting)
+    public void Bind(CShootingManager shooting, System.Func<bool> tryGoBackInCafe)
     {
         _shooting = shooting;
+        _tryGoBackInCafe = tryGoBackInCafe;
         _soundManager = CSoundManager.Instance;
         if (_soundManager != null) _soundManager.BindVolumeSliders(_bgmSlider, _seSlider);
         RefreshPercentages();
@@ -107,6 +160,41 @@ public class CAudioSettingsUI : MonoBehaviour
         _openButton.gameObject.SetActive(false);
         _modal.SetActive(true);
         if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(_bgmSlider.gameObject);
+    }
+
+    private void OpenQuitConfirmation()
+    {
+        if (_quitConfirmation == null || IsQuitConfirmationOpen) return;
+
+        _shooting?.CancelGameplayInput();
+        _selectionBeforeQuit = EventSystem.current?.currentSelectedGameObject;
+        _settingsGroup.interactable = false;
+        _settingsGroup.blocksRaycasts = false;
+        _quitConfirmation.SetActive(true);
+        if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(_quitCancelButton.gameObject);
+    }
+
+    private void CancelQuit()
+    {
+        if (!IsQuitConfirmationOpen) return;
+
+        _closedFrame = Time.frameCount;
+        _quitConfirmation.SetActive(false);
+        _settingsGroup.interactable = true;
+        _settingsGroup.blocksRaycasts = true;
+        if (EventSystem.current != null)
+            EventSystem.current.SetSelectedGameObject(_selectionBeforeQuit != null && _selectionBeforeQuit.activeInHierarchy
+                ? _selectionBeforeQuit : null);
+        _selectionBeforeQuit = null;
+    }
+
+    private void ConfirmQuit()
+    {
+        if (!IsQuitConfirmationOpen) return;
+
+        _soundManager?.SaveVolumePreferences();
+        PlayerPrefs.Save();
+        Application.Quit();
     }
 
     private void SetBloom(bool enabled)
@@ -186,7 +274,7 @@ public class CAudioSettingsUI : MonoBehaviour
 
     private void Close()
     {
-        if (!_modal.activeSelf) return;
+        if (!_modal.activeSelf || IsQuitConfirmationOpen) return;
 
         _closedFrame = Time.frameCount;
         _modal.SetActive(false);
