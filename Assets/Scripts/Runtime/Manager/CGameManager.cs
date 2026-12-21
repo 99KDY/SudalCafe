@@ -34,6 +34,7 @@ public class CGameManager : MonoBehaviour
     public const int OpeningConPannaId = 8;
     public const int WhippedCreamUnlockNight = 4;
     public const int OpeningTutorialLastDay = 5;
+    internal const int FurnitureUnlockNight = OpeningTutorialLastDay;
     public const int TeaAndShopUnlockNight = 5;
     public const int ChocolateUnlockNight = 6;
     public const int MatchaAndSteamUnlockNight = 7;
@@ -65,7 +66,10 @@ public class CGameManager : MonoBehaviour
     internal int FurnitureRevision { get; private set; }
     private string _cafeOpenTrackId, _cafeClosedTrackId;
     private readonly HashSet<string> _purchasedCafeTrackIds = new HashSet<string>();
-    internal bool CanManageFurniture => BusinessState == EBusinessState.Closed && !IsOpeningNight;
+    internal bool AreFurnitureUnlocked => !UsesStoryProgression
+        || CompletedStoryDays > FurnitureUnlockNight
+        || (CompletedStoryDays == FurnitureUnlockNight && AcknowledgedUnlockDay >= FurnitureUnlockNight);
+    internal bool CanManageFurniture => BusinessState == EBusinessState.Closed && AreFurnitureUnlocked;
     private readonly List<MachineSaveData> _storedMachines = new List<MachineSaveData>();
     private string _savePath;
     private bool _canSave;
@@ -481,7 +485,7 @@ public class CGameManager : MonoBehaviour
     public static bool IsTutorialUnlockNight(int day)
         => day == 1 || day == 2 || day == WhippedCreamUnlockNight
             || day == TeaAndShopUnlockNight || day == ChocolateUnlockNight || day == MatchaAndSteamUnlockNight
-            || day == SparklingModeUnlockNight || day == StoryEndNight;
+            || day == SparklingModeUnlockNight || day == StoryEndNight || day == FurnitureUnlockNight;
 
     public void AcknowledgeUnlock(int day)
     {
