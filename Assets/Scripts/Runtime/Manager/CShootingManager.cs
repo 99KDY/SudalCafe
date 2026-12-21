@@ -321,6 +321,44 @@ public class CShootingManager : MonoBehaviour
     public bool TryGetEspressoLaunchPosition(out Vector3 position)
         => TryGetTutorialLaunchPosition(CGameManager.OpeningEspressoId, out position);
 
+    private Vector3? _openingLaunchPosition;
+    private bool IsOpeningLaunchLocked
+    {
+        get
+        {
+            CGameManager manager = CGameManager.Instance;
+            return manager != null && (manager.IsOpeningDay || manager.IsSecondDay || manager.IsThirdDay);
+        }
+    }
+
+    public void ResetOpeningLaunchPosition()
+    {
+        _openingLaunchPosition = null;
+        if (IsOpeningLaunchLocked) SetTutorialLaunchPosition(_startPosition);
+    }
+
+    // Pooltest4: all opening layouts can use the scene's default cup position.
+    private int? GetOpeningTutorialAngle(int drinkId)
+    {
+        CGameManager manager = CGameManager.Instance;
+        if (manager == null) return null;
+        if (manager.IsOpeningDay && drinkId == CGameManager.OpeningEspressoId) return 3;
+
+        bool upper = IsInstalledWater(_openingWaterUpperSlot);
+        bool lower = IsInstalledWater(_openingWaterLowerSlot);
+        if (upper == lower) return null;
+
+        if (manager.IsThirdDay || manager.IsPreparingThirdDay)
+        {
+            if (drinkId == CGameManager.OpeningLatteId) return upper ? -45 : 47;
+            if (drinkId == CGameManager.OpeningAmericanoId) return upper ? 47 : -45;
+        }
+        if ((manager.IsSecondDay || manager.IsPreparingSecondDay) && drinkId == CGameManager.OpeningAmericanoId)
+            return upper ? 48 : -45;
+
+        return null;
+    }
+
     public bool CanMakeThirdDayTutorialDrinks() =>
         TryGetTutorialLaunchPosition(CGameManager.OpeningLatteId, out _)
         && TryGetAmericanoLaunchPosition(out _);
@@ -328,6 +366,10 @@ public class CShootingManager : MonoBehaviour
     private bool TryGetTutorialLaunchPosition(int drinkId, out Vector3 position)
     {
         position = _startPosition;
+        int? preferred = GetOpeningTutorialAngle(drinkId);
+        if (preferred.HasValue
+            && FindTutorialRoute(position, drinkId, EMachineAvailable.None, null, out _, out _, preferred) > 0)
+            return true;
 
         if (FindTutorialRoute(position, drinkId, EMachineAvailable.None, null, out _, out _) > 0) return true;
 
@@ -342,13 +384,22 @@ public class CShootingManager : MonoBehaviour
         return false;
     }
 
-    public void SetTutorialLaunchPosition(Vector3 position) => ResetCup(position);
+    public void SetTutorialLaunchPosition(Vector3 position)
+    {
+        if (IsOpeningLaunchLocked) _openingLaunchPosition = position;
+        ResetCup(position);
+    }
 
     public bool TryGetTutorialDemonstration(Vector3 origin, int drinkId, bool allowRailMove,
         Vector3[] points, out int count)
     {
         EMachineAvailable ignoredMachine = drinkId == CGameManager.OpeningLatteId
             ? EMachineAvailable.Water : EMachineAvailable.Milk;
+        int? preferred = GetOpeningTutorialAngle(drinkId);
+        count = preferred.HasValue
+            ? FindTutorialRoute(origin, drinkId, ignoredMachine, points, out _, out _, preferred) : 0;
+        if (count > 0) return true;
+
         count = FindTutorialRoute(origin, drinkId, ignoredMachine, points, out _, out _);
         if (count > 0) return true;
 
@@ -382,11 +433,16 @@ public class CShootingManager : MonoBehaviour
     public bool TryGetTutorialRoute(Vector3 origin, bool americano, out Vector3 first, out Vector3 second)
     {
         int drinkId = americano ? CGameManager.OpeningAmericanoId : CGameManager.OpeningEspressoId;
+        int? preferred = GetOpeningTutorialAngle(drinkId);
+        if (preferred.HasValue
+            && FindTutorialRoute(origin, drinkId, EMachineAvailable.None, null, out first, out second, preferred) > 0)
+            return true;
+
         return FindTutorialRoute(origin, drinkId, EMachineAvailable.None, null, out first, out second) > 0;
     }
 
     private int FindTutorialRoute(Vector3 origin, int drinkId, EMachineAvailable ignoredMachine,
-        Vector3[] points, out Vector3 first, out Vector3 second)
+        Vector3[] points, out Vector3 first, out Vector3 second, int? preferredAngle = null)
     {
         first = second = default;
 
@@ -394,8 +450,10 @@ public class CShootingManager : MonoBehaviour
         float bestScore = float.PositiveInfinity;
         int pointCount = 0;
         _tutorialPathScratch[0] = origin;
-        for (int angle = -88; angle <= 88; angle++)
+        int candidates = preferredAngle.HasValue ? 3 : 177;
+        for (int i = 0; i < candidates; i++)
         {
+            int angle = preferredAngle.HasValue ? preferredAngle.Value + (i == 1 ? 1 : i == 2 ? -1 : 0) : i - 88;
             var position = new Vector2(origin.x, origin.z);
             float rad = angle * Mathf.Deg2Rad;
             var direction = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad));
@@ -426,6 +484,7 @@ public class CShootingManager : MonoBehaviour
                         pointCount = wallContacts + 2;
                         _tutorialPathScratch[pointCount - 1] = new Vector3(position.x, origin.y, position.y);
                         if (points != null) System.Array.Copy(_tutorialPathScratch, points, pointCount);
+                        if (preferredAngle.HasValue) return pointCount;
                     }
                     break;
                 }
@@ -695,7 +754,7 @@ public class CShootingManager : MonoBehaviour
         if (_machinePlacementUI != null) _machinePlacementUI.Close();
         CancelPointerInput();
         if (_drinkMaker != null) _drinkMaker.ClearIngredients();
-        ResetCup(_startPosition);
+        ResetCup(IsOpeningLaunchLocked ? _openingLaunchPosition ?? _startPosition : _startPosition);
         RefreshCupAvailability();
     }
 
@@ -817,7 +876,8 @@ public class CShootingManager : MonoBehaviour
             }
         }
         // 처음 드래그한게 레일
-        else if (CanPrepareCup && _railCollider != null && _railCollider.Raycast(ray, out RaycastHit railHit, rayDistance))
+        else if (!IsOpeningLaunchLocked && CanPrepareCup && _railCollider != null
+            && _railCollider.Raycast(ray, out RaycastHit railHit, rayDistance))
         {
             MoveCupAlongRail(railHit.point.z);
             if (held)
@@ -896,6 +956,7 @@ public class CShootingManager : MonoBehaviour
 
     private void MoveCupAlongRail(float z)
     {
+        if (IsOpeningLaunchLocked) return;
         float launchZ = Mathf.Clamp(z, _centerBounds.yMin, _centerBounds.yMax);
         _cup.position = new Vector3(_startPosition.x, _startPosition.y, launchZ);
     }
@@ -922,7 +983,7 @@ public class CShootingManager : MonoBehaviour
         if (_cup != null && (_finishedDrinks != null || IsSinking))
         {
             if (_drinkMaker != null) _drinkMaker.ClearIngredients();
-            ResetCup(_startPosition);
+            ResetCup(IsOpeningLaunchLocked ? _openingLaunchPosition ?? _startPosition : _startPosition);
             _cup.gameObject.SetActive(true);
         }
     }
