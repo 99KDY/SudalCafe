@@ -51,7 +51,8 @@ public sealed class CCustomerFloor : MonoBehaviour
         if (!_visits.TryGetValue(customer, out Visit visit))
         {
             customer.BeginVisit();
-            CCustomerActor prefab = customer.CustomerData.IsSpecialCustomer ? _specialPrefab : _regularPrefab;
+            CCustomerActor prefab = customer.CustomerData.ActorPrefab
+                ?? (customer.CustomerData.IsSpecialCustomer ? _specialPrefab : _regularPrefab);
             if (prefab == null) return false;
 
             CCustomerActor actor = Instantiate(prefab, _outside.position, _outside.rotation, transform);
