@@ -17,6 +17,14 @@ public class CAudioSettingsUI : MonoBehaviour
     [SerializeField] private Toggle _bloomToggle;
     [SerializeField] private RectTransform _bloomSwitchKnob;
     [SerializeField] private TextMeshProUGUI _bloomSwitchState;
+    [SerializeField] private Toggle _shadowToggle;
+    [SerializeField] private RectTransform _shadowSwitchKnob;
+    [SerializeField] private TextMeshProUGUI _shadowSwitchState;
+    [SerializeField] private RectTransform _shadowRow;
+    [SerializeField] private RectTransform _resolutionRow;
+    [SerializeField] private Toggle _resolutionToggle;
+    [SerializeField] private RectTransform _resolutionSwitchKnob;
+    [SerializeField] private TextMeshProUGUI _resolutionSwitchState;
 
     private static readonly EBandInstrument[] BandInstruments =
     {
@@ -47,11 +55,12 @@ public class CAudioSettingsUI : MonoBehaviour
         _closeButton.onClick.AddListener(Close);
         _bgmSlider.onValueChanged.AddListener(UpdateBgmPercent);
         _seSlider.onValueChanged.AddListener(UpdateSePercent);
-        if (_bloomToggle != null)
-        {
-            RefreshBloomSwitch(CScreenFinish.BloomEnabled);
-            _bloomToggle.onValueChanged.AddListener(SetBloom);
-        }
+        RefreshGraphicsSwitches();
+        if (_bloomToggle != null) _bloomToggle.onValueChanged.AddListener(SetBloom);
+        if (_shadowToggle != null) _shadowToggle.onValueChanged.AddListener(SetShadows);
+        if (_shadowRow != null) _shadowRow.gameObject.SetActive(UnityEngine.Device.Application.isMobilePlatform);
+        if (_resolutionToggle != null) _resolutionToggle.onValueChanged.AddListener(SetResolution);
+        if (_resolutionRow != null) _resolutionRow.gameObject.SetActive(CMobileDisplay.SupportsLightweight3D);
         for (int i = 0; i < Mathf.Min(_bandButtons.Length, BandInstruments.Length); i++)
         {
             Button button = _bandButtons[i];
@@ -94,7 +103,7 @@ public class CAudioSettingsUI : MonoBehaviour
         if (_shooting != null) _shooting.CancelGameplayInput();
         RefreshPercentages();
         RefreshBandButtons();
-        RefreshBloomSwitch(CScreenFinish.BloomEnabled);
+        RefreshGraphicsSwitches();
         _openButton.gameObject.SetActive(false);
         _modal.SetActive(true);
         if (EventSystem.current != null) EventSystem.current.SetSelectedGameObject(_bgmSlider.gameObject);
@@ -103,21 +112,40 @@ public class CAudioSettingsUI : MonoBehaviour
     private void SetBloom(bool enabled)
     {
         CScreenFinish.SetBloomEnabled(enabled);
-        RefreshBloomSwitch(enabled);
+        RefreshSwitch(_bloomToggle, _bloomSwitchKnob, _bloomSwitchState, enabled);
     }
 
-    private void RefreshBloomSwitch(bool enabled)
+    private void SetShadows(bool enabled)
     {
-        if (_bloomToggle == null) return;
-        _bloomToggle.SetIsOnWithoutNotify(enabled);
-        if (_bloomToggle.image != null)
-            _bloomToggle.image.color = enabled ? new Color32(83, 129, 105, 255) : new Color32(148, 128, 110, 255);
-        if (_bloomSwitchKnob != null)
-            _bloomSwitchKnob.anchoredPosition = new Vector2(enabled ? 38f : -38f, 0f);
-        if (_bloomSwitchState != null)
+        CRoomLighting.SetLightweightShadowsEnabled(enabled);
+        RefreshSwitch(_shadowToggle, _shadowSwitchKnob, _shadowSwitchState, enabled);
+    }
+
+    private void SetResolution(bool enabled)
+    {
+        CMobileDisplay.SetLightweight3DEnabled(enabled);
+        RefreshSwitch(_resolutionToggle, _resolutionSwitchKnob, _resolutionSwitchState, CMobileDisplay.Lightweight3DEnabled);
+    }
+
+    private void RefreshGraphicsSwitches()
+    {
+        RefreshSwitch(_bloomToggle, _bloomSwitchKnob, _bloomSwitchState, CScreenFinish.BloomEnabled);
+        RefreshSwitch(_shadowToggle, _shadowSwitchKnob, _shadowSwitchState, CRoomLighting.LightweightShadowsEnabled);
+        RefreshSwitch(_resolutionToggle, _resolutionSwitchKnob, _resolutionSwitchState, CMobileDisplay.Lightweight3DEnabled);
+    }
+
+    private static void RefreshSwitch(Toggle toggle, RectTransform knob, TextMeshProUGUI state, bool enabled)
+    {
+        if (toggle == null) return;
+        toggle.SetIsOnWithoutNotify(enabled);
+        if (toggle.image != null)
+            toggle.image.color = enabled ? new Color32(83, 129, 105, 255) : new Color32(148, 128, 110, 255);
+        if (knob != null)
+            knob.anchoredPosition = new Vector2(enabled ? 38f : -38f, 0f);
+        if (state != null)
         {
-            _bloomSwitchState.text = enabled ? "켬" : "끔";
-            _bloomSwitchState.rectTransform.anchoredPosition = new Vector2(enabled ? -14f : 14f, 0f);
+            state.text = enabled ? "켬" : "끔";
+            state.rectTransform.anchoredPosition = new Vector2(enabled ? -14f : 14f, 0f);
         }
     }
 

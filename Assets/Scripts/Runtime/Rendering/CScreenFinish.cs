@@ -177,6 +177,8 @@ public class CScreenFinish : MonoBehaviour
     private void OnEnable()
     {
         _camera = GetComponent<Camera>();
+        if (Application.IsPlaying(gameObject) && CMobileDisplay.SupportsLightweight3D)
+            _camera.allowDynamicResolution = true;
         _lightFormat = SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.RGB111110Float)
             ? RenderTextureFormat.RGB111110Float
             : RenderTextureFormat.ARGBHalf;
