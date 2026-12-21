@@ -756,6 +756,7 @@ public class CCafeOtter : MonoBehaviour
         {
             _mode = EMode.BusinessHall;
             _workUI.SetActive(true);
+            _shooting.ResetOpeningLaunchPosition();
             if (manager.CurrentDay == 2) _shooting.SetTutorialLaunchPosition(_americanoLaunchPosition);
             else if (manager.CurrentDay == 5) _shooting.SetTutorialLaunchPosition(_conPannaLaunchPosition);
             CSoundManager.Instance?.PlayBGM(EBackgroundSound.CafeOpen);

@@ -10,14 +10,17 @@ public sealed class CFurnitureSaveData
     public int x, z, rotation;
 }
 
+internal enum EFurnitureCategory { Instrument, Special, Decoration }
+
 internal sealed class CCafeFurnitureItem
 {
     public readonly string Id, Name, Asset;
     public readonly int Price, Width, Depth;
-    public CCafeFurnitureItem(string id, string name, string asset, int price, int width, int depth)
+    public readonly EFurnitureCategory Category;
+    public CCafeFurnitureItem(string id, string name, string asset, int price, int width, int depth, EFurnitureCategory category)
     {
         Id = id; Name = name; Asset = asset; Price = price;
-        Width = width; Depth = depth;
+        Width = width; Depth = depth; Category = category;
     }
 }
 
@@ -27,12 +30,15 @@ internal static class CCafeFurnitureRules
     public const string GramophoneId = "gramophone";
     public static readonly CCafeFurnitureItem[] Items =
     {
-        new CCafeFurnitureItem("bookshelf", "책장", "Bookshelf", 180, 2, 1),
-        new CCafeFurnitureItem("piano", "피아노", "Piano", 240, 3, 2),
-        new CCafeFurnitureItem("chess-table", "체스 테이블", "ChessTable", 240, 2, 2),
-        new CCafeFurnitureItem("yeoul-statue", "여울이 금동상", "YeoulGoldStatue", 500, 2, 2),
-        new CCafeFurnitureItem(GramophoneId, "축음기", "Gramophone", 220, 2, 1),
-        new CCafeFurnitureItem("flower-vase", "꽃병", "FlowerVase", 80, 1, 1)
+        new CCafeFurnitureItem("piano", "피아노", "Piano", 240, 3, 2, EFurnitureCategory.Instrument),
+        new CCafeFurnitureItem("violin", "바이올린", "Violin", 240, 2, 1, EFurnitureCategory.Instrument),
+        new CCafeFurnitureItem("bass-guitar", "베이스", "BassGuitar", 240, 2, 1, EFurnitureCategory.Instrument),
+        new CCafeFurnitureItem("saxophone", "색소폰", "Saxophone", 240, 2, 1, EFurnitureCategory.Instrument),
+        new CCafeFurnitureItem("bookshelf", "책장", "Bookshelf", 180, 2, 1, EFurnitureCategory.Special),
+        new CCafeFurnitureItem("chess-table", "체스 테이블", "ChessTable", 240, 2, 2, EFurnitureCategory.Special),
+        new CCafeFurnitureItem("flower-vase", "꽃병", "FlowerVase", 80, 1, 1, EFurnitureCategory.Special),
+        new CCafeFurnitureItem(GramophoneId, "축음기", "Gramophone", 220, 2, 1, EFurnitureCategory.Special),
+        new CCafeFurnitureItem("yeoul-statue", "여울이 금동상", "YeoulGoldStatue", 500, 2, 2, EFurnitureCategory.Decoration)
     };
 
     // Pooltest4 decoration bands, in 0.5 m cells. Leave the counter route clear.
@@ -43,6 +49,9 @@ internal static class CCafeFurnitureRules
         new RectInt(-31, -10, 5, 18), // West wall, between the seating groups
         new RectInt(-26, 0, 7, 5)    // Open space between the groups
     };
+
+    // Pooltest4 entrance: x -9.5 to -7.5 m, z 4 to 6 m inside the north door.
+    public static readonly RectInt EntranceClearance = new RectInt(-19, 8, 4, 4);
 
     public static CCafeFurnitureItem Find(string id) => Array.Find(Items, item => item.Id == id);
     public static RectInt Footprint(CCafeFurnitureItem item, CFurnitureSaveData slot)
@@ -86,7 +95,14 @@ internal static class CCafeFurnitureRules
         return false;
     }
 
+    public static bool BlocksEntrance(CCafeFurnitureItem item, CFurnitureSaveData slot)
+        => item != null && slot != null
+            && (EntranceClearance.Overlaps(Footprint(item, slot)) || EntranceClearance.Contains(FriendCell(item, slot)));
+
     public static bool Fits(CCafeFurnitureItem item, CFurnitureSaveData next, IReadOnlyList<CFurnitureSaveData> slots)
+        => FitsLayout(item, next, slots) && !BlocksEntrance(item, next);
+
+    private static bool FitsLayout(CCafeFurnitureItem item, CFurnitureSaveData next, IReadOnlyList<CFurnitureSaveData> slots)
     {
         if (item == null || next == null || next.rotation < 0 || next.rotation > 3) return false;
         if (next.x < -32 || next.x > -12 || next.z < -16 || next.z > 12) return false;
@@ -117,7 +133,8 @@ internal static class CCafeFurnitureRules
         foreach (CFurnitureSaveData slot in slots)
         {
             if (slot == null || Find(slot.id) == null || !ids.Add(slot.id)) return false;
-            if (slot.placed && !Fits(Find(slot.id), slot, slots)) return false;
+            // Older saves can contain furniture in the entrance; restore it to storage instead of rejecting the save.
+            if (slot.placed && !FitsLayout(Find(slot.id), slot, slots)) return false;
         }
         return true;
     }

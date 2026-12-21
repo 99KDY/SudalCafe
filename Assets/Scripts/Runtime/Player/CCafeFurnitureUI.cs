@@ -79,7 +79,8 @@ internal sealed class CCafeFurnitureUI
     }
 
     public void Show(string title, string subtitle, IReadOnlyList<FurnitureUiAction> rows,
-        IReadOnlyList<FurnitureUiAction> controls = null, string preview = null, int? balance = null)
+        IReadOnlyList<FurnitureUiAction> controls = null, string preview = null, int? balance = null,
+        IReadOnlyList<FurnitureUiAction> tabs = null, int activeTab = -1)
     {
         _title.text = title ?? string.Empty;
         _subtitle.text = subtitle ?? string.Empty;
@@ -96,9 +97,30 @@ internal sealed class CCafeFurnitureUI
         int rowCount = rows?.Count ?? 0;
         const float gap = 12f;
         const float usable = 694f;
+        int tabCount = tabs?.Count ?? 0;
+        for (int i = 0; i < tabCount; i++)
+        {
+            bool selected = i == activeTab;
+            var position = new Vector2((i - (tabCount - 1) * .5f) * 164f, 151f);
+            var tab = CreateButton(_actions, "Category tab " + (i + 1), tabs[i], position,
+                new Vector2(152f, 46f), _buttonSprite,
+                selected ? new Color32(211, 240, 221, 255) : new Color32(250, 218, 164, 255));
+            var label = Label("Label", tab, 25, 17, Vector2.zero, new Vector2(140f, 42f));
+            label.text = tabs[i].Text;
+            if (selected)
+            {
+                label.fontStyle = FontStyles.Bold;
+                var button = tab.GetComponent<Button>();
+                ColorBlock colors = button.colors;
+                colors.disabledColor = Color.white;
+                button.colors = colors;
+                button.interactable = false;
+            }
+        }
+
         if (rowCount > 0 && rows[0].Thumbnail != null)
         {
-            int columns = Mathf.Max(3, Mathf.CeilToInt(rowCount / 2f));
+            int columns = tabCount > 0 ? 4 : Mathf.Max(3, Mathf.CeilToInt(rowCount / 2f));
             float tileWidth = (usable - (columns - 1) * gap) / columns;
             bool singleRow = rowCount <= columns;
             for (int i = 0; i < rowCount; i++)
@@ -106,7 +128,8 @@ internal sealed class CCafeFurnitureUI
                 int row = i / columns;
                 int countInRow = Mathf.Min(columns, rowCount - row * columns);
                 float column = i % columns - (countInRow - 1) * .5f;
-                var position = new Vector2(column * (tileWidth + gap), singleRow ? 0f : 89f - row * 186f);
+                float y = singleRow ? 14f : (tabCount > 0 ? 36f : 89f) - row * 186f;
+                var position = new Vector2(column * (tileWidth + gap), y);
                 var rowRect = CreateButton(_actions, "Row " + (i + 1), rows[i], position,
                     new Vector2(tileWidth, 174f), _panelSprite, new Color32(255, 246, 225, 255));
                 AddThumbnail(rowRect, rows[i].Thumbnail, new Vector2(0, 31), Mathf.Min(94f, tileWidth - 20f));

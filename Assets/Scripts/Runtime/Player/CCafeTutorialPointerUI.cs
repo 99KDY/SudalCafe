@@ -329,7 +329,7 @@ public sealed class CCafeTutorialPointerUI
         }
 
         HideDots(0);
-        Vector2 pull = (americano || thirdDay || conPanna) && hasRoute ? (cup - first).normalized : Vector2.left;
+        Vector2 pull = hasRoute ? (cup - first).normalized : Vector2.left;
         SetArrow(true, cup + pull * 64f, pull);
         ShowHand(cup + pull * (82f * AnimationProgress()), "당기기");
     }

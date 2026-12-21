@@ -3436,68 +3436,6 @@ Transform:
   - {fileID: 906721004}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &906721001
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 906721002}
-  m_Layer: 0
-  m_Name: Sodam Hall Waiting Spot
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &906721002
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 906721001}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 1, z: 0, w: 0}
-  m_LocalPosition: {x: -12.6, y: 0, z: 1.85}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 828944734}
-  m_LocalEulerAnglesHint: {x: 0, y: 180, z: 0}
---- !u!1 &906721003
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 906721004}
-  m_Layer: 0
-  m_Name: Bori Hall Waiting Spot
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &906721004
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 906721003}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 1, z: 0, w: 0}
-  m_LocalPosition: {x: -10.8, y: 0, z: 1.85}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 828944734}
-  m_LocalEulerAnglesHint: {x: 0, y: 180, z: 0}
 --- !u!1001 &837459492
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -3847,6 +3785,68 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 0.49105, y: 1.014125, z: 0.49105}
   m_Center: {x: 0, y: 0, z: 0}
+--- !u!1 &906721001
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 906721002}
+  m_Layer: 0
+  m_Name: Sodam Hall Waiting Spot
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &906721002
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 906721001}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 1, z: 0, w: 0}
+  m_LocalPosition: {x: -12.6, y: 0, z: 1.85}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 828944734}
+  m_LocalEulerAnglesHint: {x: 0, y: 180, z: 0}
+--- !u!1 &906721003
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 906721004}
+  m_Layer: 0
+  m_Name: Bori Hall Waiting Spot
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &906721004
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 906721003}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 1, z: 0, w: 0}
+  m_LocalPosition: {x: -10.8, y: 0, z: 1.85}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 828944734}
+  m_LocalEulerAnglesHint: {x: 0, y: 180, z: 0}
 --- !u!1 &931065414
 GameObject:
   m_ObjectHideFlags: 0
@@ -5159,8 +5159,8 @@ MonoBehaviour:
   _morningEntrance: {fileID: 692806955}
   _cup: {fileID: 433868894}
   _shooting: {fileID: 2076140263}
-  _walkSpeed: 2.34
-  _runSpeed: 6.33
+  _walkSpeed: 0.79
+  _runSpeed: 2.114
   _turnSpeed: 540
   _alignSpeed: 2.1
   _railSpeed: 10
@@ -5774,15 +5774,15 @@ PrefabInstance:
       objectReference: {fileID: 2100000, guid: db4c9a5c344c75e438c44008d75315e4, type: 2}
     - target: {fileID: -8679921383154817045, guid: 5fcd8791e33e48c4385c2eeed1c6ee47, type: 3}
       propertyPath: m_LocalScale.x
-      value: 0.8966643
+      value: 0.84
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 5fcd8791e33e48c4385c2eeed1c6ee47, type: 3}
       propertyPath: m_LocalScale.y
-      value: 0.8966643
+      value: 0.84
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 5fcd8791e33e48c4385c2eeed1c6ee47, type: 3}
       propertyPath: m_LocalScale.z
-      value: 0.8966643
+      value: 0.84
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: 5fcd8791e33e48c4385c2eeed1c6ee47, type: 3}
       propertyPath: m_LocalPosition.x
@@ -6240,6 +6240,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6e942294551004b43a4938b0bb9d32ad, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  _inkGroups: []
   _finishShader: {fileID: 4800000, guid: e7e2edc75df39384ca6c339fec73db65, type: 3}
   _normalsShader: {fileID: 4800000, guid: ee3d9a340605cea459bdf8773749ff12, type: 3}
   _room: {fileID: 1312735994}
@@ -6707,6 +6708,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6e942294551004b43a4938b0bb9d32ad, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  _inkGroups: []
   _finishShader: {fileID: 4800000, guid: e7e2edc75df39384ca6c339fec73db65, type: 3}
   _normalsShader: {fileID: 4800000, guid: ee3d9a340605cea459bdf8773749ff12, type: 3}
   _room: {fileID: 1312735994}

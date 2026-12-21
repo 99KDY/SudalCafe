@@ -30,6 +30,7 @@ public sealed class CCafeOpeningTutorialUI
         public string whipReady;
         public string checkWhipCoffee;
         public string firstConPanna;
+        public string moveCupStart;
     }
     private static readonly Color Ink = new Color32(77, 46, 30, 255);
     private readonly RectTransform _parent;
@@ -45,6 +46,7 @@ public sealed class CCafeOpeningTutorialUI
     private TextMeshProUGUI _unlockTitle;
     private TextMeshProUGUI _unlockDescription;
     private int _shownStep = -1;
+    private float _moveCupHintUntil = -1f;
 
     private int PendingUnlockDay
     {
@@ -260,6 +262,8 @@ public sealed class CCafeOpeningTutorialUI
         const int CheckWhipCoffee = 110;
         const int FirstPool = 111;
         const int PrepareEspresso = 112;
+        const int MoveCupStart = 113;
+        const float MoveCupHintDuration = 5f;
         int step = -1;
         if (preparingMilk)
             step = hasMilkTarget ? PlaceMilk : PlaceMilkFree;
@@ -277,6 +281,12 @@ public sealed class CCafeOpeningTutorialUI
             step = FirstPool;
         else if (!modalOpen && manufacturing && manager.IsOpeningDay && manager.BusinessState == EBusinessState.Preparing)
             step = PrepareEspresso;
+        else if (!modalOpen && manufacturing && manager.UsesStoryProgression && manager.CurrentDay == 4
+            && manager.BusinessState != EBusinessState.Closed)
+        {
+            if (_moveCupHintUntil < 0f) _moveCupHintUntil = Time.unscaledTime + MoveCupHintDuration;
+            if (Time.unscaledTime < _moveCupHintUntil) step = MoveCupStart;
+        }
         else if (!modalOpen && manufacturing && manager.BusinessState == EBusinessState.Open)
             step = manager.TutorialDrinkId;
 
@@ -329,6 +339,7 @@ public sealed class CCafeOpeningTutorialUI
                 ? _lines.americanoMilkBounce : _lines.firstAmericano; break;
             case FirstPool: _body.text = _lines.firstPool; break;
             case PrepareEspresso: _body.text = _lines.prepareEspresso; break;
+            case MoveCupStart: _body.text = _lines.moveCupStart; break;
             case CGameManager.OpeningEspressoId: _body.text = _lines.firstEspresso; break;
             case MilkUnlocked: _body.text = _lines.milkUnlocked; break;
             case PlaceMilk: _body.text = _lines.placeMilk; break;
