@@ -378,7 +378,7 @@ public class CFinishedDrinkTray : MonoBehaviour
     public bool TryApplyHandTopping(Vector2 point, System.Func<CDrinkSO, CDrinkSO> resolveTopping)
     {
         if (!isActiveAndEnabled || !CanUseTray || IsDragging || resolveTopping == null
-            || !new Rect(0f, 0f, Screen.width, Screen.height).Contains(point)
+            || !new Rect(0f, 0f, Screen.width, Screen.height).Contains(point) || !CSafeAreaMask.Contains(point)
             || (_customer != null && _customer.IsOverActiveOrder(point))) return false;
 
         int index = FindNearestSlot(point, resolveTopping);

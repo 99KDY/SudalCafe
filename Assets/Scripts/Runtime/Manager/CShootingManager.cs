@@ -819,14 +819,14 @@ public class CShootingManager : MonoBehaviour
             }
             else
             {
-                if (touch.phase != UnityEngine.InputSystem.TouchPhase.Began || IsOverPointerUI(touch.screenPosition))
+                if (touch.phase != UnityEngine.InputSystem.TouchPhase.Began || !CSafeAreaMask.Contains(touch.screenPosition) || IsOverPointerUI(touch.screenPosition))
                     continue;
 
                 _activeTouchId = touch.touchId;
                 pressed = true;
             }
 
-            if (touch.phase == UnityEngine.InputSystem.TouchPhase.Canceled)
+            if (touch.phase == UnityEngine.InputSystem.TouchPhase.Canceled || !CSafeAreaMask.Contains(touch.screenPosition))
             {
                 _activeTouchId = null;
                 return false;

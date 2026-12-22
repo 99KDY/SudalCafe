@@ -138,8 +138,8 @@ public class CMachinePlacementUI : MonoBehaviour
         }
 
         MovePreview(_preview, screenPosition);
-        _selectedSlot = _shootingManager.FindPlacementSlot(screenPosition, IsOpeningWaterPlacement,
-            RequiredOpeningMilkSlot(_draggedMachine));
+        _selectedSlot = CSafeAreaMask.Contains(screenPosition) ? _shootingManager.FindPlacementSlot(screenPosition, IsOpeningWaterPlacement,
+            RequiredOpeningMilkSlot(_draggedMachine)) : null;
         _slotHighlight.gameObject.SetActive(_selectedSlot != null);
 
         if (_selectedSlot != null)
