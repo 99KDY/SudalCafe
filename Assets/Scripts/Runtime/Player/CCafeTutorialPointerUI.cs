@@ -63,7 +63,7 @@ public sealed class CCafeTutorialPointerUI
         _root.gameObject.SetActive(false);
     }
 
-    public void ShowHallControls(bool mobile, RectTransform moveStick, Vector2? characterScreen)
+    public void ShowHallControls(bool mobile, Vector2? characterScreen)
     {
         _root.gameObject.SetActive(true);
         if (_root.GetSiblingIndex() != _parent.childCount - 1) _root.SetAsLastSibling();
@@ -72,12 +72,8 @@ public sealed class CCafeTutorialPointerUI
         HideDots(0);
         if (mobile)
         {
-            float bounce = 4f * Mathf.Sin(Time.unscaledTime * 7f);
-            Vector2 moveTarget = default;
-            bool hasStickTarget = moveStick != null && moveStick.gameObject.activeInHierarchy
-                && TryLocal(RectTransformUtility.WorldToScreenPoint(null,
-                    moveStick.TransformPoint(new Vector2(moveStick.rect.center.x, moveStick.rect.yMax))), out moveTarget);
-            SetArrow(hasStickTarget, moveTarget + Vector2.up * (36f + bounce), Vector2.down);
+            // A floating stick has no fixed screen location until a touch begins.
+            SetArrow(false, Vector2.zero, Vector2.down);
             PlaceMobileHallHints(characterScreen);
             return;
         }
@@ -134,8 +130,8 @@ public sealed class CCafeTutorialPointerUI
         float offset = Mathf.Min(width * 0.5f + 142f, limitX);
         float centerX = Mathf.Clamp(character.x, -limitX + offset, limitX - offset);
         float y = Mathf.Clamp(character.y + 18f, -limitY, limitY);
-        PlaceMobileHint(_moveHint, new Vector2(centerX - offset, y), size, "스틱으로 이동");
-        PlaceMobileHint(_cameraHint, new Vector2(centerX + offset, y), size, "드래그로 시점 회전");
+        PlaceMobileHint(_moveHint, new Vector2(centerX - offset, y), size, "왼쪽을 눌러 이동");
+        PlaceMobileHint(_cameraHint, new Vector2(centerX + offset, y), size, "오른쪽 드래그로 회전");
     }
 
     private static void PlaceMobileHint(HallControlHint hint, Vector2 position, Vector2 size, string message)

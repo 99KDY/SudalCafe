@@ -27,8 +27,6 @@ public sealed partial class CCafeTheme : MonoBehaviour
 
     private Canvas[] _canvases;
     private Image _titleLogo;
-    private Image _movePad;
-    private Vector2 _movePadOrigin;
     private CCafeGuestDialogueUI _guestDialogue;
     private TMP_Text _dayLabel;
     private Image _movementGuide;
@@ -212,12 +210,6 @@ public sealed partial class CCafeTheme : MonoBehaviour
         float aspect = safe.width / safe.height;
         float amount = Mathf.InverseLerp(_WIDE_ASPECT, _TALL_ASPECT, aspect);
         _mobileScale = Mathf.Lerp(1f, _MAX_MOBILE_SCALE, amount);
-
-        if (_movePad != null && _movePad.isActiveAndEnabled)
-        {
-            var pad = _movePad.rectTransform;
-            pad.anchoredPosition = _movePadOrigin + Vector2.up * (pad.rect.height * 0.5f * amount);
-        }
 
         if (_titleLogo == null || !_titleLogo.isActiveAndEnabled)
             return;

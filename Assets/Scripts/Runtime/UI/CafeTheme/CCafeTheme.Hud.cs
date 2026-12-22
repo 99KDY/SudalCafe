@@ -15,8 +15,6 @@ public sealed partial class CCafeTheme
         if (thumb == null || caption == null)
             return;
 
-        _movePad = pad;
-        _movePadOrigin = pad.rectTransform.anchoredPosition;
         ApplySprite(pad, "MovePad");
         ApplySprite(thumb.GetComponent<Image>(), "MoveThumb");
 
