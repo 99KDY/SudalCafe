@@ -37,10 +37,10 @@ public class CMachineManageMenu : MonoBehaviour
         _upgradeIcon.color = available ? Color.white : new Color(1f, 1f, 1f, 0.75f);
         _upgradeLabel.color = available ? LabelColor : DisabledLabelColor;
         if (canUpgrade) _upgradeLabel.text = canAfford
-            ? $"강화 {CGameManager.MachineUpgradePrice} G →"
-            : $"부족 · {CGameManager.MachineUpgradePrice} G";
-        else if (isUpgraded) _upgradeLabel.text = "강화 완료";
-        else _upgradeLabel.text = hasUpgrade ? "업그레이드 불가" : "업그레이드 없음";
+            ? string.Format(CLocale.Get("ui.machine.upgrade_price", "강화 {0} G →"), CGameManager.MachineUpgradePrice)
+            : string.Format(CLocale.Get("ui.machine.cannot_afford", "부족 · {0} G"), CGameManager.MachineUpgradePrice);
+        else if (isUpgraded) _upgradeLabel.text = CLocale.Get("ui.machine.upgraded", "강화 완료");
+        else _upgradeLabel.text = hasUpgrade ? CLocale.Get("ui.machine.unavailable", "업그레이드 불가") : CLocale.Get("ui.machine.no_upgrade", "업그레이드 없음");
 
         _feedbackPanel.SetActive(false);
         _actions.SetActive(true);

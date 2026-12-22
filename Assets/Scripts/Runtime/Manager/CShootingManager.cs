@@ -1233,7 +1233,7 @@ public class CShootingManager : MonoBehaviour
         if (drink != null)
         {
             string drinkName = drink.DisplayName;
-            _predictedDrinkText = "예상: " + drinkName;
+            _predictedDrinkText = string.Format(CLocale.Get("ui.brew.prediction", "예상: {0}"), drinkName);
             return;
         }
 
@@ -1244,7 +1244,7 @@ public class CShootingManager : MonoBehaviour
         }
 
         _predictionText.Clear();
-        _predictionText.Append("예상: ");
+        _predictionText.Append(CLocale.Get("ui.brew.prediction_prefix", "예상: "));
         for (int i = 0; i < _predictedIngredients.Count; i++)
         {
             if (i > 0) _predictionText.Append(" → ");

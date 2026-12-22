@@ -127,7 +127,7 @@ public sealed class CCafeOpeningTutorialUI
         Image panel = UnlockImage("Story Unlock Panel", _unlockOverlay, "Images/Settings/Panel",
             Vector2.zero, new Vector2(UnlockWidth, UnlockHeight), new Color32(255, 239, 207, 255));
         _unlockPanel = panel.rectTransform;
-        UnlockLabel("Category", _unlockPanel, font, "새 기계 해금", 18f, new Vector2(0f, 113f), new Vector2(260f, 28f))
+        UnlockLabel("Category", _unlockPanel, font, CLocale.Get("ui.openingtutorial.new_machine_unlocked", "새 기계 해금"), 18f, new Vector2(0f, 113f), new Vector2(260f, 28f))
             .color = new Color32(70, 105, 96, 255);
         _unlockTitle = UnlockLabel("Title", _unlockPanel, font, "", 27f,
             new Vector2(0f, 78f), new Vector2(312f, 42f));
@@ -145,7 +145,7 @@ public sealed class CCafeOpeningTutorialUI
         var button = buttonImage.gameObject.AddComponent<Button>();
         button.targetGraphic = buttonImage;
         button.navigation = new Navigation { mode = Navigation.Mode.None };
-        UnlockLabel("Label", buttonImage.rectTransform, font, "확인", 23f, Vector2.zero, new Vector2(120f, 34f));
+        UnlockLabel("Label", buttonImage.rectTransform, font, CLocale.Get("ui.openingtutorial.ok", "확인"), 23f, Vector2.zero, new Vector2(120f, 34f));
         button.onClick.AddListener(() =>
         {
             var manager = CGameManager.Instance;
@@ -167,53 +167,53 @@ public sealed class CCafeOpeningTutorialUI
         switch (day)
         {
             case 1:
-                _unlockTitle.text = "정수기";
-                _unlockDescription.text = "이제 가게에 정수기를 설치할 수 있어요.";
+                _unlockTitle.text = CLocale.Get("ui.openingtutorial.water_dispenser", "정수기");
+                _unlockDescription.text = CLocale.Get("ui.openingtutorial.you_can_now_install_a_water_dispenser", "이제 가게에 정수기를 설치할 수 있어요.");
                 icon = "Icon/WaterDispenser";
                 break;
             case 2:
-                _unlockTitle.text = "우유 기계";
-                _unlockDescription.text = "이제 가게에 우유 기계를 설치할 수 있어요.";
+                _unlockTitle.text = CLocale.Get("ui.openingtutorial.milk_dispenser", "우유 기계");
+                _unlockDescription.text = CLocale.Get("ui.openingtutorial.you_can_now_install_a_milk_dispenser", "이제 가게에 우유 기계를 설치할 수 있어요.");
                 icon = "Icon/MilkMachine";
                 break;
             case CGameManager.WhippedCreamUnlockNight:
-                _unlockTitle.text = "휘핑 크림";
-                _unlockDescription.text = "완성된 에스프레소에 휘핑을 끌어다 얹어 콘파냐를 만들 수 있어요.";
+                _unlockTitle.text = CLocale.Get("ui.openingtutorial.whipped_cream", "휘핑 크림");
+                _unlockDescription.text = CLocale.Get("ui.openingtutorial.drag_whipped_cream_onto_espresso_to_make_con_panna", "완성된 에스프레소에 휘핑을 끌어다 얹어 콘파냐를 만들 수 있어요.");
                 icon = "Icon/WhippedCreamMachine";
                 break;
             case CGameManager.ShopUnlockNight:
-                _unlockTitle.text = "가게 업그레이드";
-                _unlockDescription.text = "이제 가게를 업그레이드하거나 기계를 추가로 구매할 수 있어요.";
+                _unlockTitle.text = CLocale.Get("ui.openingtutorial.caf_upgrades", "가게 업그레이드");
+                _unlockDescription.text = CLocale.Get("ui.openingtutorial.you_can_now_upgrade_your_caf_or_buy_additional_machines", "이제 가게를 업그레이드하거나 기계를 추가로 구매할 수 있어요.");
                 icon = "Icon/MachineUpgrade";
                 break;
             case CGameManager.ChocolateUnlockNight:
-                _unlockTitle.text = "초콜릿 투입기";
-                _unlockDescription.text = "초콜릿 투입기로 초코라떼를 만들고, 우유와 초코를 넣은 커피에 휘핑을 얹어 카페 모카를 완성해요.";
+                _unlockTitle.text = CLocale.Get("ui.openingtutorial.chocolate_dispenser", "초콜릿 투입기");
+                _unlockDescription.text = CLocale.Get("ui.openingtutorial.make_chocolate_milk_with_the_chocolate_dispenser_or_top_coffee_w", "초콜릿 투입기로 초코라떼를 만들고, 우유와 초코를 넣은 커피에 휘핑을 얹어 카페 모카를 완성해요.");
                 icon = "Icon/ChocolateMachine";
                 break;
             case CGameManager.MatchaAndSteamUnlockNight:
-                _unlockTitle.text = "말차 투입기와 스팀밀크";
-                _unlockDescription.text = "말차 투입기를 설치할 수 있어요. 우유 기계를 업그레이드하면 스팀밀크를 만들 수 있어요.";
+                _unlockTitle.text = CLocale.Get("ui.openingtutorial.matcha_dispenser_and_steamed_milk", "말차 투입기와 스팀밀크");
+                _unlockDescription.text = CLocale.Get("ui.openingtutorial.you_can_now_install_a_matcha_dispenser_upgrade_the_milk_dispense", "말차 투입기를 설치할 수 있어요. 우유 기계를 업그레이드하면 스팀밀크를 만들 수 있어요.");
                 icon = "Icon/MatchaMachine";
                 break;
             case CGameManager.SparklingModeUnlockNight:
-                _unlockTitle.text = "홍차와 탄산수 모드";
-                _unlockDescription.text = "말차 투입기와 정수기를 업그레이드하면 홍차 투입기와 탄산수 제조기 모드를 쓸 수 있어요. 기계를 짧게 눌러 모드를 바꿔요.";
+                _unlockTitle.text = CLocale.Get("ui.openingtutorial.black_tea_and_sparkling_water_modes", "홍차와 탄산수 모드");
+                _unlockDescription.text = CLocale.Get("ui.openingtutorial.upgrade_the_matcha_and_water_dispensers_to_switch_to_black_tea_a", "말차 투입기와 정수기를 업그레이드하면 홍차 투입기와 탄산수 제조기 모드를 쓸 수 있어요. 기계를 짧게 눌러 모드를 바꿔요.");
                 icon = "Icon/SparklingWater";
                 break;
             case CGameManager.IcedTeaUnlockNight:
-                _unlockTitle.text = "아이스티 기계";
-                _unlockDescription.text = "아이스티 기계를 설치할 수 있어요. 에스프레소를 더하면 아샷추도 만들 수 있어요.";
+                _unlockTitle.text = CLocale.Get("ui.openingtutorial.iced_tea_machine", "아이스티 기계");
+                _unlockDescription.text = CLocale.Get("ui.openingtutorial.you_can_now_install_an_iced_tea_machine_add_espresso_to_make_esp", "아이스티 기계를 설치할 수 있어요. 에스프레소를 더하면 아샷추도 만들 수 있어요.");
                 icon = "Icon/IcedTeaMachine";
                 break;
             case CGameManager.FruitJuicerUnlockNight:
-                _unlockTitle.text = "과일 착즙기";
-                _unlockDescription.text = "과일 착즙기를 설치할 수 있어요. 짧게 누르면 레몬, 딸기, 바나나 모드로 바뀌어요.";
+                _unlockTitle.text = CLocale.Get("ui.openingtutorial.fruit_juicer", "과일 착즙기");
+                _unlockDescription.text = CLocale.Get("ui.openingtutorial.you_can_now_install_a_fruit_juicer_tap_to_switch_between_lemon_s", "과일 착즙기를 설치할 수 있어요. 짧게 누르면 레몬, 딸기, 바나나 모드로 바뀌어요.");
                 icon = "Icon/FruitJuicer";
                 break;
             default:
-                _unlockTitle.text = "스토리 안내";
-                _unlockDescription.text = "현재 준비된 스토리는 여기까지입니다.\n이후에도 카페를 계속 운영할 수 있어요.";
+                _unlockTitle.text = CLocale.Get("ui.openingtutorial.story_update", "스토리 안내");
+                _unlockDescription.text = CLocale.Get("ui.openingtutorial.you_ve_reached_the_end_of_the_current_story_nyou_can_keep_runnin", "현재 준비된 스토리는 여기까지입니다.\n이후에도 카페를 계속 운영할 수 있어요.");
                 icon = "Icon/MachineUpgrade";
                 break;
         }

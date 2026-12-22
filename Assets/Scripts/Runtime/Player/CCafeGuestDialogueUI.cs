@@ -67,7 +67,7 @@ internal sealed class CCafeGuestDialogueUI : MonoBehaviour
             var label = _notice?.GetComponentInChildren<TMP_Text>(true);
             if (label != null)
             {
-                label.text = UnlockName(content) + " 해금!";
+                label.text = string.Format(CLocale.Get("ui.guestdialogue.unlocked_0", "{0} 해금!"), UnlockName(content));
                 label.enableAutoSizing = true;
             }
             _noticeUntil = Time.unscaledTime + 3f;
@@ -79,13 +79,13 @@ internal sealed class CCafeGuestDialogueUI : MonoBehaviour
     {
         switch (content)
         {
-            case EFriendUnlockContent.FriendNotebook: return "친구 노트";
-            case EFriendUnlockContent.AchievementBoard: return "카페 도장판";
-            case EFriendUnlockContent.ChangeBgm: return "BGM 변경";
-            case EFriendUnlockContent.Piano: return "피아노 연주";
-            case EFriendUnlockContent.Violin: return "바이올린 연주";
-            case EFriendUnlockContent.Bass: return "베이스 연주";
-            case EFriendUnlockContent.Saxophone: return "색소폰 연주";
+            case EFriendUnlockContent.FriendNotebook: return CLocale.Get("ui.guestdialogue.friend_notebook", "친구 노트");
+            case EFriendUnlockContent.AchievementBoard: return CLocale.Get("ui.guestdialogue.caf_stamp_board", "카페 도장판");
+            case EFriendUnlockContent.ChangeBgm: return CLocale.Get("ui.guestdialogue.change_bgm", "BGM 변경");
+            case EFriendUnlockContent.Piano: return CLocale.Get("ui.guestdialogue.piano_performance", "피아노 연주");
+            case EFriendUnlockContent.Violin: return CLocale.Get("ui.guestdialogue.violin_performance", "바이올린 연주");
+            case EFriendUnlockContent.Bass: return CLocale.Get("ui.guestdialogue.bass_performance", "베이스 연주");
+            case EFriendUnlockContent.Saxophone: return CLocale.Get("ui.guestdialogue.saxophone_performance", "색소폰 연주");
             default: return "";
         }
     }
@@ -94,6 +94,6 @@ internal sealed class CCafeGuestDialogueUI : MonoBehaviour
     {
         _speaker.text = _session.Speaker;
         _line.text = _session.Line;
-        _advanceLabel.text = _session.IsLastLine ? "마치기" : "다음 ›";
+        _advanceLabel.text = _session.IsLastLine ? CLocale.Get("ui.guestdialogue.finish", "마치기") : CLocale.Get("ui.guestdialogue.next", "다음 ›");
     }
 }

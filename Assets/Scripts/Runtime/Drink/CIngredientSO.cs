@@ -18,8 +18,8 @@ public class CIngredientSO : ScriptableObject
 
     public int Id => _id;
     public int UnitCost => Mathf.Max(0, _unitCost);
-    public string Name => _name;
-    public string Description => _description;
+    public string Name => CLocale.Get($"ingredient.{_id}.name", _name);
+    public string Description => CLocale.Get($"ingredient.{_id}.description", _description);
     public Color Color => _color;
 
     private static Dictionary<int, CIngredientSO> _ingredientDictionary = new Dictionary<int, CIngredientSO>();

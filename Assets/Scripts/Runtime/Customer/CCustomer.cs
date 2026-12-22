@@ -170,7 +170,7 @@ public class CCustomer : MonoBehaviour
             foreach (string line in _customerData.LingeringDialogue)
                 if (!string.IsNullOrWhiteSpace(line) && Random.Range(0, ++count) == 0) selected = line;
             if (selected == null) return false;
-            lines.Add(selected);
+            lines.Add(CLocale.Translate(selected));
             return true;
         }
 
@@ -210,7 +210,7 @@ public class CCustomer : MonoBehaviour
     private static bool AddLines(IReadOnlyList<string> source, List<string> lines)
     {
         foreach (string line in source)
-            if (!string.IsNullOrWhiteSpace(line)) lines.Add(line);
+            if (!string.IsNullOrWhiteSpace(line)) lines.Add(CLocale.Translate(line));
         return lines.Count > 0;
     }
 

@@ -93,9 +93,9 @@ public sealed class CCafeTutorialPointerUI
         float spread = width * 0.5f + 112f;
         float y = Mathf.Clamp(character.y + 40f, -limitY, limitY);
         PlacePcHint(_moveHint, new Vector2(Mathf.Clamp(character.x - spread, -limitX, limitX), y),
-            new Vector2(width, height), "WASD / 방향키");
+            new Vector2(width, height), CLocale.Get("ui.tutorialpointer.wasd_arrow_keys", "WASD / 방향키"));
         PlacePcHint(_cameraHint, new Vector2(Mathf.Clamp(character.x + spread, -limitX, limitX), y),
-            new Vector2(width, height), "우클릭 드래그");
+            new Vector2(width, height), CLocale.Get("ui.tutorialpointer.right_click_drag", "우클릭 드래그"));
     }
 
     private HallControlHint CreateHallHint(string name, string iconPath, TMP_FontAsset font)
@@ -130,8 +130,8 @@ public sealed class CCafeTutorialPointerUI
         float offset = Mathf.Min(width * 0.5f + 142f, limitX);
         float centerX = Mathf.Clamp(character.x, -limitX + offset, limitX - offset);
         float y = Mathf.Clamp(character.y + 18f, -limitY, limitY);
-        PlaceMobileHint(_moveHint, new Vector2(centerX - offset, y), size, "왼쪽을 눌러 이동");
-        PlaceMobileHint(_cameraHint, new Vector2(centerX + offset, y), size, "오른쪽 드래그로 회전");
+        PlaceMobileHint(_moveHint, new Vector2(centerX - offset, y), size, CLocale.Get("ui.tutorialpointer.touch_left_to_move", "왼쪽을 눌러 이동"));
+        PlaceMobileHint(_cameraHint, new Vector2(centerX + offset, y), size, CLocale.Get("ui.tutorialpointer.drag_right_to_rotate", "오른쪽 드래그로 회전"));
     }
 
     private static void PlaceMobileHint(HallControlHint hint, Vector2 position, Vector2 size, string message)
@@ -191,7 +191,7 @@ public sealed class CCafeTutorialPointerUI
         float limit = Mathf.Max(0f, (_parent.rect.width - size.x) * .5f - 8f);
         var labelPosition = new Vector2(Mathf.Clamp(target.x, -limit, limit), target.y - 86f);
         _furnitureShopHint.Label.rectTransform.sizeDelta = size - new Vector2(48f, 14f);
-        PlaceHallHint(_furnitureShopHint, labelPosition, size, "이제 가구를 살 수 있어요!");
+        PlaceHallHint(_furnitureShopHint, labelPosition, size, CLocale.Get("ui.tutorialpointer.you_can_now_buy_furniture", "이제 가구를 살 수 있어요!"));
         return true;
     }
 
@@ -231,7 +231,7 @@ public sealed class CCafeTutorialPointerUI
                 SetArrow(false, Vector2.zero, Vector2.left);
                 HideDots(0);
                 float tap = Mathf.Sin(Time.unscaledTime * 8f) * 4f;
-                ShowHand(local + Vector2.up * tap, "누르기");
+                ShowHand(local + Vector2.up * tap, CLocale.Get("ui.tutorialpointer.tap", "누르기"));
                 return;
             }
         }
@@ -278,7 +278,7 @@ public sealed class CCafeTutorialPointerUI
             _root.gameObject.SetActive(true);
             SetArrow(false, Vector2.zero, Vector2.left);
             HideDots(0);
-            if (hasOrder) ShowHand(Vector2.Lerp(tray, order, AnimationProgress()), "서빙");
+            if (hasOrder) ShowHand(Vector2.Lerp(tray, order, AnimationProgress()), CLocale.Get("ui.tutorialpointer.serve", "서빙"));
             else _root.gameObject.SetActive(false);
             return;
         }
@@ -290,7 +290,7 @@ public sealed class CCafeTutorialPointerUI
             _root.gameObject.SetActive(true);
             SetArrow(false, source, Vector2.left);
             HideDots(DrawDots(source, espresso, 0));
-            ShowHand(Vector2.Lerp(source, espresso, AnimationProgress()), "휘핑");
+            ShowHand(Vector2.Lerp(source, espresso, AnimationProgress()), CLocale.Get("ui.tutorialpointer.whip", "휘핑"));
             return;
         }
 
@@ -350,7 +350,7 @@ public sealed class CCafeTutorialPointerUI
         HideDots(0);
         Vector2 pull = hasRoute ? (cup - first).normalized : Vector2.left;
         SetArrow(true, cup + pull * 64f, pull);
-        ShowHand(cup + pull * (82f * AnimationProgress()), "당기기");
+        ShowHand(cup + pull * (82f * AnimationProgress()), CLocale.Get("ui.tutorialpointer.pull", "당기기"));
     }
 
     private void PlacePad(Image pad, Vector2 screen)

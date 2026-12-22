@@ -39,7 +39,7 @@ public sealed class CCafeMenuUI
         _panel.anchoredPosition = Vector2.zero;
         _panel.gameObject.AddComponent<Image>().color = PanelColor;
 
-        _title = CreateText("Title", _panel, font, "오늘의 메뉴", 27);
+        _title = CreateText("Title", _panel, font, CLocale.Get("ui.menu.today_s_menu", "오늘의 메뉴"), 27);
         _title.fontStyle = FontStyles.Bold;
         _title.rectTransform.anchorMin = new Vector2(0f, 1f);
         _title.rectTransform.anchorMax = Vector2.one;
@@ -57,7 +57,7 @@ public sealed class CCafeMenuUI
         _message.fontSizeMax = 18;
 
         _notice = CreateText("Test Menu Notice", _panel, font,
-            "테스트를 위해 메뉴를 한정합니다. 정식판은 해금된 모든 메뉴를 만들어야 합니다", 16);
+            CLocale.Get("ui.menu.the_menu_is_limited_for_testing_the_full_version_will_require_al", "테스트를 위해 메뉴를 한정합니다. 정식판은 해금된 모든 메뉴를 만들어야 합니다"), 16);
         _notice.alignment = TextAlignmentOptions.Center;
         _notice.color = new Color32(226, 210, 180, 255);
         _notice.enableAutoSizing = true;
@@ -95,8 +95,8 @@ public sealed class CCafeMenuUI
             if (drink.SellPrice > 0) AddDrinkToggle(list, drink, font);
         }
 
-        AddButton(_panel, font, "Cancel Menu", "취소", false, cancel);
-        AddButton(_panel, font, "Confirm Menu", "영업 시작", true, confirm);
+        AddButton(_panel, font, "Cancel Menu", CLocale.Get("ui.menu.cancel", "취소"), false, cancel);
+        AddButton(_panel, font, "Confirm Menu", CLocale.Get("ui.menu.open_caf", "영업 시작"), true, confirm);
         _overlay.gameObject.SetActive(false);
     }
 
@@ -107,7 +107,7 @@ public sealed class CCafeMenuUI
         if (IsOpen) return;
         SetConfirmationMode(true);
         _previousSelection = null;
-        _message.text = "다음 날 영업 준비를 시작해요.";
+        _message.text = CLocale.Get("ui.menu.prepare_for_the_next_day", "다음 날 영업 준비를 시작해요.");
         Open();
     }
 
@@ -139,7 +139,7 @@ public sealed class CCafeMenuUI
     private void SetConfirmationMode(bool confirmOnly)
     {
         ConfirmationOnly = confirmOnly;
-        _title.text = confirmOnly ? "영업을 시작할까요?" : "오늘의 메뉴";
+        _title.text = confirmOnly ? CLocale.Get("ui.menu.open_the_caf", "영업을 시작할까요?") : CLocale.Get("ui.menu.today_s_menu", "오늘의 메뉴");
         _title.alignment = confirmOnly ? TextAlignmentOptions.Center : TextAlignmentOptions.Left;
         _message.alignment = confirmOnly ? TextAlignmentOptions.Center : TextAlignmentOptions.Left;
         _scroll.gameObject.SetActive(!confirmOnly);
@@ -232,7 +232,7 @@ public sealed class CCafeMenuUI
     public void ShowMessage(string message)
     {
         _message.text = string.IsNullOrEmpty(message) && _selected.Count == 0
-            ? "판매할 음료를 선택해 주세요."
+            ? CLocale.Get("ui.menu.choose_drinks_to_sell", "판매할 음료를 선택해 주세요.")
             : message;
     }
 

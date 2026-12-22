@@ -66,9 +66,9 @@ internal sealed class CCafeFriendNotebookUI
         _panel.anchorMin = _panel.anchorMax = _panel.pivot = new Vector2(.5f, .5f);
         _panel.anchoredPosition = Vector2.zero;
         Surface(_panel, Resources.Load<Sprite>("Images/CafeUI/SheetRead"), Color.white);
-        Label(_panel, "친구 노트", 220, 52, 488, 44, 39);
+        Label(_panel, CLocale.Get("ui.friendnotebook.friend_notebook", "친구 노트"), 220, 52, 488, 44, 39);
         MakeButton(_panel, "Notebook Close", 839, 51, 47, 43, "×", () => _close?.Invoke(), 30);
-        _back = MakeButton(_panel, "Notebook Back", 50, 51, 94, 43, "‹ 목록", ShowList, 24);
+        _back = MakeButton(_panel, "Notebook Back", 50, 51, 94, 43, CLocale.Get("ui.friendnotebook.list", "‹ 목록"), ShowList, 24);
 
         _list = Rect("Notebook Friend Selection", _panel, 0, 0, Width, Height);
         for (int i = 0; i < _friends.Length && i < 8; i++)
@@ -101,7 +101,7 @@ internal sealed class CCafeFriendNotebookUI
         _name = Label(photo, "", 8, 286, 238, 40, 32);
         _species = Label(_detail, "", 80, 465, 254, 35, 22, Muted);
         Surface(Rect("Notebook Divider", _detail, 359, 132, 1.5f, 394), null, new Color32(205, 167, 129, 255));
-        Label(_detail, "좋아하는 음료", 398, 126, 454, 35, 28, Ink, TextAlignmentOptions.MidlineLeft);
+        Label(_detail, CLocale.Get("ui.friendnotebook.favorite_drinks", "좋아하는 음료"), 398, 126, 454, 35, 28, Ink, TextAlignmentOptions.MidlineLeft);
         Surface(Rect("Notebook Drink Rule", _detail, 396, 163, 452, 1.5f), null, new Color32(213, 179, 143, 255));
 
         for (int i = 0; i < DrinkSlots; i++)
@@ -121,8 +121,8 @@ internal sealed class CCafeFriendNotebookUI
             };
         }
 
-        Label(_detail, "호감도", 398, 342, 226, 30, 24, Ink, TextAlignmentOptions.MidlineLeft);
-        Label(_detail, "좋아하는 가구", 638, 342, 218, 30, 24, Ink, TextAlignmentOptions.MidlineLeft);
+        Label(_detail, CLocale.Get("ui.friendnotebook.affinity", "호감도"), 398, 342, 226, 30, 24, Ink, TextAlignmentOptions.MidlineLeft);
+        Label(_detail, CLocale.Get("ui.friendnotebook.favorite_furniture", "좋아하는 가구"), 638, 342, 218, 30, 24, Ink, TextAlignmentOptions.MidlineLeft);
         var affection = Rect("Notebook Affection Card", _detail, 390, 379, 227, 137);
         var furniture = Rect("Notebook Furniture Card", _detail, 630, 379, 227, 137);
         Surface(affection, _card, Color.white);
@@ -132,6 +132,8 @@ internal sealed class CCafeFriendNotebookUI
         _affinity = Label(affection, "", 8, 72, 211, 42, 24, Muted);
         _furniture = Picture(furniture, 12, 10, 112, 117, null, new Rect(0, 0, 1, 1));
         _furnitureName = Label(furniture, "", 120, 11, 101, 116, 25);
+        _furnitureName.enableWordWrapping = true;
+        _furnitureName.fontSizeMin = 12f;
         Surface(Rect("Notebook Page Divider", _detail, 390, 534, 467, 1.5f), null, new Color32(205, 167, 129, 255));
         _previous = MakeButton(_detail, "Notebook Previous", 513, 544, 39, 32, "‹", () => ShowFriend(_selected - 1), 26);
         _pageNumber = Label(_detail, "", 567, 544, 112, 32, 22, Muted);
@@ -192,6 +194,11 @@ internal sealed class CCafeFriendNotebookUI
         _panel.localScale = Vector3.one * scale;
     }
 
+    internal void RefreshLocale()
+    {
+        if (IsOpen && _detail.gameObject.activeSelf) ShowFriend(_selected);
+    }
+
     private void ShowList()
     {
         _list.gameObject.SetActive(true);
@@ -230,12 +237,12 @@ internal sealed class CCafeFriendNotebookUI
         int filled = Mathf.FloorToInt(ratio * _hearts.Length);
         for (int i = 0; i < _hearts.Length; i++)
             _hearts[i].texture = i < filled ? _heartFull : _heartEmpty;
-        _affinity.text = ratio >= 1f ? "아주 친해요" : ratio > 0f ? "친해지는 중" : "아직 낯설어요";
+        _affinity.text = ratio >= 1f ? CLocale.Get("ui.friendnotebook.very_close", "아주 친해요") : ratio > 0f ? CLocale.Get("ui.friendnotebook.getting_closer", "친해지는 중") : CLocale.Get("ui.friendnotebook.still_strangers", "아직 낯설어요");
 
         CCafeFurnitureItem item = CCafeFurnitureRules.Find(friend.PreferredFurnitureId);
         _furniture.texture = item == null ? null : Resources.Load<Texture2D>("Furniture/Thumbnails/" + item.Asset);
         _furniture.enabled = _furniture.texture != null;
-        _furnitureName.text = item?.Name ?? "미기록";
+        _furnitureName.text = item?.DisplayName ?? CLocale.Get("ui.friendnotebook.unrecorded", "미기록");
         _pageNumber.text = (index + 1) + " / " + _friends.Length;
         _previous.interactable = index > 0;
         _next.interactable = index + 1 < _friends.Length;
@@ -247,9 +254,16 @@ internal sealed class CCafeFriendNotebookUI
         card.Icon.sprite = drink?.Icon;
         card.Icon.enabled = card.Icon.sprite != null;
         card.Unknown.gameObject.SetActive(drink == null);
-        card.Name.text = drink?.DisplayName ?? "미기록";
+        card.Name.text = drink?.DisplayName ?? CLocale.Get("ui.friendnotebook.unrecorded", "미기록");
         card.Name.color = drink == null ? Muted : Ink;
-        card.Count.text = drink == null ? "" : CCustomerProgressStore.GetServedCount(friendId, drink.Id) + "회";
+        // English drink names need two lines in the same five-card layout.
+        bool english = CLocale.Language == "en";
+        card.Name.enableWordWrapping = english;
+        card.Name.fontSizeMin = english ? 8f : 19f * .65f;
+        card.Name.fontSizeMax = english ? 15f : 19f;
+        card.Count.fontSizeMin = english ? 10f : 21f * .65f;
+        card.Count.fontSizeMax = english ? 17f : 21f;
+        card.Count.text = drink == null ? "" : string.Format(CLocale.Get("ui.friendnotebook.0_served", "{0}회"), CCustomerProgressStore.GetServedCount(friendId, drink.Id));
     }
 
     private Button MakeButton(RectTransform parent, string name, float x, float y, float width, float height,

@@ -142,7 +142,7 @@ public class CCafeBusinessUI : MonoBehaviour
         StyleStartButton();
         _startButton.onClick.AddListener(PlayClick);
         _startLabel = _startButton.transform.Find("Start Label")?.GetComponent<TextMeshProUGUI>();
-        _nightStartLabel = _startLabel != null ? _startLabel.text : "영업 시작";
+        _nightStartLabel = "영업 시작";
         _startButton.onClick.AddListener(() =>
         {
             var manager = CGameManager.Instance;
@@ -208,8 +208,28 @@ public class CCafeBusinessUI : MonoBehaviour
 
     private void OnDestroy() => Furniture?.Dispose();
 
+    private void OnEnable()
+    {
+        CLocale.Changed += InvalidateLocale;
+        InvalidateLocale();
+    }
+
+    private void InvalidateLocale()
+    {
+        _displayedDay = -1;
+        _displayedDayState = null;
+        _displayedCount = -1;
+        _displayedClosing = null;
+        _displayedFeverState = -1;
+        _displayedFeverValue = -1;
+        AchievementBoard?.InvalidateLocale();
+        RecipeBook?.RefreshLocale();
+        FriendNotebook?.RefreshLocale();
+    }
+
     private void OnDisable()
     {
+        CLocale.Changed -= InvalidateLocale;
         if (Furniture?.IsOpen == true) Furniture.Close();
         ResetHallSticks();
         RecipeBook?.Close();
@@ -234,7 +254,7 @@ public class CCafeBusinessUI : MonoBehaviour
         label.rectTransform.anchorMax = Vector2.one;
         label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
         label.font = _progressText.font;
-        label.text = "레시피 북";
+        label.text = CLocale.Get("ui.business.recipe_book", "레시피 북");
         label.raycastTarget = false;
         CCafeSecondaryButton.ApplyLabel(label);
     }
@@ -257,7 +277,7 @@ public class CCafeBusinessUI : MonoBehaviour
         label.rectTransform.anchorMax = Vector2.one;
         label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
         label.font = _progressText.font;
-        label.text = "친구 노트";
+        label.text = CLocale.Get("ui.business.friend_notebook", "친구 노트");
         label.raycastTarget = false;
         CCafeSecondaryButton.ApplyLabel(label);
         background.gameObject.SetActive(false);
@@ -281,7 +301,7 @@ public class CCafeBusinessUI : MonoBehaviour
         label.rectTransform.anchorMax = Vector2.one;
         label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
         label.font = _progressText.font;
-        label.text = "카페 도장판";
+        label.text = CLocale.Get("ui.business.caf_stamp_board", "카페 도장판");
         label.raycastTarget = false;
         CCafeSecondaryButton.ApplyLabel(label);
         background.gameObject.SetActive(false);
@@ -314,7 +334,7 @@ public class CCafeBusinessUI : MonoBehaviour
         CCafeSecondaryButton.ApplyLabel(label);
         label.fontSize = 21f;
         label.alignment = TextAlignmentOptions.Center;
-        label.text = "10일차 테스트\n저장 안 함";
+        label.text = CLocale.Get("ui.business.debug_day_ten", "10일차 테스트\n저장 안 함");
         label.raycastTarget = false;
         image.gameObject.SetActive(false);
     }
@@ -460,7 +480,7 @@ public class CCafeBusinessUI : MonoBehaviour
         {
             _displayedDay = manager.CurrentDay;
             _displayedDayState = manager.BusinessState;
-            _dayLabel.text = $"{manager.CurrentDay}일차 {(manager.BusinessState == EBusinessState.Closed ? "밤" : "낮")}";
+            _dayLabel.text = string.Format(CLocale.Get("ui.business.day_0_1", "{0}일차 {1}"), manager.CurrentDay, manager.BusinessState == EBusinessState.Closed ? CLocale.Get("ui.business.night", "밤") : CLocale.Get("ui.business.day", "낮"));
         }
         if (_upgradeButton != null)
         {
@@ -479,7 +499,7 @@ public class CCafeBusinessUI : MonoBehaviour
         bool closed = manager.BusinessState == EBusinessState.Closed;
         if (preparing)
         {
-            _clockText.SetText("영업 준비 {0}초", Mathf.CeilToInt(manager.PreparationTimeLeft));
+            _clockText.SetText(CLocale.Get("ui.business.opening_in_0_s", "영업 준비 {0}초"), Mathf.CeilToInt(manager.PreparationTimeLeft));
             _businessClock.SetValue(manager.PreparationTimeLeft / CGameManager.OpeningPreparationDuration, _clockReadyColor);
             SetFeverButtonReady(false);
             _feverClockCard.gameObject.SetActive(false);
@@ -502,7 +522,7 @@ public class CCafeBusinessUI : MonoBehaviour
         if (_startButton.gameObject.activeSelf != showStart) _startButton.gameObject.SetActive(showStart);
         if (showDayButton) _startButton.interactable = !working || _otter.CanWalkDuringBusiness;
         SetWalkButtonStyle(working);
-        string startText = closed ? _nightStartLabel : working ? "카페 둘러보기" : "제조 시작";
+        string startText = closed ? CLocale.Translate(_nightStartLabel) : working ? CLocale.Get("ui.business.explore_caf", "카페 둘러보기") : CLocale.Get("ui.business.start_crafting", "제조 시작");
         if (_startLabel != null && _startLabel.text != startText) _startLabel.text = startText;
         if (_startCafeIcon != null && _startCafeIcon.gameObject.activeSelf == working)
             _startCafeIcon.gameObject.SetActive(!working);
@@ -536,7 +556,7 @@ public class CCafeBusinessUI : MonoBehaviour
         _closedPanel.SetActive(closed && !installing);
         _keyboardKeycap.SetActive(!mobile);
         if (_debugCloseButton != null) _debugCloseButton.gameObject.SetActive(Debug.isDebugBuild && open);
-        _progressText.SetText("서빙 {0}잔", _displayedCount);
+        _progressText.SetText(CLocale.Get("ui.business.served_0", "서빙 {0}잔"), _displayedCount);
     }
 
     private Button _retrySaveButton;
@@ -567,7 +587,7 @@ public class CCafeBusinessUI : MonoBehaviour
         label.fontSize = 23f;
         label.alignment = TextAlignmentOptions.Center;
         label.raycastTarget = false;
-        label.text = "저장 실패 · 다시 저장";
+        label.text = CLocale.Get("ui.business.save_failed_retry", "저장 실패 · 다시 저장");
         background.gameObject.SetActive(false);
     }
 
@@ -607,7 +627,7 @@ public class CCafeBusinessUI : MonoBehaviour
         if (visible)
         {
 
-            string caption = installing ? "홀로 돌아가기" : "기계 관리";
+            string caption = installing ? CLocale.Get("ui.business.return_to_hall", "홀로 돌아가기") : CLocale.Get("ui.business.manage_machines", "기계 관리");
             if (_installationLabel.text != caption) _installationLabel.text = caption;
         }
 
@@ -768,9 +788,9 @@ public class CCafeBusinessUI : MonoBehaviour
             _displayedClosing = closing;
             _displayedWaitingForTutorialServe = waiting;
             _displayedClosingSecond = closingSecond;
-            if (waiting) _clockText.text = (manager.IsThirdDay || manager.IsFifthDay) ? "튜토리얼 서빙 대기" : "첫 서빙 대기";
-            else if (closingSecond >= 0) _clockText.SetText("정리 {0}초", closingSecond);
-            else _clockText.text = closing ? "마감 정리" : "영업 중";
+            if (waiting) _clockText.text = (manager.IsThirdDay || manager.IsFifthDay) ? CLocale.Get("ui.business.waiting_for_tutorial_serving", "튜토리얼 서빙 대기") : CLocale.Get("ui.business.waiting_for_first_drink", "첫 서빙 대기");
+            else if (closingSecond >= 0) _clockText.SetText(CLocale.Get("ui.business.closing_in_0_s", "정리 {0}초"), closingSecond);
+            else _clockText.text = closing ? CLocale.Get("ui.business.closing_up", "마감 정리") : CLocale.Get("ui.business.open", "영업 중");
         }
 
         _businessClock.SetValue(manager.BusinessProgress, closing ? _clockActiveColor : _clockReadyColor);
@@ -789,10 +809,10 @@ public class CCafeBusinessUI : MonoBehaviour
         {
             _displayedFeverState = state;
             _displayedFeverValue = value;
-            if (active) _feverText.SetText("피버 {0}초\n잔당 +{1} G", value, manager.FeverTip);
-            else if (ready) _feverText.text = "피버 시작!";
-            else if (closing) _feverText.text = "신규 주문 마감";
-            else _feverText.text = $"피버 {value / 100f:0.##}%";
+            if (active) _feverText.SetText(CLocale.Get("ui.business.fever_0_s_n_1_g_per_drink", "피버 {0}초\n잔당 +{1} G"), value, manager.FeverTip);
+            else if (ready) _feverText.text = CLocale.Get("ui.business.start_fever", "피버 시작!");
+            else if (closing) _feverText.text = CLocale.Get("ui.business.no_new_orders", "신규 주문 마감");
+            else _feverText.text = string.Format(CLocale.Get("ui.business.fever_0_0", "피버 {0:0.##}%"), value / 100f);
 
             _feverText.color = active ? _clockActiveColor : _feverIdleColor;
         }

@@ -342,6 +342,10 @@ public class CCafeOtter : MonoBehaviour
             SetMotion(EMotion.Idle);
     }
 
+    private void OnEnable() => CLocale.Changed += RefreshTitleLocale;
+    private void OnDisable() => CLocale.Changed -= RefreshTitleLocale;
+    private void RefreshTitleLocale() => _titleSaveSlots?.RefreshLocale();
+
     private void OnDestroy()
     {
         if (_titleProjectionAspect > 0f && _workCamera != null) _workCamera.ResetProjectionMatrix();
@@ -618,8 +622,8 @@ public class CCafeOtter : MonoBehaviour
     private string DescribeSaveSlot(int slot)
     {
         if (!CGameManager.Instance.TryReadSlot(slot, _shooting.MachineSlots, out CSaveData data))
-            return "읽기 불가";
-        return data == null ? "빈 슬롯" : $"이어하기 · {data.completedDays}일 완료";
+            return CLocale.Get("ui.otter.unreadable", "읽기 불가");
+        return data == null ? CLocale.Get("ui.otter.empty_slot", "빈 슬롯") : string.Format(CLocale.Get("ui.otter.continue_0_days_complete", "이어하기 · {0}일 완료"), data.completedDays);
     }
 
     private void StartFromTitle()
@@ -635,10 +639,10 @@ public class CCafeOtter : MonoBehaviour
                 _titleSaveSlots.Open(result switch
                 {
                     CGameManager.SlotStartResult.ReadFailed =>
-                        "저장 데이터를 읽을 수 없어요. 파일 상태와 게임 버전을 확인하거나 다른 슬롯을 선택해 주세요.",
+                        CLocale.Get("ui.otter.unable_to_read_save_data_check_the_file_and_game_version_or_choo", "저장 데이터를 읽을 수 없어요. 파일 상태와 게임 버전을 확인하거나 다른 슬롯을 선택해 주세요."),
                     CGameManager.SlotStartResult.InitialWriteFailed =>
-                        "새 게임을 저장하지 못했어요. 저장 공간과 쓰기 권한을 확인한 뒤 다시 시작해 주세요.",
-                    _ => "시작할 수 없어요. 슬롯 상태를 확인해 주세요.",
+                        CLocale.Get("ui.otter.unable_to_save_a_new_game_check_storage_and_write_permissions_th", "새 게임을 저장하지 못했어요. 저장 공간과 쓰기 권한을 확인한 뒤 다시 시작해 주세요."),
+                    _ => CLocale.Get("ui.otter.unable_to_start_check_the_save_slot", "시작할 수 없어요. 슬롯 상태를 확인해 주세요."),
                 });
                 return;
             }
@@ -824,14 +828,14 @@ public class CCafeOtter : MonoBehaviour
         {
             if (menu.Count == 0)
             {
-                _businessUI.Menu.ShowMessage("판매할 음료를 선택해 주세요.");
+                _businessUI.Menu.ShowMessage(CLocale.Get("ui.otter.choose_drinks_to_sell", "판매할 음료를 선택해 주세요."));
                 return;
             }
 
             var orders = _workUI.GetComponentInChildren<CCustomerOrderManager>(true);
             if (orders == null || !orders.HasCraftableRegularOrder(menu))
             {
-                _businessUI.Menu.ShowMessage("지금 기계로 만들 수 있는 일반 주문 메뉴를 선택해 주세요.");
+                _businessUI.Menu.ShowMessage(CLocale.Get("ui.otter.choose_regular_order_drinks_that_your_current_machines_can_make", "지금 기계로 만들 수 있는 일반 주문 메뉴를 선택해 주세요."));
                 return;
             }
         }

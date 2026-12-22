@@ -180,13 +180,13 @@ public class CMachineManageUI : MonoBehaviour
                 if (CGameManager.Instance?.TryUpgradeMachine(_slot, _shooting) == true) ShowFeedback();
                 else if (_slot.CanUpgrade && !CanAffordUpgrade)
                 {
-                    _feedback = $"보유금 부족 · {CGameManager.MachineUpgradePrice} G";
+                    _feedback = string.Format(CLocale.Get("ui.machine.not_enough", "보유금 부족 · {0} G"), CGameManager.MachineUpgradePrice);
                     _feedbackUntil = Time.unscaledTime + 1.25f;
                 }
             }
             else if (_action == MachineAction.Recover && CGameManager.Instance?.TryRecoverMachine(_slot, _shooting) == true)
             {
-                _feedback = "기계 회수 완료";
+                _feedback = CLocale.Get("ui.machine.stored", "기계 회수 완료");
                 _feedbackUntil = Time.unscaledTime + 1.25f;
             }
         }
@@ -195,7 +195,7 @@ public class CMachineManageUI : MonoBehaviour
     private void ShowFeedback()
     {
         CIngredientSO ingredient = _slot.OutputIngredient;
-        _feedback = ingredient != null ? "현재 출력: " + ingredient.Name : "출력 재료 없음";
+        _feedback = ingredient != null ? string.Format(CLocale.Get("ui.machine.output", "현재 출력: {0}"), ingredient.Name) : CLocale.Get("ui.machine.no_output", "출력 재료 없음");
         _feedbackUntil = Time.unscaledTime + 1.25f;
     }
 
