@@ -187,18 +187,18 @@ public sealed class CCafeOpeningTutorialUI
                 icon = "Icon/MachineUpgrade";
                 break;
             case CGameManager.ChocolateUnlockNight:
-                _unlockTitle.text = "초코 기계";
-                _unlockDescription.text = "초코 기계로 초코라떼를 만들고, 우유와 초코를 넣은 커피에 휘핑을 얹어 카페 모카를 완성해요.";
+                _unlockTitle.text = "초콜릿 투입기";
+                _unlockDescription.text = "초콜릿 투입기로 초코라떼를 만들고, 우유와 초코를 넣은 커피에 휘핑을 얹어 카페 모카를 완성해요.";
                 icon = "Icon/ChocolateMachine";
                 break;
             case CGameManager.MatchaAndSteamUnlockNight:
-                _unlockTitle.text = "말차 기계와 스팀밀크";
-                _unlockDescription.text = "말차 기계를 설치할 수 있어요. 우유 기계를 업그레이드하면 스팀밀크를 만들 수 있어요.";
+                _unlockTitle.text = "말차 투입기와 스팀밀크";
+                _unlockDescription.text = "말차 투입기를 설치할 수 있어요. 우유 기계를 업그레이드하면 스팀밀크를 만들 수 있어요.";
                 icon = "Icon/MatchaMachine";
                 break;
             case CGameManager.SparklingModeUnlockNight:
                 _unlockTitle.text = "홍차와 탄산수 모드";
-                _unlockDescription.text = "말차 기계와 정수기를 업그레이드하면 홍차와 탄산수를 만들 수 있어요. 업그레이드한 기계를 짧게 눌러 모드를 바꿔요.";
+                _unlockDescription.text = "말차 투입기와 정수기를 업그레이드하면 홍차 투입기와 탄산수 제조기 모드를 쓸 수 있어요. 기계를 짧게 눌러 모드를 바꿔요.";
                 icon = "Icon/SparklingWater";
                 break;
             case CGameManager.IcedTeaUnlockNight:

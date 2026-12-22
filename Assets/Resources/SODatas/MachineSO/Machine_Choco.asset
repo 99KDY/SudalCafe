@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Machine_Choco
   m_EditorClassIdentifier: 
   _id: 7
-  _basicName: "\uCD08\uCF5C\uB9BF \uBA38\uC2E0"
+  _basicName: "\uCD08\uCF5C\uB9BF \uD22C\uC785\uAE30"
   _basicModeling: {fileID: 6756475579132311063, guid: 993c107876dcb194bbdfb3cd5939f6ae, type: 3}
   _installationCondition: 8
   _basicDescription: 

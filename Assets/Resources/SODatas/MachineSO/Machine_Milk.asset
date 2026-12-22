@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Machine_Milk
   m_EditorClassIdentifier: 
   _id: 4
-  _basicName: "\uC6B0\uC720 \uBA38\uC2E0"
+  _basicName: "\uC6B0\uC720 \uAE30\uACC4"
   _basicModeling: {fileID: 8535961212283677600, guid: 84d34159cd6eac741be3b04743bac09c, type: 3}
   _installationCondition: 4
   _basicDescription: 
