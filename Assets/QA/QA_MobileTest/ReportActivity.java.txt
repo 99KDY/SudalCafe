@@ -1,0 +1,175 @@
+package cafe.qa;
+
+import android.app.*;
+import android.content.*;
+import android.database.Cursor;
+import android.database.MatrixCursor;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.*;
+import android.provider.OpenableColumns;
+import android.view.*;
+import android.webkit.WebView;
+import android.widget.*;
+import java.io.*;
+import java.util.zip.*;
+
+// 별도 프로세스로 실행해 Unity가 종료되어도 결과 조회와 파일 공유가 가능하다.
+public final class ReportActivity extends Activity {
+    private static boolean webReady;
+    private File folder;
+    private WebView view;
+    private static final String[] EXPORT = {"report.html","summary.txt","results.csv","failed.csv",
+                                           "fps.csv","performance.csv","checkpoints.csv","daily.csv"};
+    public static void open(Activity game, String run, boolean connected) {
+        // 연결된 에디터가 전송된 결과를 받고 정상 종료하는 데 먼저 시간을 준다.
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
+            if (game.isFinishing() || game.isDestroyed()) return;
+            Intent intent = new Intent(game, ReportActivity.class).putExtra("run", run);
+            game.startActivity(intent);
+            game.finish();
+        }, connected ? 10000 : 0);
+    }
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        String id = getIntent().getStringExtra("run");
+        File root = getExternalFilesDir(null);
+        if (id == null || !id.matches("[0-9]{8}_[0-9]{6}_[0-9]{3}_[a-f0-9]{6}") || root == null) {
+            finish(); return;
+        }
+        folder = new File(new File(root, "SudalMobileQA"), id);
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setBackgroundColor(Color.rgb(17,61,57));
+        // Android 15 이상에서도 하단 내비게이션과 카메라 홀 영역을 피한다.
+        body.setFitsSystemWindows(true);
+        setContentView(body);
+        if (Build.VERSION.SDK_INT >= 28 && !webReady) {
+            WebView.setDataDirectorySuffix("mobileqa");
+            webReady=true;
+        }
+        view = new WebView(this);
+        view.getSettings().setAllowFileAccess(false);
+        view.getSettings().setAllowContentAccess(false);
+        view.getSettings().setBlockNetworkLoads(true);
+        body.addView(view, new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout bar = new LinearLayout(this);
+        body.addView(bar,new LinearLayout.LayoutParams(-1,-2));
+        addAction(bar,"결과 파일 공유",1.45f,v -> share(v));
+        addAction(bar,"다시 테스트",1.2f,v -> confirmRestart());
+        addAction(bar,"종료",.8f,v -> finishAndRemoveTask());
+        try (InputStream in = new FileInputStream(new File(folder,"report.html"))) {
+            ByteArrayOutputStream data = new ByteArrayOutputStream();
+            copy(in,data);
+            view.loadData(android.util.Base64.encodeToString(data.toByteArray(),android.util.Base64.NO_WRAP),
+                          "text/html; charset=utf-8","base64");
+        } catch(IOException e) {
+            view.loadDataWithBaseURL(null,"<p>결과표를 열 수 없어요. 결과 파일 공유에서 CSV를 확인해 주세요.</p>",
+                                     "text/html","UTF-8",null);
+        }
+    }
+
+    @Override protected void onDestroy() {
+        if (view != null) {
+            ((ViewGroup)view.getParent()).removeView(view);
+            view.destroy();
+        }
+        super.onDestroy();
+    }
+
+    private void addAction(LinearLayout bar,String title,float weight,View.OnClickListener handler) {
+        Button b = new Button(this,null,android.R.attr.borderlessButtonStyle);
+        b.setText(title);
+        b.setTextSize(15);
+        b.setTextColor(Color.WHITE);
+        b.setMinHeight((int)(48*getResources().getDisplayMetrics().density));
+        b.setOnClickListener(handler);
+        bar.addView(b,new LinearLayout.LayoutParams(0,-2,weight));
+    }
+
+    private void confirmRestart() {
+        new AlertDialog.Builder(this).setTitle("다시 테스트할까요?")
+            .setMessage("이번 결과는 남겨 두고 같은 설정으로 새 검사를 시작합니다.")
+            .setNegativeButton("취소",null).setPositiveButton("시작",(d,n) -> {
+                Intent app = getPackageManager().getLaunchIntentForPackage(getPackageName());
+                if (app == null) { toast("앱을 다시 열어 주세요."); return; }
+                startActivity(Intent.makeRestartActivityTask(app.getComponent()));
+                finish();
+            }).show();
+    }
+
+    private void toast(String s) { Toast.makeText(this,s,Toast.LENGTH_LONG).show(); }
+
+    private static void copy(InputStream in,OutputStream out) throws IOException {
+        byte[] buf = new byte[16384];
+        for (int n; (n=in.read(buf))!=-1;) out.write(buf,0,n);
+    }
+
+    private void share(View button) {
+        button.setEnabled(false);
+        new Thread(() -> {
+            try {
+                File archive = new File(getCacheDir(),"SudalQA_"+folder.getName()+".zip");
+                if (!archive.isFile()) {
+                    File part = new File(archive.getPath()+".part");
+                    try (ZipOutputStream zip = new ZipOutputStream(new FileOutputStream(part))) {
+                        for (String name: EXPORT) {
+                            File file = new File(folder,name);
+                            if (!file.isFile()) continue;
+                            zip.putNextEntry(new ZipEntry(name));
+                            try (InputStream in = new FileInputStream(file)) { copy(in,zip); }
+                            zip.closeEntry();
+                        }
+                    }
+                    if (!part.renameTo(archive)) throw new IOException("ZIP");
+                }
+                Uri uri = new Uri.Builder().scheme("content").authority(getPackageName()+".qa.export")
+                    .appendPath(archive.getName()).build();
+                Intent send = new Intent(Intent.ACTION_SEND).setType("application/zip")
+                    .putExtra(Intent.EXTRA_STREAM,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                send.setClipData(ClipData.newRawUri("QA",uri));
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    button.setEnabled(true);
+                    try { startActivity(Intent.createChooser(send,"QA 결과 공유")); }
+                    catch (ActivityNotFoundException e) { toast("ZIP 파일을 공유할 앱이 없어요."); }
+                });
+            } catch (IOException e) {
+                runOnUiThread(() -> {button.setEnabled(true);toast("공유 파일을 만들 수 없어요. 저장 공간을 확인해 주세요.");});
+            }
+        },"QA export").start();
+    }
+
+    // 공유 창에서 사용자가 선택한 앱에만 해당 ZIP의 임시 읽기 권한을 준다.
+    public static final class Export extends ContentProvider {
+        public boolean onCreate() { return true; }
+        private File file(Uri uri) {
+            String name=uri.getLastPathSegment();
+            if (uri.getPathSegments().size()!=1 || name==null ||
+                !name.matches("SudalQA_[0-9]{8}_[0-9]{6}_[0-9]{3}_[a-f0-9]{6}\\.zip"))
+                throw new IllegalArgumentException("Invalid report");
+            return new File(getContext().getCacheDir(),name);
+        }
+        public String getType(Uri uri) { return "application/zip"; }
+        public ParcelFileDescriptor openFile(Uri uri,String mode) throws FileNotFoundException {
+            if (!"r".equals(mode)) throw new FileNotFoundException("Read only");
+            return ParcelFileDescriptor.open(file(uri),ParcelFileDescriptor.MODE_READ_ONLY);
+        }
+        public Cursor query(Uri uri,String[] projection,String selection,String[] args,String order) {
+            File f=file(uri);
+            if (projection==null) projection=new String[]{OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE};
+            MatrixCursor cursor=new MatrixCursor(projection,1);
+            MatrixCursor.RowBuilder row=cursor.newRow();
+            for (String column:projection) {
+                if (OpenableColumns.DISPLAY_NAME.equals(column)) row.add(f.getName());
+                else if (OpenableColumns.SIZE.equals(column)) row.add(f.length());
+                else row.add(null);
+            }
+            return cursor;
+        }
+        public Uri insert(Uri uri,ContentValues values) { throw new UnsupportedOperationException(); }
+        public int update(Uri uri,ContentValues v,String where,String[] args) { throw new UnsupportedOperationException(); }
+        public int delete(Uri uri,String where,String[] args) { throw new UnsupportedOperationException(); }
+    }
+}

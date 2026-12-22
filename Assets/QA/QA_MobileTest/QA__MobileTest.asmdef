@@ -1,0 +1,5 @@
+{
+    "name": "QA__MobileTest",
+    "references": ["UnityEngine.UI", "Unity.TextMeshPro", "Unity.InputSystem"],
+    "optionalUnityReferences": ["TestAssemblies"]
+}

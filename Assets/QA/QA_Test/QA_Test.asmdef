@@ -1,0 +1,9 @@
+{
+    "name": "QA_Test",
+    "optionalUnityReferences": [
+        "TestAssemblies"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ]
+}
