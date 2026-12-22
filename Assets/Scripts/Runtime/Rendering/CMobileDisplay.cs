@@ -1,12 +1,14 @@
 using UnityEngine;
 using UnityEngine.Rendering;
 
-public static class CMobileDisplay
+public sealed class CMobileDisplay : MonoBehaviour
 {
     private const int _TARGET_FRAME_RATE = 60;
     private const int _MAX_PIXELS = 1600 * 900;
     private const string _LIGHTWEIGHT_3D_PREF = "SudalCafe.Graphics.Lightweight3D";
     private const float _LIGHTWEIGHT_3D_SCALE = .85f;
+
+    private Vector2Int _displaySize;
 
     public static bool SupportsLightweight3D => Application.isMobilePlatform &&
         (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Vulkan ||
@@ -22,14 +24,39 @@ public static class CMobileDisplay
 
         Application.targetFrameRate = _TARGET_FRAME_RATE;
         if (SupportsLightweight3D) ApplyLightweight3D(PlayerPrefs.GetInt(_LIGHTWEIGHT_3D_PREF, 0) != 0);
-        int width = Screen.width;
-        int height = Screen.height;
-        int pixels = width * height;
+        var watcher = new GameObject(nameof(CMobileDisplay)).AddComponent<CMobileDisplay>();
+        DontDestroyOnLoad(watcher.gameObject);
+        watcher.Update();
+    }
 
-        if (pixels <= _MAX_PIXELS) return;
+    private void Update()
+    {
+        // Use the native display size, not Screen.width/height, which can be scaled already.
+        Display display = Display.main;
+        int width = display.systemWidth;
+        int height = display.systemHeight;
+        if (width <= 0 || height <= 0) return;
+
+        if (_displaySize.x == width && _displaySize.y == height) return;
+        _displaySize = new Vector2Int(width, height);
+
+        if (Application.platform == RuntimePlatform.Android)
+            Screen.orientation = ScreenOrientation.AutoRotation;
+
+        Vector2Int resolution = GetTargetResolution(width, height);
+        if (Screen.width == resolution.x && Screen.height == resolution.y) return;
+
+        Screen.SetResolution(resolution.x, resolution.y, Screen.fullScreen);
+    }
+
+    private static Vector2Int GetTargetResolution(int width, int height)
+    {
+        long pixels = (long)width * height;
+        if (pixels <= _MAX_PIXELS) return new Vector2Int(width, height);
 
         float scale = Mathf.Sqrt((float)_MAX_PIXELS / pixels);
-        Screen.SetResolution(Mathf.RoundToInt(width * scale), Mathf.RoundToInt(height * scale), Screen.fullScreen);
+        return new Vector2Int(Mathf.Max(1, Mathf.RoundToInt(width * scale)),
+            Mathf.Max(1, Mathf.RoundToInt(height * scale)));
     }
 
     public static void SetLightweight3DEnabled(bool enabled)
