@@ -9,11 +9,15 @@ public sealed partial class CCafeTheme : MonoBehaviour
 {
     private const float _DESIGN_WIDTH = 1280f;
     private const float _DESIGN_HEIGHT = 720f;
+    private const float _WIDE_ASPECT = 1.6f;
+    private const float _TALL_ASPECT = 0.65f;
+    private const float _MAX_MOBILE_SCALE = 1.55f;
 
     [SerializeField] private CCafeOtter _otter;
     [SerializeField, Range(0f, 1f)] private float _titleLiftRatio = 0.6f;
     [SerializeField, Min(0.1f)] private float _landingTime = 0.75f;
 
+    private static float _mobileScale = 1f;
     private static readonly Dictionary<string, Sprite> _sprites = new();
     private static readonly Color _INK = new Color32(69, 35, 21, 255);
     private readonly HashSet<Graphic> _registeredGraphics = new();
@@ -23,6 +27,8 @@ public sealed partial class CCafeTheme : MonoBehaviour
 
     private Canvas[] _canvases;
     private Image _titleLogo;
+    private Image _movePad;
+    private Vector2 _movePadOrigin;
     private CCafeGuestDialogueUI _guestDialogue;
     private TMP_Text _dayLabel;
     private Image _movementGuide;
@@ -151,6 +157,7 @@ public sealed partial class CCafeTheme : MonoBehaviour
                 action.blocksRaycasts = !dialogueOpen;
         }
 
+        UpdateMobileLayout();
         UpdateWorkControls();
         UpdateGuides();
 
@@ -171,10 +178,10 @@ public sealed partial class CCafeTheme : MonoBehaviour
                 ApplySprite(_settingsButton, showFurnitureActions ? "Gear" : "GearLabel");
 
                 if (showFurnitureActions)
-                    Fit(entry, 15, 11, 68, 71, TextAnchor.UpperLeft);
+                    Fit(entry, _mobileScale > 1f ? 8 : 15, 11, 68, 71, TextAnchor.UpperLeft);
 
                 else
-                    Fit(entry, 14, 11, 130, 65, TextAnchor.UpperLeft);
+                    Fit(entry, _mobileScale > 1f ? 8 : 14, 11, 130, 65, TextAnchor.UpperLeft);
             }
         }
 
@@ -188,6 +195,38 @@ public sealed partial class CCafeTheme : MonoBehaviour
             else if (image.isActiveAndEnabled)
                 Refresh(image, name);
         }
+    }
+
+    private void UpdateMobileLayout()
+    {
+        _mobileScale = 1f;
+
+        if (!UnityEngine.Device.Application.isMobilePlatform)
+            return;
+
+        Rect safe = UnityEngine.Device.Screen.safeArea;
+
+        if (safe.width <= 0f || safe.height <= 0f)
+            return;
+
+        float aspect = safe.width / safe.height;
+        float amount = Mathf.InverseLerp(_WIDE_ASPECT, _TALL_ASPECT, aspect);
+        _mobileScale = Mathf.Lerp(1f, _MAX_MOBILE_SCALE, amount);
+
+        if (_movePad != null && _movePad.isActiveAndEnabled)
+        {
+            var pad = _movePad.rectTransform;
+            pad.anchoredPosition = _movePadOrigin + Vector2.up * (pad.rect.height * 0.5f * amount);
+        }
+
+        if (_titleLogo == null || !_titleLogo.isActiveAndEnabled)
+            return;
+
+        var logo = _titleLogo.rectTransform;
+        var parent = (RectTransform)logo.parent;
+        float margin = parent.rect.width * (1f - logo.anchorMax.x);
+        float offset = Mathf.Min(0f, margin - logo.rect.width * 0.5f - 16f);
+        logo.anchoredPosition = new Vector2(offset, logo.anchoredPosition.y);
     }
 
     private static bool IsDestroyed(Graphic graphic) => graphic == null;
@@ -312,12 +351,7 @@ public sealed partial class CCafeTheme : MonoBehaviour
                 if (button != null)
                     button.colors = ColorBlock.defaultColorBlock;
 
-                if (UnityEngine.Device.Application.isMobilePlatform)
-                    LayoutLabel(rect, "Start Label", 0, 0, 152, 52, 25, _INK);
-
-                else
-                    HideLabel(image);
-
+                HideText(rect, "Start Label");
                 _dynamicImages.Add((image, name));
 
                 return;
@@ -327,22 +361,25 @@ public sealed partial class CCafeTheme : MonoBehaviour
 
                 return;
             case "Cafe Icon":
-                image.enabled = UnityEngine.Device.Application.isMobilePlatform;
+                image.enabled = false;
 
-                if (image.enabled)
-                {
-                    image.color = _INK;
-                    rect.anchoredPosition = new Vector2(-94, 0);
-                }
+                return;
+            case "Movement" when parent == "Hall Sticks":
+                LayoutMoveStick(image);
 
                 return;
             case "Hall Movement Guide":
             case "Hall Camera Guide":
+                if (UnityEngine.Device.Application.isMobilePlatform)
+                    ApplySprite(image, "Button");
+
+                return;
             case "Control Diagram":
             case "Drag Hand":
                 return;
             case "가구 상점":
             case "가구 배치":
+            case "Install Machines":
             case "Open Recipe Book":
             case "Open Upgrades":
                 HideLabel(image);
@@ -358,7 +395,6 @@ public sealed partial class CCafeTheme : MonoBehaviour
             case "Fever Clock Card":
             case "Business Clock Card":
             case "Opening Tutorial Dialogue":
-            case "Install Machines":
                 _dynamicImages.Add((image, name));
 
                 return;
@@ -498,6 +534,18 @@ public sealed partial class CCafeTheme : MonoBehaviour
 
         Rect screen = UnityEngine.Device.Screen.safeArea;
         float unit = Mathf.Min(screen.width / _DESIGN_WIDTH, screen.height / _DESIGN_HEIGHT);
+
+        if (unit <= 0f)
+            return;
+
+        if (_mobileScale > 1f)
+        {
+            unit *= _mobileScale;
+
+            if (anchor == TextAnchor.MiddleCenter)
+                unit = Mathf.Min(unit, screen.width / (width + 32f));
+        }
+
         Vector2 center = screen.center;
         float halfWidth = _DESIGN_WIDTH * unit * 0.5f;
         float halfHeight = _DESIGN_HEIGHT * unit * 0.5f;
