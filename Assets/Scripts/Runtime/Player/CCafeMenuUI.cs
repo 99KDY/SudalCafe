@@ -1,307 +1,497 @@
-using TMPro;
 using System;
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
+/// <summary>Only selects today's business mode. Stage rules and eligibility belong to the integration provider.</summary>
 public sealed class CCafeMenuUI
 {
-    private static readonly Color PanelColor = new Color32(48, 43, 34, 238);
-    private static readonly Color TextColor = new Color32(255, 239, 207, 255);
-    private static readonly Color SelectedColor = new Color32(255, 205, 118, 255);
-    private const float SidePadding = 16f;
-    private const float ListTop = 53f;
-    private const float ListBottom = 112f;
-    private const float CellHeight = 34f;
-    private const float CellGap = 5f;
+    private const float ModeWidth = 680f, ModeHeight = 404f;
+    private const float StageWidth = 870f, StageHeight = 565f;
+    private const float RowHeight = 44f, RowGap = 4f;
+    private const int VisibleRows = 7;
+    private const float RowWidth = 296f;
+    private const float ListHeight = VisibleRows * RowHeight + (VisibleRows - 1) * RowGap;
+    private static readonly Color Ink = new Color32(77, 46, 30, 255);
+    private static readonly Color Muted = new Color32(138, 98, 69, 255);
+    private static readonly Color Green = new Color32(35, 117, 94, 255);
+    private static readonly Color Locked = new Color32(132, 119, 103, 255);
+    private static readonly Color LockedPaper = new Color32(213, 208, 194, 255);
+    private static readonly Color SelectedPaper = new Color32(255, 218, 146, 255);
 
-    private readonly HashSet<CDrinkSO> _selected = new HashSet<CDrinkSO>();
-    private readonly Dictionary<CDrinkSO, Toggle> _toggles = new Dictionary<CDrinkSO, Toggle>();
-    private readonly RectTransform _overlay;
-    private readonly RectTransform _panel;
-    private readonly TextMeshProUGUI _title, _notice, _message;
+    private readonly TMP_FontAsset _font;
+    private readonly Action _confirm, _cancel;
+    private readonly RectTransform _overlay, _modePanel, _stagePanel, _rows;
+    private readonly Sprite _paper, _gold, _button, _card, _cross, _lock, _normalPreview;
+    private readonly Button _normalButton, _trickButton, _startButton, _chooseButton;
+    private readonly Image _normalSurface, _trickSurface, _trickPreview, _chooseSurface, _preview, _conditionSurface;
+    private readonly TMP_Text _modeTitle, _normalTitle, _normalStatus, _trickTitle, _trickStatus, _modeMessage;
+    private readonly TMP_Text _startLabel, _cancelLabel, _stageTitle, _listTitle, _stageCount, _previewHeading,
+        _stageName, _stageDescription, _previewStatus, _stageCondition, _stageHint, _backLabel, _chooseLabel, _emptyLabel;
     private readonly ScrollRect _scroll;
-    private readonly GridLayoutGroup _grid;
+    private readonly List<CTrickCafeStageView> _stages = new();
+    private readonly List<StageRow> _stageRows = new();
+    private string _previewStageId;
+    private string _language;
     private Vector2 _lastLayoutSize;
-    private HashSet<CDrinkSO> _previousSelection;
+
+    private sealed class StageRow
+    {
+        public Image Surface, Icon;
+        public TMP_Text Name, Status;
+    }
 
     public bool IsOpen => _overlay.gameObject.activeInHierarchy;
-    internal bool ConfirmationOnly { get; private set; }
+    public string SelectedStageId { get; private set; }
 
     public CCafeMenuUI(RectTransform parent, TMP_FontAsset font, Action confirm, Action cancel)
     {
-        _overlay = CreateRect("Daily Menu Overlay", parent);
-        Stretch(_overlay, Vector2.zero, Vector2.zero);
-        _overlay.gameObject.AddComponent<Image>().color = new Color32(21, 16, 12, 128);
+        _font = font;
+        _confirm = confirm;
+        _cancel = cancel;
+        _paper = Load("Paper");
+        _gold = Load("Gold");
+        _button = Load("Button");
+        _card = Load("Card");
+        _cross = Load("Cross");
+        _lock = Resources.Load<Sprite>("Images/TrickCafe/Lock");
+        _normalPreview = Resources.Load<Sprite>("Images/TrickCafe/NormalPreview");
 
-        _panel = CreateRect("Daily Menu", _overlay);
-        _panel.anchorMin = _panel.anchorMax = new Vector2(0.5f, 0.5f);
-        _panel.anchoredPosition = Vector2.zero;
-        _panel.gameObject.AddComponent<Image>().color = PanelColor;
+        _overlay = Rect("Business Mode Overlay", parent, 0, 0, 0, 0);
+        _overlay.anchorMin = Vector2.zero;
+        _overlay.anchorMax = Vector2.one;
+        _overlay.offsetMin = _overlay.offsetMax = Vector2.zero;
+        Surface(_overlay, null, new Color32(56, 35, 23, 150), true);
 
-        _title = CreateText("Title", _panel, font, CLocale.Get("ui.menu.today_s_menu", "오늘의 메뉴"), 27);
-        _title.fontStyle = FontStyles.Bold;
-        _title.rectTransform.anchorMin = new Vector2(0f, 1f);
-        _title.rectTransform.anchorMax = Vector2.one;
-        _title.rectTransform.offsetMin = new Vector2(SidePadding, -45f);
-        _title.rectTransform.offsetMax = new Vector2(-SidePadding, -8f);
+        _modePanel = Panel("Business Mode Panel", ModeWidth, ModeHeight);
+        _modeTitle = Header(_modePanel, ModeWidth, "Business Mode Heading", cancel);
+        _normalButton = MakeButton(_modePanel, "Regular Business Card", 36, 74, 294, 222, _card,
+            SelectNormal, out _normalSurface);
+        _trickButton = MakeButton(_modePanel, "Trick Cafe Card", 350, 74, 294, 222, _card,
+            OpenStagePicker, out _trickSurface);
 
-        _message = CreateText("Menu Status", _panel, font, string.Empty, 18);
-        _message.color = SelectedColor;
-        _message.rectTransform.anchorMin = Vector2.zero;
-        _message.rectTransform.anchorMax = Vector2.right;
-        _message.rectTransform.offsetMin = new Vector2(SidePadding, 83f);
-        _message.rectTransform.offsetMax = new Vector2(-SidePadding, 108f);
-        _message.enableAutoSizing = true;
-        _message.fontSizeMin = 12;
-        _message.fontSizeMax = 18;
+        RectTransform normal = _normalButton.transform as RectTransform;
+        RectTransform trick = _trickButton.transform as RectTransform;
+        _normalTitle = Label(normal, "Regular Mode Title", 11, 11, 272, 33, 25, Ink);
+        _trickTitle = Label(trick, "Trick Mode Title", 11, 11, 272, 33, 25, Ink);
+        Image normalFrame = Surface(Rect("Normal Preview Frame", normal, 85, 52, 124, 124), _button, Color.white);
+        Image normalPreview = Surface(Rect("Normal Preview", normalFrame.rectTransform, 6, 6, 112, 112),
+            _normalPreview, _normalPreview == null ? new Color32(147, 201, 188, 255) : Color.white);
+        normalPreview.preserveAspect = true;
+        _trickPreview = Surface(Rect("Trick Mode Preview", trick, 85, 52, 124, 124), _lock, Locked);
+        _trickPreview.preserveAspect = true;
+        _normalStatus = Label(normal, "Normal Mode Status", 8, 181, 278, 27, 19, Green);
+        _trickStatus = Label(trick, "Trick Mode Status", 8, 181, 278, 27, 19, Muted);
+        _modeMessage = Label(_modePanel, "Opening Feedback", 35, 299, 610, 31, 17, new Color32(165, 65, 33, 255));
+        Button cancelButton = MakeButton(_modePanel, "Cancel Business Mode", 114, 337, 176, 48, _button, cancel, out _);
+        _cancelLabel = Label((RectTransform)cancelButton.transform, "Cancel Caption", 7, 1, 162, 44, 22, Ink);
+        _startButton = MakeButton(_modePanel, "Open Business Confirm", 310, 337, 256, 48, _gold, confirm, out _);
+        _startLabel = Label((RectTransform)_startButton.transform, "Open Caption", 8, 1, 240, 44, 24, Ink);
 
-        _notice = CreateText("Test Menu Notice", _panel, font,
-            CLocale.Get("ui.menu.the_menu_is_limited_for_testing_the_full_version_will_require_al", "테스트를 위해 메뉴를 한정합니다. 정식판은 해금된 모든 메뉴를 만들어야 합니다"), 16);
-        _notice.alignment = TextAlignmentOptions.Center;
-        _notice.color = new Color32(226, 210, 180, 255);
-        _notice.enableAutoSizing = true;
-        _notice.fontSizeMin = 11;
-        _notice.fontSizeMax = 16;
-        _notice.rectTransform.anchorMin = Vector2.zero;
-        _notice.rectTransform.anchorMax = Vector2.right;
-        _notice.rectTransform.offsetMin = new Vector2(SidePadding, 48f);
-        _notice.rectTransform.offsetMax = new Vector2(-SidePadding, 82f);
+        _stagePanel = Panel("Trick Stage Panel", StageWidth, StageHeight);
+        _stageTitle = Header(_stagePanel, StageWidth, "Trick Stage Heading", () => BackToBusinessMode());
+        _listTitle = Label(_stagePanel, "Stage List Title", 48, 79, 170, 34, 23, Ink, TextAlignmentOptions.MidlineLeft);
+        _stageCount = Label(_stagePanel, "Stage Count", 215, 79, 142, 34, 18, Muted, TextAlignmentOptions.MidlineRight);
+        _previewHeading = Label(_stagePanel, "Challenge Heading", 392, 79, 290, 34, 23, Ink, TextAlignmentOptions.MidlineLeft);
+        _previewStatus = Label(_stagePanel, "Preview Status", 686, 79, 135, 34, 18, Green, TextAlignmentOptions.MidlineRight);
 
-        RectTransform viewport = CreateRect("Menu List", _panel);
-        Stretch(viewport, new Vector2(SidePadding, ListBottom), new Vector2(-SidePadding, -ListTop));
+        RectTransform viewport = Rect("Trick Stage Viewport", _stagePanel, 48, 120, RowWidth, ListHeight);
         viewport.gameObject.AddComponent<RectMask2D>();
-        viewport.gameObject.AddComponent<Image>().color = Color.clear;
+        Surface(viewport, null, Color.clear, true);
         _scroll = viewport.gameObject.AddComponent<ScrollRect>();
         _scroll.viewport = viewport;
         _scroll.horizontal = false;
         _scroll.movementType = ScrollRect.MovementType.Clamped;
-        _scroll.scrollSensitivity = 32f;
+        _scroll.scrollSensitivity = 45f;
+        _rows = Rect("Trick Stage Rows", viewport, 0, 0, RowWidth, 0);
+        _scroll.content = _rows;
 
-        RectTransform list = CreateRect("Drinks", viewport);
-        list.anchorMin = new Vector2(0f, 1f);
-        list.anchorMax = Vector2.one;
-        list.pivot = new Vector2(0.5f, 1f);
-        list.sizeDelta = Vector2.zero;
-        _grid = list.gameObject.AddComponent<GridLayoutGroup>();
-        _grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-        _grid.spacing = new Vector2(8f, CellGap);
-        _scroll.content = list;
+        RectTransform rail = Rect("Stage Scrollbar", _stagePanel, 350, 120, 7, ListHeight);
+        Surface(rail, null, new Color32(226, 205, 169, 255), true);
+        RectTransform sliding = Rect("Sliding Area", rail, 0, 0, 7, ListHeight);
+        RectTransform handle = Rect("Handle", sliding, 0, 0, 7, ListHeight);
+        handle.anchorMin = Vector2.zero;
+        handle.anchorMax = Vector2.one;
+        handle.offsetMin = handle.offsetMax = Vector2.zero;
+        Image handleImage = Surface(handle, null, new Color32(173, 131, 79, 255), true);
+        Scrollbar scrollbar = rail.gameObject.AddComponent<Scrollbar>();
+        scrollbar.handleRect = handle;
+        scrollbar.targetGraphic = handleImage;
+        scrollbar.direction = Scrollbar.Direction.BottomToTop;
+        scrollbar.navigation = new Navigation { mode = Navigation.Mode.None };
+        _scroll.verticalScrollbar = scrollbar;
+        _scroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
+        _emptyLabel = Label(viewport, "No Trick Stages", 9, 60, 290, 112, 23, Muted);
+        _emptyLabel.enableWordWrapping = true;
 
-        CDrinkSO[] drinks = Resources.LoadAll<CDrinkSO>("SODatas/DrinkSO");
-        Array.Sort(drinks, (a, b) => a.Id.CompareTo(b.Id));
-        foreach (CDrinkSO drink in drinks)
-        {
-            if (drink.SellPrice > 0) AddDrinkToggle(list, drink, font);
-        }
+        Image frame = Surface(Rect("Stage Preview Frame", _stagePanel, 389, 120, 432, 224), _button, Color.white);
+        RectTransform previewArea = Rect("Stage Preview Area", frame.rectTransform, 6, 6, 420, 212);
+        Surface(previewArea, null, new Color32(220, 204, 174, 255));
+        _preview = Surface(Rect("Stage Preview Artwork", previewArea, 0, 0, 420, 212), null, Color.white);
+        _preview.preserveAspect = true;
+        _preview.rectTransform.anchorMin = _preview.rectTransform.anchorMax = Vector2.one * .5f;
+        _preview.rectTransform.pivot = Vector2.one * .5f;
+        _preview.rectTransform.anchoredPosition = Vector2.zero;
+        _stageName = Label(_stagePanel, "Selected Stage Name", 390, 350, 432, 35, 25, Ink, TextAlignmentOptions.MidlineLeft);
+        _stageDescription = Label(_stagePanel, "Selected Stage Description", 390, 389, 432, 47, 20, Muted, TextAlignmentOptions.TopLeft);
+        _stageDescription.enableWordWrapping = true;
+        _conditionSurface = Surface(Rect("Stage Condition Frame", _stagePanel, 390, 439, 432, 32),
+            _card, new Color32(255, 237, 192, 255));
+        _stageCondition = Label(_conditionSurface.rectTransform, "Stage Condition", 10, 0, 412, 32, 18, Ink, TextAlignmentOptions.MidlineLeft);
+        _stageHint = Label(_stagePanel, "Day Condition Hint", 220, 484, 386, 38, 17, Muted);
+        _stageHint.enableWordWrapping = true;
+        Button backButton = MakeButton(_stagePanel, "Back to Business Mode", 48, 479, 167, 53, _button, () => BackToBusinessMode(), out _);
+        _backLabel = Label((RectTransform)backButton.transform, "Return Caption", 5, 0, 157, 53, 23, Ink);
+        _chooseButton = MakeButton(_stagePanel, "Finish Stage Selection", 612, 479, 209, 53, _gold, ChooseStage, out _chooseSurface);
+        _chooseLabel = Label((RectTransform)_chooseButton.transform, "Choose Caption", 6, 0, 197, 53, 23, Ink);
 
-        AddButton(_panel, font, "Cancel Menu", CLocale.Get("ui.menu.cancel", "취소"), false, cancel);
-        AddButton(_panel, font, "Confirm Menu", CLocale.Get("ui.menu.open_caf", "영업 시작"), true, confirm);
+        _stagePanel.gameObject.SetActive(false);
         _overlay.gameObject.SetActive(false);
     }
-
-    public HashSet<CDrinkSO> CopySelection() => new HashSet<CDrinkSO>(_selected);
 
     public void BeginConfirmation()
     {
         if (IsOpen) return;
-        SetConfirmationMode(true);
-        _previousSelection = null;
-        _message.text = CLocale.Get("ui.menu.prepare_for_the_next_day", "다음 날 영업 준비를 시작해요.");
-        Open();
-    }
-
-    public void BeginSelection(CCustomerOrderManager orders = null)
-    {
-        if (IsOpen) return;
-        SetConfirmationMode(false);
-        var manager = CGameManager.Instance;
-        bool isOpeningNight = manager?.IsOpeningNight == true;
-        HashSet<CDrinkSO> craftable = manager?.UsesStoryProgression == true && orders != null
-            ? orders.GetCraftableMenu(_toggles.Keys) : null;
-        foreach (var entry in _toggles)
-        {
-            bool visible = (!isOpeningNight || CGameManager.IsOpeningDrink(entry.Key))
-                && (craftable == null || craftable.Contains(entry.Key));
-            entry.Value.gameObject.SetActive(visible);
-            if (visible) continue;
-
-            _selected.Remove(entry.Key);
-            entry.Value.SetIsOnWithoutNotify(false);
-        }
-
-        _previousSelection = CopySelection();
-        Open();
-        _scroll.verticalNormalizedPosition = 1f;
-        ShowMessage(string.Empty);
-    }
-
-    private void SetConfirmationMode(bool confirmOnly)
-    {
-        ConfirmationOnly = confirmOnly;
-        _title.text = confirmOnly ? CLocale.Get("ui.menu.open_the_caf", "영업을 시작할까요?") : CLocale.Get("ui.menu.today_s_menu", "오늘의 메뉴");
-        _title.alignment = confirmOnly ? TextAlignmentOptions.Center : TextAlignmentOptions.Left;
-        _message.alignment = confirmOnly ? TextAlignmentOptions.Center : TextAlignmentOptions.Left;
-        _scroll.gameObject.SetActive(!confirmOnly);
-        _notice.gameObject.SetActive(!confirmOnly);
-    }
-
-    private void Open()
-    {
+        SelectedStageId = null;
+        _previewStageId = null;
+        _stagePanel.gameObject.SetActive(false);
+        _modePanel.gameObject.SetActive(true);
+        _modeMessage.text = string.Empty;
         _overlay.SetAsLastSibling();
-        if (UnityEngine.EventSystems.EventSystem.current != null)
-            UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(null);
+        UnityEngine.EventSystems.EventSystem.current?.SetSelectedGameObject(null);
         _overlay.gameObject.SetActive(true);
+        _language = CLocale.Language;
         _lastLayoutSize = Vector2.zero;
+        UpdateLocale();
+        RenderMode();
         RefreshLayout();
+    }
+
+    public void FinishSelection(bool accepted)
+    {
+        SelectedStageId = null;
+        _previewStageId = null;
+        _overlay.gameObject.SetActive(false);
+        _stagePanel.gameObject.SetActive(false);
+        _modePanel.gameObject.SetActive(true);
+    }
+
+    public void ShowMessage(string message)
+    {
+        _modeMessage.text = message ?? string.Empty;
+    }
+
+    public bool BackToBusinessMode()
+    {
+        if (!IsOpen || !_stagePanel.gameObject.activeSelf) return false;
+        PlayClick();
+        _previewStageId = null;
+        _stagePanel.gameObject.SetActive(false);
+        _modePanel.gameObject.SetActive(true);
+        RenderMode();
+        return true;
     }
 
     public void RefreshLayout()
     {
         if (!IsOpen) return;
-
-        Vector2 available = _overlay.rect.size;
-        if (available.x <= 32f || available.y <= 32f || available == _lastLayoutSize) return;
-        if (!ConfirmationOnly && available.y <= ListTop + ListBottom) return;
-        _lastLayoutSize = available;
-        if (ConfirmationOnly)
+        if (_language != CLocale.Language)
         {
-            _panel.sizeDelta = new Vector2(440f, 176f);
-            float scale = Mathf.Min(1f, (available.x - 24f) / 440f, (available.y - 24f) / 176f);
-            _panel.localScale = Vector3.one * scale;
+            _language = CLocale.Language;
+            UpdateLocale();
+            RenderMode();
+            if (_stagePanel.gameObject.activeSelf) RebuildStages();
+        }
+        Vector2 available = _overlay.rect.size;
+        if (available == _lastLayoutSize || available.x <= 28f || available.y <= 28f) return;
+        _lastLayoutSize = available;
+        Fit(_modePanel, available, ModeWidth, ModeHeight);
+        Fit(_stagePanel, available, StageWidth, StageHeight);
+    }
+
+    private static void Fit(RectTransform panel, Vector2 available, float width, float height)
+    {
+        float scale = Mathf.Min(available.y / 720f,
+            (available.x - 24f) / width, (available.y - 24f) / height);
+        panel.localScale = Vector3.one * Mathf.Max(.01f, scale);
+    }
+
+    private void SelectNormal()
+    {
+        PlayClick();
+        SelectedStageId = null;
+        ShowMessage(string.Empty);
+        RenderMode();
+    }
+
+    private bool IsTrickUnlocked => CGameManager.Instance?.IsTrickCafeUnlocked == true;
+
+    private static bool IsSelectable(CTrickCafeStageView stage) =>
+        stage != null && stage.IsUnlocked && CGameManager.Instance?.CanSelectTrickCafeStage(stage.Id) == true;
+
+    private CTrickCafeStageView FindStage(string id)
+    {
+        if (string.IsNullOrEmpty(id)) return null;
+        IReadOnlyList<CTrickCafeStageView> stages = CGameManager.Instance?.TrickCafe?.Stages;
+        if (stages == null) return null;
+        foreach (CTrickCafeStageView stage in stages)
+            if (stage != null && stage.Id == id) return stage;
+        return null;
+    }
+
+    private void RenderMode()
+    {
+        bool unlocked = IsTrickUnlocked;
+        CTrickCafeStageView selected = FindStage(SelectedStageId);
+        if (!unlocked || !IsSelectable(selected))
+        {
+            SelectedStageId = null;
+            selected = null;
+        }
+
+        _normalSurface.color = selected == null ? SelectedPaper : Color.white;
+        _trickSurface.color = !unlocked ? LockedPaper : selected != null ? SelectedPaper : Color.white;
+        _trickButton.interactable = unlocked;
+        _trickTitle.color = !unlocked ? Locked : Ink;
+        _normalStatus.color = selected == null ? Green : Muted;
+        _normalStatus.text = selected == null ? L("selected", "선택됨") : L("regular_hint", "평소처럼 영업");
+        _trickStatus.color = !unlocked ? Locked : selected != null ? Green : Muted;
+        _trickStatus.text = !unlocked ? L("feature_locked", "아직 해금되지 않았어요") :
+            selected != null ? selected.Name : L("select_stage", "스테이지 선택");
+        _trickPreview.sprite = !unlocked ? _lock : selected?.Icon ?? selected?.Preview ?? GetUnselectedChallengeArt();
+        _trickPreview.color = !unlocked ? Locked : Color.white;
+        _trickPreview.enabled = _trickPreview.sprite != null;
+        _startButton.interactable = true;
+    }
+
+    private Sprite GetUnselectedChallengeArt()
+    {
+        IReadOnlyList<CTrickCafeStageView> stages = CGameManager.Instance?.TrickCafe?.Stages;
+        if (stages != null)
+        {
+            foreach (CTrickCafeStageView stage in stages)
+                if (IsSelectable(stage) && (stage.Icon != null || stage.Preview != null))
+                    return stage.Icon ?? stage.Preview;
+        }
+        return Resources.Load<Sprite>("Images/TrickCafe/ReflectionIcon");
+    }
+
+    private void OpenStagePicker()
+    {
+        if (!IsTrickUnlocked) return;
+        PlayClick();
+        _previewStageId = SelectedStageId;
+        _modePanel.gameObject.SetActive(false);
+        _stagePanel.gameObject.SetActive(true);
+        RebuildStages();
+    }
+
+    private void RebuildStages()
+    {
+        foreach (StageRow row in _stageRows)
+        {
+            row.Surface.gameObject.SetActive(false);
+            UnityEngine.Object.Destroy(row.Surface.gameObject);
+        }
+        _stages.Clear();
+        _stageRows.Clear();
+
+        IReadOnlyList<CTrickCafeStageView> configured = CGameManager.Instance?.TrickCafe?.Stages;
+        if (configured != null)
+        {
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            foreach (CTrickCafeStageView stage in configured)
+                if (stage != null && !string.IsNullOrEmpty(stage.Id) && ids.Add(stage.Id))
+                    _stages.Add(stage);
+        }
+
+        int available = 0;
+        foreach (CTrickCafeStageView stage in _stages)
+            if (IsSelectable(stage)) available++;
+
+        _stageCount.text = string.Format(L("unlocked_count", "{0} / {1} 해금"), available, _stages.Count);
+        _emptyLabel.gameObject.SetActive(_stages.Count == 0);
+        if (_stages.Find(x => x.Id == _previewStageId) == null)
+        {
+            CTrickCafeStageView initial = _stages.Find(IsSelectable) ?? (_stages.Count > 0 ? _stages[0] : null);
+            _previewStageId = initial?.Id;
+        }
+
+        for (int i = 0; i < _stages.Count; i++)
+        {
+            CTrickCafeStageView stage = _stages[i];
+            string id = stage.Id;
+            Button button = MakeButton(_rows, "Trick Stage " + id, 0, i * (RowHeight + RowGap), RowWidth,
+                RowHeight, _card, () => PreviewStage(id), out Image background);
+            RectTransform rect = (RectTransform)button.transform;
+            Image icon = Surface(Rect("Stage Artwork", rect, 8, 5, 34, 34), null, Color.white);
+            icon.preserveAspect = true;
+            TMP_Text name = Label(rect, "Stage Display Name", 47, 2, 168, 40, 19, Ink, TextAlignmentOptions.MidlineLeft);
+            TMP_Text status = Label(rect, "Stage Availability", 210, 2, 70, 40, 14, Muted, TextAlignmentOptions.MidlineRight);
+            name.text = (i + 1).ToString("00") + "  " + stage.Name;
+            _stageRows.Add(new StageRow { Surface = background, Icon = icon, Name = name, Status = status });
+        }
+
+        _rows.sizeDelta = new Vector2(RowWidth, Mathf.Max(0f, _stages.Count * RowHeight + Mathf.Max(0, _stages.Count - 1) * RowGap));
+        _scroll.vertical = _rows.sizeDelta.y > _scroll.viewport.rect.height;
+        _scroll.StopMovement();
+        _rows.anchoredPosition = Vector2.zero;
+        _scroll.verticalNormalizedPosition = 1f;
+        if (_scroll.vertical)
+        {
+            int index = _stages.FindIndex(x => x.Id == _previewStageId);
+            float overflow = _rows.sizeDelta.y - ListHeight;
+            float offset = Mathf.Clamp((index - VisibleRows + 1) * (RowHeight + RowGap), 0f, overflow);
+            _rows.anchoredPosition = new Vector2(0f, offset);
+        }
+        RenderStagePreview();
+    }
+
+    private void PreviewStage(string id)
+    {
+        PlayClick();
+        _previewStageId = id;
+        RenderStagePreview();
+    }
+
+    private void ChooseStage()
+    {
+        CTrickCafeStageView selected = FindStage(_previewStageId);
+        if (!IsTrickUnlocked || !IsSelectable(selected))
+        {
+            RenderStagePreview();
             return;
         }
-        _panel.localScale = Vector3.one;
-
-        // Canvas와 모바일 안전 영역 크기를 기준으로 열과 패널 크기를 정합니다.
-        bool wide = available.x >= 610f && available.x >= available.y * 1.15f;
-        int columns = wide ? 2 : 1;
-        int visibleCount = 0;
-        foreach (Toggle toggle in _toggles.Values)
-            if (toggle.gameObject.activeSelf) visibleCount++;
-        int rows = Mathf.CeilToInt((float)visibleCount / columns);
-        float contentHeight = rows * CellHeight + Mathf.Max(0, rows - 1) * CellGap;
-        float width = Mathf.Min(wide ? 578f : 350f, available.x - 32f);
-        float heightLimit = Mathf.Min(wide ? 440f : 480f, available.y * (wide ? 0.72f : 0.82f));
-        float height = Mathf.Min(contentHeight + ListTop + ListBottom, heightLimit);
-
-        _panel.sizeDelta = new Vector2(width, height);
-        _grid.constraintCount = columns;
-        _grid.cellSize = new Vector2((width - SidePadding * 2f - _grid.spacing.x * (columns - 1)) / columns, CellHeight);
-        _scroll.content.sizeDelta = new Vector2(0f, contentHeight);
-        _scroll.vertical = contentHeight > height - ListTop - ListBottom + 0.5f;
-        if (!_scroll.vertical)
-        {
-            _scroll.StopMovement();
-            _scroll.content.anchoredPosition = Vector2.zero;
-        }
+        SelectedStageId = selected.Id;
+        ShowMessage(string.Empty);
+        BackToBusinessMode();
     }
 
-    public void FinishSelection(bool accepted)
+    private void RenderStagePreview()
     {
-        if (!accepted && _previousSelection != null)
+        CTrickCafeStageView selected = null;
+        for (int i = 0; i < _stages.Count; i++)
         {
-            _selected.Clear();
-            _selected.UnionWith(_previousSelection);
-            foreach (var entry in _toggles)
-                entry.Value.SetIsOnWithoutNotify(_selected.Contains(entry.Key));
+            CTrickCafeStageView stage = _stages[i];
+            StageRow row = _stageRows[i];
+            bool ready = IsSelectable(stage);
+            bool active = stage.Id == _previewStageId;
+            if (active) selected = stage;
+            row.Surface.color = !ready ? active ? new Color32(236, 217, 183, 255) : LockedPaper : active ? SelectedPaper : Color.white;
+            row.Name.color = ready ? Ink : Locked;
+            row.Status.color = !ready ? Locked : stage.IsCleared || active ? Green : Muted;
+            row.Status.text = !ready ? L("unlock_required", "Locked") :
+                stage.IsCleared ? L("cleared", "Cleared") :
+                active ? L("selected", "Selected") : L("available", "Available");
+            row.Icon.sprite = stage.Icon ?? stage.Preview ?? (!ready ? _lock : null);
+            row.Icon.enabled = row.Icon.sprite != null;
+            row.Icon.color = !ready ? new Color32(173, 163, 149, 255) : Color.white;
         }
 
-        _previousSelection = null;
-        _overlay.gameObject.SetActive(false);
+        bool canChoose = IsTrickUnlocked && IsSelectable(selected);
+        _preview.sprite = selected?.Preview ?? selected?.Icon;
+        _preview.enabled = _preview.sprite != null;
+        _previewStatus.text = selected == null ? string.Empty :
+            canChoose ? L("available", "Available") : L("unlock_required", "Locked");
+        _previewStatus.color = canChoose ? Green : Locked;
+        string condition = canChoose ? selected?.GoalDescription : selected?.UnlockDescription;
+        _conditionSurface.gameObject.SetActive(!string.IsNullOrWhiteSpace(condition));
+        _stageCondition.text = string.IsNullOrWhiteSpace(condition) ? string.Empty :
+            (canChoose ? L("goal", "Goal") : L("unlock_condition", "Unlock condition")) + "  " + condition;
+        _stageName.text = selected?.Name ?? string.Empty;
+        _stageDescription.text = selected?.Description ?? string.Empty;
+        _chooseButton.interactable = canChoose;
+        _chooseSurface.sprite = canChoose ? _gold : _button;
+        _chooseSurface.color = canChoose ? Color.white : LockedPaper;
+        _chooseLabel.text = canChoose ? L("finish_selection", "선택 완료") : L("unlock_required", "해금 필요");
+        _chooseLabel.color = canChoose ? Ink : Locked;
     }
 
-    private static void AddButton(RectTransform panel, TMP_FontAsset font, string name, string caption, bool primary, Action click)
+    private void UpdateLocale()
     {
-        RectTransform rect = CreateRect(name, panel);
-        rect.anchorMin = new Vector2(primary ? 0.5f : 0f, 0f);
-        rect.anchorMax = new Vector2(primary ? 1f : 0.5f, 0f);
-        rect.offsetMin = new Vector2(primary ? 4f : SidePadding, 10f);
-        rect.offsetMax = new Vector2(primary ? -SidePadding : -4f, 44f);
-        Image background = rect.gameObject.AddComponent<Image>();
-        background.color = primary ? SelectedColor : new Color32(81, 66, 48, 255);
-        Button button = rect.gameObject.AddComponent<Button>();
-        button.targetGraphic = background;
-        button.onClick.AddListener(() => click?.Invoke());
-        TextMeshProUGUI label = CreateText("Label", rect, font, caption, 22);
-        label.alignment = TextAlignmentOptions.Center;
-        if (primary) label.color = PanelColor;
-        Stretch(label.rectTransform, Vector2.zero, Vector2.zero);
+        _modeTitle.text = L("today_business", "오늘의 영업");
+        _normalTitle.text = L("regular_business", "일반 영업");
+        _trickTitle.text = L("trick_cafe", "묘기카페");
+        _startLabel.text = L("start_business", "영업 시작");
+        _cancelLabel.text = L("cancel", "취소");
+        _stageTitle.text = L("trick_cafe", "묘기카페");
+        _listTitle.text = L("select_stage", "스테이지 선택");
+        _previewHeading.text = L("stage_preview", "Stage Preview");
+        _stageHint.text = L("day_only", "조건은 이번 영업에만 적용돼요.");
+        _backLabel.text = L("back", "뒤로");
+        _emptyLabel.text = L("no_stages", "준비된 스테이지가 없어요.");
     }
 
-    public void ShowMessage(string message)
+    private static string L(string key, string fallback) => CLocale.Get("ui.trickcafe." + key, fallback);
+    private static Sprite Load(string key) => Resources.Load<Sprite>("Images/CafeUI/" + key);
+    private static void PlayClick() => CSoundManager.Instance?.PlaySE(EEffectSound.UIClick);
+
+    private RectTransform Panel(string name, float w, float h)
     {
-        _message.text = string.IsNullOrEmpty(message) && _selected.Count == 0
-            ? CLocale.Get("ui.menu.choose_drinks_to_sell", "판매할 음료를 선택해 주세요.")
-            : message;
+        RectTransform panel = Rect(name, _overlay, 0, 0, w, h);
+        panel.anchorMin = panel.anchorMax = panel.pivot = Vector2.one * .5f;
+        panel.anchoredPosition = Vector2.zero;
+        Surface(panel, _paper, Color.white, true);
+        return panel;
     }
 
-    private void AddDrinkToggle(RectTransform list, CDrinkSO drink, TMP_FontAsset font)
+    private TMP_Text Header(RectTransform panel, float width, string name, Action close)
     {
-        RectTransform row = CreateRect(drink.name, list);
-        Image background = row.gameObject.AddComponent<Image>();
-        background.color = new Color32(81, 66, 48, 255);
-        Toggle toggle = row.gameObject.AddComponent<Toggle>();
-        toggle.targetGraphic = background;
-        _toggles.Add(drink, toggle);
+        Image title = Surface(Rect("Business Header Paper", panel, width * .5f - 148, 14, 296, 52), _gold, Color.white);
+        TMP_Text heading = Label(title.rectTransform, name, 12, 0, 272, 51, 30, Ink);
+        MakeButton(panel, "Dismiss Business Page", width - 61, 23, 39, 39, _cross, close, out _);
+        return heading;
+    }
 
-        RectTransform box = CreateRect("Checkbox", row);
-        box.anchorMin = box.anchorMax = new Vector2(0f, 0.5f);
-        box.anchoredPosition = new Vector2(23f, 0f);
-        box.sizeDelta = new Vector2(20f, 20f);
-        Image border = box.gameObject.AddComponent<Image>();
-        border.color = TextColor;
-        border.raycastTarget = false;
-
-        RectTransform fill = CreateRect("Checked", box);
-        Stretch(fill, new Vector2(3f, 3f), new Vector2(-3f, -3f));
-        Image mark = fill.gameObject.AddComponent<Image>();
-        mark.color = new Color32(112, 70, 39, 255);
-        mark.raycastTarget = false;
-        toggle.graphic = mark;
-
-        TextMeshProUGUI label = CreateText("Drink Name", row, font, drink.DisplayName, 20);
+    private TMP_Text Label(RectTransform parent, string name, float x, float y, float w, float h,
+        float size, Color color, TextAlignmentOptions alignment = TextAlignmentOptions.Center)
+    {
+        var label = Rect(name, parent, x, y, w, h).gameObject.AddComponent<TextMeshProUGUI>();
+        label.font = _font;
+        label.fontSize = size;
         label.enableAutoSizing = true;
-        label.fontSizeMin = 12;
-        label.fontSizeMax = 20;
-        Stretch(label.rectTransform, new Vector2(42f, 0f), new Vector2(-8f, 0f));
-
-        // DrinkSO 1, 3, 4는 에스프레소, 아메리카노, 카페라떼
-        bool selected = drink.Id == 1 || drink.Id == 3 || drink.Id == 4;
-        toggle.SetIsOnWithoutNotify(selected);
-        if (selected) _selected.Add(drink);
-        toggle.onValueChanged.AddListener(isOn =>
-        {
-            if (isOn) _selected.Add(drink);
-            else _selected.Remove(drink);
-            ShowMessage(string.Empty);
-        });
+        label.fontSizeMin = size * .68f;
+        label.fontSizeMax = size;
+        label.enableWordWrapping = false;
+        label.color = color;
+        label.alignment = alignment;
+        label.raycastTarget = false;
+        return label;
     }
 
-    private static RectTransform CreateRect(string name, Transform parent)
+    private static Button MakeButton(RectTransform parent, string name, float x, float y, float w, float h,
+        Sprite sprite, Action action, out Image surface)
     {
-        var rect = (RectTransform)new GameObject(name, typeof(RectTransform)).transform;
+        RectTransform rect = Rect(name, parent, x, y, w, h);
+        surface = Surface(rect, sprite, Color.white, true);
+        Button button = rect.gameObject.AddComponent<Button>();
+        button.targetGraphic = surface;
+        button.navigation = new Navigation { mode = Navigation.Mode.None };
+        ColorBlock colors = button.colors;
+        colors.disabledColor = Color.white;
+        button.colors = colors;
+        button.onClick.AddListener(() => action?.Invoke());
+        return button;
+    }
+
+    private static Image Surface(RectTransform rect, Sprite sprite, Color color, bool raycast = false)
+    {
+        Image image = rect.gameObject.AddComponent<Image>();
+        image.sprite = sprite;
+        image.color = color;
+        image.raycastTarget = raycast;
+        image.type = Image.Type.Simple;
+        return image;
+    }
+
+    private static RectTransform Rect(string name, Transform parent, float x, float y, float w, float h)
+    {
+        var rect = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
         rect.SetParent(parent, false);
+        rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 1f);
+        rect.anchoredPosition = new Vector2(x, -y);
+        rect.sizeDelta = new Vector2(w, h);
         return rect;
-    }
-
-    private static TextMeshProUGUI CreateText(string name, RectTransform parent, TMP_FontAsset font, string value, int size)
-    {
-        TextMeshProUGUI text = CreateRect(name, parent).gameObject.AddComponent<TextMeshProUGUI>();
-        text.font = font;
-        text.text = value;
-        text.fontSize = size;
-        text.color = TextColor;
-        text.alignment = TextAlignmentOptions.Left;
-        text.raycastTarget = false;
-        return text;
-    }
-
-    private static void Stretch(RectTransform rect, Vector2 min, Vector2 max)
-    {
-        rect.anchorMin = Vector2.zero;
-        rect.anchorMax = Vector2.one;
-        rect.offsetMin = min;
-        rect.offsetMax = max;
     }
 }

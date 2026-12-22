@@ -107,6 +107,40 @@ public class CGameManager : MonoBehaviour
     private readonly int[] _upgradeLevels = new int[CCafeUpgradeCatalogSO.UpgradeCount];
 
     private HashSet<CDrinkSO> _dailyMenu;
+    private ITrickCafeIntegration _activeTrickCafe;
+    public ITrickCafeIntegration TrickCafe { get; private set; }
+    public string ActiveTrickCafeStageId { get; private set; }
+    public bool IsTrickCafeUnlocked => (!UsesStoryProgression || CompletedStoryDays >= OpeningTutorialLastDay)
+        && TrickCafe?.IsUnlocked == true;
+
+    // 씬의 묘기카페 시스템이 등록될 때만 실제 도전을 허용합니다.
+    public bool RegisterTrickCafe(ITrickCafeIntegration integration)
+    {
+        if (integration == null || (TrickCafe != null && !ReferenceEquals(TrickCafe, integration))) return false;
+        TrickCafe = integration;
+        return true;
+    }
+
+    public void UnregisterTrickCafe(ITrickCafeIntegration integration)
+    {
+        if (integration == null || !ReferenceEquals(TrickCafe, integration)) return;
+        EndTrickCafeDay();
+        TrickCafe = null;
+    }
+
+    // null은 일반 영업입니다. 상세 해금 규칙 및 유효한 ID 판단은 등록된 시스템이 담당합니다.
+    public bool CanSelectTrickCafeStage(string stageId) => stageId == null
+        || (!string.IsNullOrEmpty(stageId) && IsTrickCafeUnlocked && TrickCafe.CanSelectStage(stageId));
+
+    private void EndTrickCafeDay()
+    {
+        ITrickCafeIntegration integration = _activeTrickCafe;
+        _activeTrickCafe = null;
+        ActiveTrickCafeStageId = null;
+        if (integration == null) return;
+        try { integration.EndDay(); }
+        catch (System.Exception exception) { Debug.LogException(exception, this); }
+    }
     private double _orderDeadline;
     private double _closeDeadline;
     private double _feverDeadline;
@@ -280,6 +314,7 @@ public class CGameManager : MonoBehaviour
         }
 
         _canSave = false;
+        EndTrickCafeDay();
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         _debugUnlockAllMachines = false;
 #endif
@@ -782,9 +817,13 @@ public class CGameManager : MonoBehaviour
         return !CheckpointSaveFailed;
     }
 
-    internal bool StartBusinessPreparation(HashSet<CDrinkSO> nextMenu)
+    internal bool StartBusinessPreparation(HashSet<CDrinkSO> nextMenu, string stageId = null)
     {
-        if (BusinessState != EBusinessState.Closed) return false;
+        if (BusinessState != EBusinessState.Closed || !CanSelectTrickCafeStage(stageId)) return false;
+
+        HashSet<CDrinkSO> previousMenu = _dailyMenu;
+        int previousOrders = ServedOrders;
+        int previousRevenue = DailyRevenue;
         _dailyMenu = nextMenu;
         CurrentDay++;
 
@@ -793,6 +832,29 @@ public class CGameManager : MonoBehaviour
         ResetFever();
         _preparationDeadline = Time.timeAsDouble + OpeningPreparationDuration;
         BusinessState = EBusinessState.Preparing;
+
+        // 전환과 기존 영업 준비가 모두 성공한 경우에만 선택한 도전을 적용합니다.
+        if (stageId != null)
+        {
+            _activeTrickCafe = TrickCafe;
+            ActiveTrickCafeStageId = stageId;
+            try
+            {
+                _activeTrickCafe.BeginDay(stageId);
+            }
+            catch (System.Exception exception)
+            {
+                Debug.LogException(exception, this);
+                EndTrickCafeDay();
+                BusinessState = EBusinessState.Closed;
+                _preparationDeadline = 0d;
+                CurrentDay--;
+                _dailyMenu = previousMenu;
+                ServedOrders = previousOrders;
+                DailyRevenue = previousRevenue;
+                return false;
+            }
+        }
         return true;
     }
 
@@ -868,6 +930,8 @@ public class CGameManager : MonoBehaviour
         _orderDeadline = 0d;
         _closeDeadline = 0d;
         ResetFever();
+        EndTrickCafeDay();
+        _dailyMenu = null;
         Achievements.RecordDay(CompletedStoryDays);
         GrantAchievementRewards();
         SaveCheckpoint();
@@ -877,6 +941,8 @@ public class CGameManager : MonoBehaviour
     {
         if (Instance == this)
         {
+            EndTrickCafeDay();
+            TrickCafe = null;
             Instance = null;
         }
     }

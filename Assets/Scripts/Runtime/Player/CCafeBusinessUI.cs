@@ -161,11 +161,10 @@ public class CCafeBusinessUI : MonoBehaviour
         Refresh();
     }
 
-    public void OpenMenu(bool confirmOnly = false)
+    public void OpenMenu()
     {
         if (_hallSticks != null && _hallSticks.activeSelf) ResetHallSticks();
-        if (confirmOnly) Menu?.BeginConfirmation();
-        else Menu?.BeginSelection(_orders);
+        Menu?.BeginConfirmation();
     }
 
     public void OpenUpgrades()
