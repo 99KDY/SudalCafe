@@ -589,6 +589,30 @@ public class CGameManager : MonoBehaviour
         CheckpointSaveFailed = !CSaveManager.TrySave(_savePath, data);
     }
 
+#if UNITY_EDITOR
+    public bool CanAdjustFriendAffinityForDebug => Application.isPlaying
+        && (!SupportsSaveSlots || _startedSceneHandle.HasValue);
+
+    public double GetFriendAffinityForDebug(int customerId)
+        => CCustomerProgressStore.GetAffinity(customerId);
+
+    public bool TryMaxFriendAffinityForDebug(CCustomerSO friend)
+    {
+        if (!CanAdjustFriendAffinityForDebug || friend == null || !friend.IsSpecialCustomer || friend.CustomerID <= 0)
+            return false;
+
+        double current = CCustomerProgressStore.GetAffinity(friend.CustomerID);
+        if (current >= friend.RequiredAffinity) return false;
+
+        // A modified test run must not overwrite the player's saved progress.
+        _canSave = false;
+        CheckpointSaveFailed = false;
+        CCustomerProgressStore.IncreaseAffinity(friend.CustomerID, friend.RequiredAffinity - current, friend.RequiredAffinity);
+        RefreshFriendAchievements();
+        return true;
+    }
+#endif
+
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
     internal bool CanSkipTutorialForDebug =>
         UsesStoryProgression && BusinessState == EBusinessState.Closed && CurrentDay < DebugDayTenPreviousNight;
