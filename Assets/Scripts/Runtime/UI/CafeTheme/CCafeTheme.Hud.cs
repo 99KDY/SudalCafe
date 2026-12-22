@@ -7,13 +7,54 @@ public sealed partial class CCafeTheme
     private static readonly Color _ACTION_SELECTED = new Color32(127, 84, 43, 255);
     private static readonly Color _ACTION_DISABLED = new Color32(39, 47, 51, 245);
 
+    private void LayoutMoveStick(Image pad)
+    {
+        var thumb = pad.transform.Find("Joystick/Thumb");
+        var caption = pad.transform.Find("Label");
+
+        if (thumb == null || caption == null)
+            return;
+
+        _movePad = pad;
+        _movePadOrigin = pad.rectTransform.anchoredPosition;
+        ApplySprite(pad, "MovePad");
+        ApplySprite(thumb.GetComponent<Image>(), "MoveThumb");
+
+        var label = caption.GetComponent<TMP_Text>();
+        label.rectTransform.SetParent(thumb, false);
+        label.rectTransform.anchoredPosition = Vector2.zero;
+        label.alignment = TextAlignmentOptions.Midline;
+        label.color = _INK;
+    }
+
     private void UpdateGuides()
     {
         if (_movementGuide == null || !_movementGuide.gameObject.activeInHierarchy)
             return;
 
         if (UnityEngine.Device.Application.isMobilePlatform)
+        {
+            if (_mobileScale > 1f)
+            {
+                const float width = 270f;
+                float margin = (_DESIGN_WIDTH - _DESIGN_WIDTH / _mobileScale) * 0.5f + 24f;
+                float left = Mathf.Max(228f, margin);
+                Fit(_movementGuide.rectTransform, left, 372, width, 60);
+
+                if (_cameraGuide != null)
+                    Fit(_cameraGuide.rectTransform, _DESIGN_WIDTH - left - width, 372, width, 60);
+            }
+
+            else
+            {
+                _movementGuide.rectTransform.localScale = Vector3.one;
+
+                if (_cameraGuide != null)
+                    _cameraGuide.rectTransform.localScale = Vector3.one;
+            }
+
             return;
+        }
 
         ShowGuide(_movementGuide, true);
 
@@ -99,8 +140,18 @@ public sealed partial class CCafeTheme
         string key = hallGuide ? "GuideNight" : wideGuide ? "GuideWide" : "GuideBrew";
         ApplySprite(image, key);
         Vector2 size = image.overrideSprite.rect.size * 0.5f;
+        float center = _DESIGN_WIDTH * 0.5f;
+
+        if (!hallGuide && _mobileScale > 1f && _drawer != null && _drawer.isActiveAndEnabled)
+        {
+            float drawerWidth = _drawer.rectTransform.rect.width + 10f;
+            float available = _DESIGN_WIDTH / _mobileScale - drawerWidth;
+            size.x = Mathf.Min(size.x, available - 32f);
+            center -= drawerWidth * 0.5f;
+        }
+
         rect.sizeDelta = size;
-        Fit(rect, 640f - size.x / 2f, hallGuide ? 452 : wideGuide ? 488 : 614, size.x, size.y);
+        Fit(rect, center - size.x * 0.5f, hallGuide ? 452 : wideGuide ? 488 : 614, size.x, size.y);
         body.fontSizeMax = wideGuide ? 22 : 21;
         body.alignment = TextAlignmentOptions.Center;
         body.color = _INK;
@@ -188,7 +239,9 @@ public sealed partial class CCafeTheme
         {
             var status = image.transform.Find("Fever Status").GetComponent<TMP_Text>();
             bool active = manager != null && (manager.CanActivateFever || manager.IsFeverActive);
-            DrawHud(image, active ? "FeverLit" : "FeverBase", 370, 12, TextAnchor.UpperLeft);
+            bool secondRow = _mobileScale > 1.28f;
+            DrawHud(image, active ? "FeverLit" : "FeverBase", secondRow ? 140 : 370, secondRow ? 85 : 12,
+                TextAnchor.UpperLeft);
             status.color = _INK;
             image.transform.Find("Fever Gauge").GetComponent<Graphic>().color = _RUST;
 
@@ -244,7 +297,7 @@ public sealed partial class CCafeTheme
 
                 break;
             case "Open Upgrades":
-                DrawHud(image, "Upgrades", 350, 627, TextAnchor.LowerCenter);
+                DrawHud(image, "Upgrades", _mobileScale > 1f ? 338 : 350, 627, TextAnchor.LowerCenter);
                 break;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             case "Debug Day Ten":
@@ -260,21 +313,17 @@ public sealed partial class CCafeTheme
 
                 break;
             case "Start Business":
-                if (UnityEngine.Device.Application.isMobilePlatform)
-                {
-                    ApplySprite(image, "Gold");
-                    Fit(image.rectTransform, 508, 621, 264, 74, TextAnchor.LowerCenter);
-
-                    break;
-                }
-
+                bool mobile = UnityEngine.Device.Application.isMobilePlatform;
                 bool closed = manager == null || manager.BusinessState == EBusinessState.Closed;
 
                 if (!closed && _otter != null && _otter.IsWorking)
-                    DrawHud(image, "BrowseCafe", 499, 611, TextAnchor.LowerCenter);
+                    DrawHud(image, mobile ? "BrowseCafeTouch" : "BrowseCafe", 499, 611, TextAnchor.LowerCenter);
+
+                else if (closed)
+                    DrawHud(image, mobile ? "OpenCafeTouch" : "OpenCafe", 505, 612, TextAnchor.LowerCenter);
 
                 else
-                    DrawHud(image, closed ? "OpenCafe" : "StartBrewing", 505, 612, TextAnchor.LowerCenter);
+                    DrawHud(image, mobile ? "StartBrewingTouch" : "StartBrewing", 505, 612, TextAnchor.LowerCenter);
 
                 break;
             case "Save Slot Switch":
@@ -282,22 +331,14 @@ public sealed partial class CCafeTheme
                 ApplySprite(image, "Slot" + ReadSlotNumber(slotLabel.text));
                 break;
             case "Install Machines":
-                var label = image.GetComponentInChildren<TMP_Text>(true);
-                bool install = _otter != null && !_otter.IsInstallingMachines;
-                bool showLabel = !install && UnityEngine.Device.Application.isMobilePlatform;
-                label.maxVisibleCharacters = showLabel ? int.MaxValue : 0;
-
-                if (showLabel)
-                {
-                    ApplySprite(image, "Gold");
-                    Fit(image.rectTransform, 523, 623, 234, 71, TextAnchor.LowerCenter);
-                }
-
-                else if (install)
-                    DrawHud(image, "Machines", 771, 627, TextAnchor.LowerCenter);
+                if (_otter != null && !_otter.IsInstallingMachines)
+                    DrawHud(image, "Machines", _mobileScale > 1f ? 783 : 771, 627, TextAnchor.LowerCenter);
 
                 else
-                    DrawHud(image, "ReturnToHall", 499, 611, TextAnchor.LowerCenter);
+                {
+                    string key = UnityEngine.Device.Application.isMobilePlatform ? "ReturnToHallTouch" : "ReturnToHall";
+                    DrawHud(image, key, 499, 611, TextAnchor.LowerCenter);
+                }
 
                 break;
         }
@@ -312,7 +353,7 @@ public sealed partial class CCafeTheme
 
         string parent = rect.parent.name;
 
-        if (label.name == "Control Caption" && !UnityEngine.Device.Application.isMobilePlatform)
+        if (label.name == "Control Caption")
         {
             if (parent == "Hall Movement Guide")
                 _movementGuide = rect.parent.GetComponent<Image>();
