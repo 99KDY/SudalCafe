@@ -67,7 +67,31 @@ public class CGameManager : MonoBehaviour
     private IReadOnlyList<CMachineSlot> _saveSlots;
     private readonly List<CFurnitureSaveData> _furniture = new List<CFurnitureSaveData>();
     internal IReadOnlyList<CFurnitureSaveData> Furniture => _furniture;
-    public bool IsFriendNotebookUnlocked => CCustomerProgressStore.HasSeenRegularFirstDialogue(52);
+    internal CAchievementStore Achievements { get; } = new CAchievementStore();
+    private CCustomerSO[] _friendContentSources;
+    private readonly HashSet<EFriendUnlockContent> _friendContents = new HashSet<EFriendUnlockContent>();
+    public bool IsFriendNotebookUnlocked => IsFriendContentUnlocked(EFriendUnlockContent.FriendNotebook);
+    public bool IsAchievementBoardUnlocked => IsFriendContentUnlocked(EFriendUnlockContent.AchievementBoard);
+    public bool IsBgmChangeUnlocked => IsFriendContentUnlocked(EFriendUnlockContent.ChangeBgm);
+
+    public bool IsFriendContentUnlocked(EFriendUnlockContent content)
+        => content != EFriendUnlockContent.None && _friendContents.Contains(content);
+
+    // A completed regular-first dialogue is already persisted per customer.
+    // Derive the contents from the SO so a saved unlock is sticky even if furniture is removed.
+    internal void RefreshFriendContentUnlocks(bool resetInstruments = false)
+    {
+        if (_friendContentSources == null)
+            _friendContentSources = Resources.LoadAll<CCustomerSO>("SODatas/CustomerSO");
+
+        _friendContents.Clear();
+        foreach (CCustomerSO friend in _friendContentSources)
+            if (friend.IsSpecialCustomer && friend.CustomerID > 0 && friend.UnlockContent != EFriendUnlockContent.None
+                && CCustomerProgressStore.HasSeenRegularFirstDialogue(friend.CustomerID))
+                _friendContents.Add(friend.UnlockContent);
+
+        CSoundManager.Instance?.RefreshFriendInstrumentUnlocks(resetInstruments);
+    }
     internal int FurnitureRevision { get; private set; }
     private string _cafeOpenTrackId, _cafeClosedTrackId;
     private readonly HashSet<string> _purchasedCafeTrackIds = new HashSet<string>();
@@ -198,6 +222,7 @@ public class CGameManager : MonoBehaviour
             | EMachineAvailable.Tea | EMachineAvailable.Syrup
             | EMachineAvailable.SparklingWater | EMachineAvailable.SteamedMilk | EMachineAvailable.SparklingWaterMachine
             | EMachineAvailable.IcedTea | EMachineAvailable.FruitJuicer;
+        RefreshFriendContentUnlocks(true);
     }
 
     public bool TryReadSlot(int slot, IReadOnlyList<CMachineSlot> slots, out CSaveData data)
@@ -359,6 +384,7 @@ public class CGameManager : MonoBehaviour
         _storedMachines.Clear();
         if (data.storedMachines != null) _storedMachines.AddRange(data.storedMachines);
         CCustomerProgressStore.Restore(data.customers);
+        RefreshFriendContentUnlocks(true);
         _furniture.Clear();
         foreach (CFurnitureSaveData owned in data.furniture)
         {
@@ -366,6 +392,8 @@ public class CGameManager : MonoBehaviour
             _furniture.Add(blocksEntrance ? new CFurnitureSaveData { id = owned.id } : owned);
         }
         RestoreGramophoneCollection(data);
+        Achievements.Restore(data.achievements, CurrentDay, _furniture.Exists(item => item.placed));
+        GrantAchievementRewards();
         FurnitureRevision++;
     }
 
@@ -387,7 +415,7 @@ public class CGameManager : MonoBehaviour
     internal bool TryBuyCafeTrack(string trackId)
     {
         CBusinessTrack track = CSoundManager.Instance?.FindCafeTrack(trackId);
-        if (FindFurniture(CCafeFurnitureRules.GramophoneId)?.placed != true || track == null
+        if (!IsBgmChangeUnlocked || FindFurniture(CCafeFurnitureRules.GramophoneId)?.placed != true || track == null
             || !track.IsValid || track.Price <= 0 || Balance < track.Price
             || !_purchasedCafeTrackIds.Add(track.Id)) return false;
 
@@ -399,7 +427,7 @@ public class CGameManager : MonoBehaviour
     internal bool TrySelectGramophoneTrack(EBackgroundSound phase, string trackId)
     {
         CSoundManager audio = CSoundManager.Instance;
-        if (FindFurniture(CCafeFurnitureRules.GramophoneId)?.placed != true
+        if (!IsBgmChangeUnlocked || FindFurniture(CCafeFurnitureRules.GramophoneId)?.placed != true
             || !OwnsCafeTrack(audio?.FindCafeTrack(trackId))
             || audio?.TrySelectCafeTrack(phase, trackId) != true) return false;
         if (phase == EBackgroundSound.CafeOpen) _cafeOpenTrackId = trackId;
@@ -412,7 +440,7 @@ public class CGameManager : MonoBehaviour
 
     internal bool TryBuyFurniture(CCafeFurnitureItem item)
     {
-        if (!CanManageFurniture || item == null || FindFurniture(item.Id) != null || Balance < item.Price)
+        if (!CanManageFurniture || item == null || item.RewardOnly || FindFurniture(item.Id) != null || Balance < item.Price)
             return false;
         _furniture.Add(new CFurnitureSaveData { id = item.Id });
         Balance -= item.Price;
@@ -427,6 +455,8 @@ public class CGameManager : MonoBehaviour
         int index = _furniture.FindIndex(candidate => candidate.id == item.Id);
         if (index < 0) return false;
         _furniture[index] = placement;
+        Achievements.RecordFurniture();
+        GrantAchievementRewards();
         SaveFurnitureChange();
         return true;
     }
@@ -438,6 +468,51 @@ public class CGameManager : MonoBehaviour
         _furniture[_furniture.IndexOf(owned)] = new CFurnitureSaveData { id = id };
         SaveFurnitureChange();
         return true;
+    }
+
+    // Reward ownership itself is persisted in the same furniture list, so repeated
+    // checks and restored saves cannot duplicate a completion reward.
+    private void GrantAchievementRewards()
+    {
+        if (Achievements.ManufactureComplete) GrantAchievementFurniture("reward-golden-cup");
+        if (Achievements.BusinessComplete) GrantAchievementFurniture("reward-honor-sign");
+        if (Achievements.MemoriesComplete) GrantAchievementFurniture("reward-friend-photo");
+        // The future challenge tab will grant reward-challenge-trophy.
+    }
+
+    internal bool GrantAchievementFurniture(string id)
+    {
+        if (CCafeFurnitureRules.Find(id)?.RewardOnly != true || FindFurniture(id) != null) return false;
+        _furniture.Add(new CFurnitureSaveData { id = id });
+        FurnitureRevision++;
+        return true;
+    }
+
+    internal void RecordManufacturedDrink(CDrinkSO drink, int bounceCount, bool firstFinishOfShot)
+    {
+        if (!CanMakeDrinks) return;
+        Achievements.RecordManufacture(drink, bounceCount, firstFinishOfShot);
+        GrantAchievementRewards();
+    }
+
+    internal void RefreshFriendAchievements()
+    {
+        Achievements.RefreshFriends();
+        GrantAchievementRewards();
+    }
+
+    internal void RecordFriendTalk()
+    {
+        Achievements.RecordTalk();
+        RefreshFriendAchievements();
+        SaveCheckpoint();
+    }
+
+    internal void RecordBandEnsemble()
+    {
+        if (!CanMakeDrinks || Achievements.EnsembleComplete) return;
+        Achievements.RecordEnsemble();
+        GrantAchievementRewards();
     }
 
     private void SaveFurnitureChange()
@@ -467,6 +542,7 @@ public class CGameManager : MonoBehaviour
             storedMachines = new List<MachineSaveData>(_storedMachines),
             customers = CCustomerProgressStore.Capture(),
             furniture = new List<CFurnitureSaveData>(_furniture),
+            achievements = Achievements.Capture(),
             cafeOpenTrackId = _cafeOpenTrackId,
             cafeClosedTrackId = _cafeClosedTrackId,
             purchasedCafeTrackIds = new List<string>(_purchasedCafeTrackIds)
@@ -755,6 +831,8 @@ public class CGameManager : MonoBehaviour
         DailyRevenue += reward;
         Balance += reward;
         ServedOrders++;
+        Achievements.RecordServe(reward, ServedOrders);
+        GrantAchievementRewards();
         if (tutorialServe && !IsWaitingForTutorialServe) StartBusinessClock();
 
         if (!IsFeverUnlocked || feverActive || !IsTakingOrders) return;
@@ -769,6 +847,8 @@ public class CGameManager : MonoBehaviour
         _feverCharge = 0;
         FeverStartedAt = Time.timeAsDouble;
         _feverDeadline = FeverStartedAt + FeverSettings.Duration;
+        Achievements.RecordFever();
+        GrantAchievementRewards();
         CSoundManager.Instance?.PlaySE(EEffectSound.FeverStart);
         return true;
     }
@@ -788,6 +868,8 @@ public class CGameManager : MonoBehaviour
         _orderDeadline = 0d;
         _closeDeadline = 0d;
         ResetFever();
+        Achievements.RecordDay(CompletedStoryDays);
+        GrantAchievementRewards();
         SaveCheckpoint();
     }
 

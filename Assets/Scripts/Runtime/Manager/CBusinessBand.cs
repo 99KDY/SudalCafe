@@ -43,7 +43,7 @@ internal sealed class CBusinessBand
             source.loop = true;
             source.volume = 0f;
             _stems[(int)instrument] = source;
-            _enabled[(int)instrument] = true;
+            _enabled[(int)instrument] = false;
         }
     }
 
@@ -103,6 +103,16 @@ internal sealed class CBusinessBand
             if (_levels[i] == target) continue;
             _levels[i] = Mathf.MoveTowards(_levels[i], target, Time.unscaledDeltaTime / FadeDuration);
             stem.volume = _baseVolume * _gains[i] * _levels[i];
+        }
+
+        // The achievement refers to a real simultaneous stem mix, not enabled settings alone.
+        CGameManager manager = CGameManager.Instance;
+        if (manager != null && !manager.Achievements.EnsembleComplete && manager.CanMakeDrinks && now >= _start)
+        {
+            bool ensemble = _stems.Length == 4;
+            for (int i = 0; i < _stems.Length && ensemble; i++)
+                ensemble = _enabled[i] && _stems[i].clip != null && _stems[i].isPlaying && _levels[i] > .99f;
+            if (ensemble) manager.RecordBandEnsemble();
         }
     }
 

@@ -14,13 +14,66 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   _customerID: 58
   _customerName: "\ubc24\ud1a8"
+  _species: "\uACF0"
   _actorPrefab: {fileID: 3824165001757642831, guid: 80a6ec2e9c66b0f4d8910c01514a18b6, type: 3}
   _isSpecialCustomer: 1
-  _requiredAffinity: 2
+  _requiredAffinity: 30
   _customerLists:
-  - _customerDialogue:
-    _customerOrder: {fileID: 11400000, guid: 072064bf6ce595f459e17c352c86d24e, type: 2}
-  - _customerDialogue:
-    _customerOrder: {fileID: 11400000, guid: c415bc0b8db047a1b10d517d3bf9ed58, type: 2}
-  - _customerDialogue:
-    _customerOrder: {fileID: 11400000, guid: 2e012efef173fb946953d3d1fd5a91ac, type: 2}
+  - _customerDialogue: "\uc6b0\uc720 \uac70\ud488\uc774 \ud3ed\uc2e0\ud558\uac8c \uc62c\ub77c\uac04 \ucee4\ud53c \ud55c \uc794! \uac70\ud488\uc774 \uc5bc\ub9c8\ub098 \uc624\ub798 \ubc84\ud2f0\ub294\uc9c0 \ub9de\ud600 \ubcfc\uae4c?"
+    _customerOrder: {fileID: 11400000, guid: 12544c8ef82f148449fe8bdb191b6d31, type: 2}
+  - _customerDialogue: "\ubc14\ub098\ub098\ub791 \uc6b0\uc720\ub97c \uc11e\uc5b4 \uc918. \uba38\ub9ac \uc4f0\ub294 \ub0a0\uc5d4 \ub2ec\ucf64\ud55c \uac78 \ub9c8\uc154\uc57c\uc9c0!"
+    _customerOrder: {fileID: 11400000, guid: 73de5033c4f238a4c81afbbaa07c2f53, type: 2}
+  - _customerDialogue: "\uc544\uc774\uc2a4\ud2f0\uc5d0 \ub808\ubaac\uc744 \ub123\uc5b4 \uc918! \uc5bc\ub9c8\ub098 \uc0c1\ud07c\ud574\uc9c8\uc9c0 \uad81\uae08\ud558\ub124."
+    _customerOrder: {fileID: 11400000, guid: 2293e890149859f48aed747f978ba271, type: 2}
+  - _customerDialogue: "\ub538\uae30 \uc6b0\uc720\uc5d0 \ud718\ud551\uae4c\uc9c0 \uc5b9\uc5b4 \uc918! \uc624\ub298\uc740 \uc880 \uc5b4\ub824\uc6b4 \uac78\ub85c \uace8\ub77c \ubd24\uc5b4."
+    _customerOrder: {fileID: 11400000, guid: 61bbc09b0c9b4a98a9acade1ba98e496, type: 2}
+  - _customerDialogue: "\ud64d\ucc28\uc5d0 \uc6b0\uc720\ub97c \uc11e\uace0 \uc704\uc5d0 \ud718\ud551\ub3c4 \uc5b9\uc5b4 \uc918. \uc774\ubc88\uc5d4 \uc131\uacf5\ud560 \ub54c\uae4c\uc9c0 \uc751\uc6d0\ud560\uac8c!"
+    _customerOrder: {fileID: 11400000, guid: 3774656e507a48149cd0359086309463, type: 2}
+  _lingeringDialogue: []
+  _lingeringDialogueOptions:
+  - _lines:
+    - "\uc798 \ub9c8\uc168\uc5b4! \ub2e4\uc74c\uc5d4 \ubb58 \uace8\ub77c \ubcfc\uae4c?"
+    _requiredServedDrink: {fileID: 0}
+    _requiresHeardPerformance: 0
+  - _lines:
+    - "\uc624\ub298\uc740 \ub0b4 \uc608\uc0c1\ubcf4\ub2e4 \ube68\ub9ac \ub098\uc654\ub124. \ud558\ud558!"
+    _requiredServedDrink: {fileID: 0}
+    _requiresHeardPerformance: 0
+  - _lines:
+    - "\uc74c, \uc774\uac70 \ub9c8\uc2dc\ub2c8 \uba38\ub9ac\uac00 \uc798 \ub3cc\uc544\uac00\ub294 \uae30\ubd84\uc778\ub370?"
+    _requiredServedDrink: {fileID: 0}
+    _requiresHeardPerformance: 0
+  _affinityReachedDialogue:
+  - "\uc5ec\uc6b8\uc544, \ub108\ub791 \uc788\uc73c\uba74 \ub9e4\uc77c \uc0c8\ub85c\uc6b4 \uac78 \uc2dc\ub3c4\ud574 \ubcf4\uac8c \ub418\ub294 \uac83 \uac19\uc544."
+  - "\uc55e\uc73c\ub85c \uc790\uc8fc \ub180\ub7ec \uc640\ub3c4 \ub418\uc9c0? \uc774\ubc88\uc5d4 \ub0b4\uac00 \uc7ac\ubbf8\uc788\ub294 \uac78 \uc900\ube44\ud574 \uc62c\uac8c!"
+  _regularFirstDialogue:
+  - "\uccb4\uc2a4\ud310\ub3c4 \uc788\uaca0\ub2e4, \ud55c \uc218 \ub458\ub798? \ub0b4\uac00 \uba3c\uc800 \ub458\uac8c!"
+  - "\uc774\uaca8\ub3c4 \uc88b\uace0 \uc838\ub3c4 \uc88b\uc544. \ub2e4\uc74c \ud310\uc774 \ub354 \uc7ac\ubbf8\uc788\uc5b4\uc9c8 \ud14c\ub2c8\uae4c."
+  _firstPerformanceDialogue: []
+  _regularRepeatDialogue:
+  - _lines:
+    - "\uc624\ub298\uc740 \ub0b4\uac00 \uc774\uae38 \uac83 \uac19\uc740\ub370? \u2026\uc5b4\uc81c\ub3c4 \uadf8\ub807\uac8c \ub9d0\ud588\uc5c8\ub098?"
+    _requiredServedDrink: {fileID: 0}
+    _requiresHeardPerformance: 0
+  - _lines:
+    - "\ucef5\uc774 \uc5b4\ub514\ub85c \uac08\uc9c0 \ub9de\ud600 \ubcf4\uace0 \uc788\uc5c8\uc5b4. \uc0dd\uac01\ubcf4\ub2e4 \uc5b4\ub835\ub124!"
+    _requiredServedDrink: {fileID: 0}
+    _requiresHeardPerformance: 0
+  - _lines:
+    - "\uccb4\uc2a4\ub3c4 \uc74c\ub8cc \ub9cc\ub4e4\uae30\ub3c4, \uac00\ub054\uc740 \ub3cc\uc544\uac00\ub294 \uae38\uc774 \uc815\ub2f5\uc774\ub354\ub77c."
+    _requiredServedDrink: {fileID: 0}
+    _requiresHeardPerformance: 0
+  - _lines:
+    - "\ubc14\ub098\ub098 \uc6b0\uc720\ub97c \ub9c8\uc2dc\uba74 \uc791\uc804\uc774 \uc138 \ubc30\ub294 \uc798 \ub5a0\uc624\ub974\ub294 \uae30\ubd84\uc774\uc57c!"
+    _requiredServedDrink: {fileID: 11400000, guid: 73de5033c4f238a4c81afbbaa07c2f53, type: 2}
+    _requiresHeardPerformance: 0
+  - _lines:
+    - "\ub538\uae30 \ud06c\ub9bc\ub77c\ub5bc \ub9cc\ub4e4\uae30 \uc131\uacf5! \uc774\ubc88 \ub0b4\uae30\ub294 \ub124 \uc2b9\ub9ac\ub124."
+    _requiredServedDrink: {fileID: 11400000, guid: 61bbc09b0c9b4a98a9acade1ba98e496, type: 2}
+    _requiresHeardPerformance: 0
+  - _lines:
+    - "\ud2c0\ub838\uc744 \ub54c\ub9cc\ud07c \uc7ac\ubbf8\uc788\ub294 \uc21c\uac04\ub3c4 \uc5c6\ub2e4\ub2c8\uae4c. \ubab0\ub790\ub358 \uac78 \ud558\ub098 \ubc30\uc6e0\uc796\uc544!"
+    _requiredServedDrink: {fileID: 0}
+    _requiresHeardPerformance: 0
+  _preferredFurnitureId: chess-table
+  _unlockContent: 0

@@ -566,7 +566,7 @@ public class CShootingManager : MonoBehaviour
 
     private void Update()
     {
-        if (CCafeRecipeBookUI.BlocksGameplayInput)
+        if ((CCafeRecipeBookUI.BlocksGameplayInput || CCafeFriendNotebookUI.BlocksGameplayInput || CCafeAchievementBoardUI.BlocksGameplayInput))
         {
             if (_finishedDrinks != null && _finishedDrinks.IsDragging) CancelPointerInput();
             return;
@@ -755,7 +755,7 @@ public class CShootingManager : MonoBehaviour
     public void ResetFromUI()
     {
         if (!isActiveAndEnabled || _managingMachines || _cup == null || IsSinking
-            || CAudioSettingsUI.BlocksGameplayInput || CCafeRecipeBookUI.BlocksGameplayInput) return;
+            || CAudioSettingsUI.BlocksGameplayInput || (CCafeRecipeBookUI.BlocksGameplayInput || CCafeFriendNotebookUI.BlocksGameplayInput || CCafeAchievementBoardUI.BlocksGameplayInput)) return;
 
         if (_machinePlacementUI != null) _machinePlacementUI.Close();
         CancelPointerInput();

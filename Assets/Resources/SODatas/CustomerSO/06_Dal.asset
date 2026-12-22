@@ -17,8 +17,6 @@ MonoBehaviour:
   _customerPrefab: {fileID: 0}
   _isSpecialCustomer: 0
   _customerLists:
-  - _customerDialogue: "\uc6b0\uc720 \uc11e\uc740 \ucee4\ud53c\uc5d0 \ucd08\ucf5c\ub9bf\ub3c4 \uc870\uae08 \ub123\uc5b4 \uc8fc\uc138\uc694. \uC704\uC5D0 \uD718\uD551\uB3C4 \uC62C\uB824 \uC8FC\uC138\uC694."
-    _customerOrder: {fileID: 11400000, guid: 2e012efef173fb946953d3d1fd5a91ac, type: 2}
   - _customerDialogue:
     _customerOrder: {fileID: 11400000, guid: 072064bf6ce595f459e17c352c86d24e, type: 2}
   - _customerDialogue:
@@ -27,7 +25,11 @@ MonoBehaviour:
     _customerOrder: {fileID: 11400000, guid: fdaf54d7d7e2d1c4e9e0115e787f78bb, type: 2}
   - _customerDialogue:
     _customerOrder: {fileID: 11400000, guid: 8a21725d329376a49b0f7b2cd585ddf1, type: 2}
+  - _customerDialogue: "\uc6b0\uc720 \uc11e\uc740 \ucee4\ud53c\uc5d0 \ucd08\ucf5c\ub9bf\ub3c4 \uc870\uae08 \ub123\uc5b4 \uc8fc\uc138\uc694. \uC704\uC5D0 \uD718\uD551\uB3C4 \uC62C\uB824 \uC8FC\uC138\uC694."
+    _customerOrder: {fileID: 11400000, guid: 2e012efef173fb946953d3d1fd5a91ac, type: 2}
   - _customerDialogue:
-    _customerOrder: {fileID: 11400000, guid: 3132e06352284e0783a47c3dc2d8351b, type: 2}
+    _customerOrder: {fileID: 11400000, guid: 73de5033c4f238a4c81afbbaa07c2f53, type: 2}
   - _customerDialogue:
-    _customerOrder: {fileID: 11400000, guid: 9d6792437f66496c8289cd6e4d40b1c9, type: 2}
+    _customerOrder: {fileID: 11400000, guid: 3adce39e5e277ec4e9ad7f4a9b1c6d63, type: 2}
+  - _customerDialogue:
+    _customerOrder: {fileID: 11400000, guid: 3774656e507a48149cd0359086309463, type: 2}

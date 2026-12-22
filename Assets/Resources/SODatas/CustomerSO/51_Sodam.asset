@@ -14,61 +14,66 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   _customerID: 51
   _customerName: "\uc18c\ub2f4"
+  _species: "\uACE0\uC591\uC774"
   _mainColor: {r: 0.61960787, g: 0.78039217, b: 0.7411765, a: 1}
   _actorPrefab: {fileID: 7197975615796728634, guid: 23cdcd58d310409cb0d7df14194195f1, type: 3}
   _isSpecialCustomer: 1
-  _requiredAffinity: 2
+  _requiredAffinity: 15
   _preferredFurnitureId: piano
   _customerLists:
-  - _customerDialogue: "\uac70\ud488\uc740 \ube7c\uace0, \uc6b0\uc720\ub97c \uc11e\uc740 \ubd80\ub4dc\ub7ec\uc6b4 \ucee4\ud53c\ub85c \ubd80\ud0c1\ud574\uc694."
-    _customerOrder: {fileID: 11400000, guid: fdaf54d7d7e2d1c4e9e0115e787f78bb, type: 2}
-  - _customerDialogue: "\uc9c4\ud55c \ucee4\ud53c\uc5d0 \ubb3c\uc744 \uc11e\uc5b4\uc11c \ubd80\ub4dc\ub7fd\uac8c \ub9c8\uc2dc\uace0 \uc2f6\uc5b4\uc694."
+  - _customerDialogue: "\uc624\ub298\uc740 \ucee4\ud53c \ubcf8\uc5f0\uc758 \ub9db\ub9cc \uc990\uae30\uace0 \uc2f6\ub124\uc694. \uc9c4\ud558\uac8c \ud55c \uc794 \ubd80\ud0c1\ub4dc\ub824\uc694."
+    _customerOrder: {fileID: 11400000, guid: 6b3d39b6d7bd01844b872c7d752bd581, type: 2}
+  - _customerDialogue: "\ucee4\ud53c\uc5d0 \ubb3c\ub9cc \ub354\ud574\uc11c \uc8fc\uc138\uc694. \uc624\ub798 \ub450\uace0 \ub9c8\uc2dc\ub824\uace0\uc694."
     _customerOrder: {fileID: 11400000, guid: 772fc9978b57c5d4981a492af9559f3d, type: 2}
-  - _customerDialogue: "\uc624\ub298\uc740 \ucee4\ud53c\uc5d0 \ubb3c \ub300\uc2e0 \ud1a1 \uc3d8\ub294 \ud0c4\uc0b0\uc744 \ub123\uc5b4 \uc8fc\uc138\uc694."
+  - _customerDialogue: "\ucee4\ud53c\uc5d0 \ud0c4\uc0b0\uc218\ub97c \ub354\ud574 \uc8fc\uc2e4\ub798\uc694? \ud1a1\ud1a1 \ud130\uc9c0\ub294 \uc18c\ub9ac\uac00 \uc88b\uac70\ub4e0\uc694."
     _customerOrder: {fileID: 11400000, guid: 49ef0d19e066f74418ee2660117f4148, type: 2}
-  - _customerDialogue:
+  - _customerDialogue: "\ub530\ub73b\ud558\uac8c \uac70\ud488\uc744 \ub0b8 \uc6b0\uc720\ub97c \ucee4\ud53c\uc5d0 \uc11e\uc5b4 \uc8fc\uc138\uc694."
     _customerOrder: {fileID: 11400000, guid: 12544c8ef82f148449fe8bdb191b6d31, type: 2}
+  - _customerDialogue: "\uc624\ub298\uc740 \ucee4\ud53c \ub300\uc2e0 \ud5a5\uae0b\ud55c \ud64d\ucc28 \ud55c \uc794 \ubd80\ud0c1\ub4dc\ub824\uc694."
+    _customerOrder: {fileID: 11400000, guid: bddd6b769f0441c4870d76671c80848c, type: 2}
   _lingeringDialogueOptions:
   - _lines:
-    - "잠깐만 기다려 달라냥. 탄산 터지는 소리 듣고 있었다냥. …이제 말해도 된다냥."
-    _requiredServedDrink: {fileID: 11400000, guid: 49ef0d19e066f74418ee2660117f4148, type: 2}
-    _requiresHeardPerformance: 0
-  - _lines:
-    - "고맙다냥. 잔은 여기 두면 된다냥. 손잡이는 이쪽으로 돌려 놓는 게 편하다냥"
+    - "\uc798 \ub9c8\uc2e4\uac8c\uc694. \ucef5 \ub0b4\ub824\ub193\ub294 \uc18c\ub9ac\ub3c4 \ucc38 \ub4e3\uae30 \uc88b\ub124\uc694."
     _requiredServedDrink: {fileID: 0}
     _requiresHeardPerformance: 0
   - _lines:
-    - "창가가 조용해서 여기 앉아다냥. 잠깐 있다 갈 거다냥."
+    - "\ud6c4\uc6b0, \ud5a5\uc774 \uc88b\ub124\uc694. \uc7a0\uc2dc\ub9cc \ub354 \uc990\uae30\ub2e4 \uac08\uac8c\uc694."
+    _requiredServedDrink: {fileID: 0}
+    _requiresHeardPerformance: 0
+  - _lines:
+    - "\uc5ec\uae30\ub294 \uc774\uc0c1\ud558\uac8c \uc2dc\ub044\ub7ec\uc6b4 \uc18c\ub9ac\ub3c4 \ub4e3\uae30 \ud3b8\ud558\ub124\uc694."
     _requiredServedDrink: {fileID: 0}
     _requiresHeardPerformance: 0
   _affinityReachedDialogue:
-  - "창가에 피아노 한 대 있으면 좋겠다냥. 여울씨가 치는 거 들으면 커피 한 잔 더 시킬지도 모르겠다냥."
+  - "\uc774 \uce74\ud398\uc758 \uc18c\ub9ac\uc5d0 \uc774\uc81c \uc81c\ubc95 \uc775\uc219\ud574\uc84c\uc5b4\uc694. \ubb3c\uc18c\ub9ac\ub3c4, \ucee4\ud53c \ub0b4\ub9ac\ub294 \uc18c\ub9ac\ub3c4\uc694."
+  - "\ud639\uc2dc \ud53c\uc544\ub178\ub97c \ud55c \ub300 \ub193\uc544 \uc8fc\uc2e4 \uc218 \uc788\uc744\uae4c\uc694? \uc5ec\uae30\uc5d0 \uc81c \uc18c\ub9ac\ub3c4 \uc870\uae08 \ubcf4\ud0dc\uace0 \uc2f6\uc5b4\uc11c\uc694."
   _regularFirstDialogue:
-  - "피아노 진따 들여놨다냥. 첫 곡은 내가 들어도 되냥?"
-  _firstPerformanceDialogue:
-  - "방금 곡 마음에 들었다냥. 여기 팁이다냥. 꼬리로 박자 맞춘 건 못 본 걸로 해 달라냥."
+  - "\uc815\ub9d0 \ud53c\uc544\ub178\ub97c \ub450\uc168\ub124\uc694. \ubd80\ud0c1\ub4dc\ub9b0 \uc81c\uac00 \ub2e4 \uae30\uc058\ub124\uc694."
+  - "\uc81c\uac00 \uc5f0\uc8fc\ud560 \ub54c\ub294 \ud3c9\uc18c\ucc98\ub7fc \uc601\uc5c5\ud558\uc138\uc694. \uad00\ub78c\ub8cc\ub294 \uc548 \ubc1b\uc744 \ud14c\ub2c8\uae4c\uc694."
+  _firstPerformanceDialogue: []
   _regularRepeatDialogue:
   - _lines:
-    - "이 곡 한 번만 더 쳐 달라냥. 아직 잔이 반이나 남았다냥."
+    - "\uc624\ub298\uc740 \uc5b4\ub5a4 \uace1\uc744 \uccd0\ubcfc\uae4c\uc694? \uc5ec\uc6b8 \uc528\uac00 \uace8\ub77c\uc8fc\uba74 \uadf8\ub300\ub85c \uccd0\ubcfc\uac8c\uc694."
     _requiredServedDrink: {fileID: 0}
-    _requiresHeardPerformance: 1
+    _requiresHeardPerformance: 0
   - _lines:
-    - "오늘 거품 되게 폭신하다냥. …수염에 묻은 건 못 본걸로 해달라냥."
+    - "\uc5ec\uc6b8 \uc528\uac00 \ucef5\uc744 \ud295\uae30\ub294 \uc18c\ub9ac\ub97c \ub530\ub77c \ubc15\uc790\ub97c \uc138\uc5b4 \ubd24\uc5b4\uc694. \uaf64 \ubd88\uaddc\uce59\ud558\uc2dc\ub354\uad70\uc694."
+    _requiredServedDrink: {fileID: 0}
+    _requiresHeardPerformance: 0
+  - _lines:
+    - "\uc81c\uac00 \ubc29\uae08 \uadc0\ub97c \uc6c0\uc9c1\uc600\ub2e4\uace0\uc694? \uae30\ubd84 \ud0d3\uc77c \uac70\uc608\uc694. \uc544\ub9c8\ub3c4\uc694."
+    _requiredServedDrink: {fileID: 0}
+    _requiresHeardPerformance: 0
+  - _lines:
+    - "\uc774 \uc18c\ub9ac \ub4e4\ub9ac\uc138\uc694? \uc544\uc8fc \uc791\uc740 \ubc15\uc218 \uc18c\ub9ac \uac19\uc9c0 \uc54a\ub098\uc694?"
+    _requiredServedDrink: {fileID: 11400000, guid: 49ef0d19e066f74418ee2660117f4148, type: 2}
+    _requiresHeardPerformance: 0
+  - _lines:
+    - "\uac70\ud488\uc774 \ucc38 \ubd80\ub4dc\ub7fd\ub124\uc694. \uc624\ub298 \uc5f0\uc8fc\ub3c4 \uc774 \uc815\ub3c4\ub85c \ubd80\ub4dc\ub7ec\uc6b0\uba74 \uc88b\uaca0\uc5b4\uc694."
     _requiredServedDrink: {fileID: 11400000, guid: 12544c8ef82f148449fe8bdb191b6d31, type: 2}
     _requiresHeardPerformance: 0
   - _lines:
-    - "여울씨는 쉬는 날에도 피아노 치냥? 손님 없을 때 무슨 곡 치는지 궁금하다냥."
+    - "\uc624\ub298 \uc601\uc5c5\ub3c4 \uc218\uace0 \ub9ce\uc73c\uc168\uc5b4\uc694. \uc7a0\uae50 \uc26c\uc5c8\ub2e4 \uac00\uc138\uc694. \uc774\ubc88\uc5d0\ub294 \uc190\ub2d8 \ub9d0\uace0 \uad00\uac1d\uc73c\ub85c\uc694."
     _requiredServedDrink: {fileID: 0}
     _requiresHeardPerformance: 0
-  - _lines:
-    - "방금 끝나고 손을 한참 건반에 올려놓고 있었다냥. 다음 음 나올까 봐 나도 잔 안 내려놨다냥."
-    _requiredServedDrink: {fileID: 0}
-    _requiresHeardPerformance: 1
-  - _lines:
-    - "오늘 아메리카노 향 좋다냥. 한 모금 마시려고 들었다가 코부터 가까이 갔다냥."
-    _requiredServedDrink: {fileID: 11400000, guid: 772fc9978b57c5d4981a492af9559f3d, type: 2}
-    _requiresHeardPerformance: 0
-  - _lines:
-    - "탄산 소리 듣고 있었는데 꼬리까지 움직였다냥. 둘 다 들킨 건 좀 억울하다냥."
-    _requiredServedDrink: {fileID: 11400000, guid: 49ef0d19e066f74418ee2660117f4148, type: 2}
-    _requiresHeardPerformance: 0
+  _unlockContent: 4

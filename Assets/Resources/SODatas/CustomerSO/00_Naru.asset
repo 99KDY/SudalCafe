@@ -20,19 +20,15 @@ MonoBehaviour:
   - _customerDialogue: "\uc7a0\uae50 \ubaa9 \uc880 \ucd95\uc774\uac8c \ub9d1\uc740 \ubb3c \ud55c \uc794 \uc8fc\uc138\uc694."
     _customerOrder: {fileID: 11400000, guid: 072064bf6ce595f459e17c352c86d24e, type: 2}
   - _customerDialogue:
-    _customerOrder: {fileID: 11400000, guid: 18b8546863364091af394cbe0cfbe738, type: 2}
+    _customerOrder: {fileID: 11400000, guid: 6b3d39b6d7bd01844b872c7d752bd581, type: 2}
+  - _customerDialogue:
+    _customerOrder: {fileID: 11400000, guid: 60170cf575da41dab20051efacd1b133, type: 2}
   - _customerDialogue: "\uc309\uc2f8\ub984\ud55c \ucd08\ub85d\ube5b \ub9d0\ucc28\uc5d0 \uc6b0\uc720\ub97c \uc11e\uc5b4 \uc8fc\uc138\uc694."
     _customerOrder: {fileID: 11400000, guid: 814192925021e264cb929b4cd2aa98fa, type: 2}
   - _customerDialogue:
-    _customerOrder: {fileID: 11400000, guid: 60170cf575da41dab20051efacd1b133, type: 2}
-  - _customerDialogue:
-    _customerOrder: {fileID: 11400000, guid: 8a21725d329376a49b0f7b2cd585ddf1, type: 2}
+    _customerOrder: {fileID: 11400000, guid: 18b8546863364091af394cbe0cfbe738, type: 2}
   - _customerDialogue:
     _customerOrder: {fileID: 11400000, guid: 9d6792437f66496c8289cd6e4d40b1c9, type: 2}
-  - _customerDialogue:
-    _customerOrder: {fileID: 11400000, guid: bddd6b769f0441c4870d76671c80848c, type: 2}
-  - _customerDialogue:
-    _customerOrder: {fileID: 11400000, guid: 4153d109c98544ac9a9849e4a3a957ba, type: 2}
   - _customerDialogue: ""
     _customerOrder: {fileID: 11400000, guid: d3b1d0c8a8ac91a469793e2c019a67c1, type: 2}
   - _customerDialogue: ""

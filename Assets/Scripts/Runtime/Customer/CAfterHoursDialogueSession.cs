@@ -9,6 +9,7 @@ public sealed class CAfterHoursDialogueSession
 
     public bool IsDialogueOpen => _activeCustomer != null;
     public string Speaker => _activeCustomer != null ? _activeCustomer.CustomerData.CustomerName : "";
+    internal EFriendUnlockContent UnlockContent => _activeCustomer?.CustomerData?.UnlockContent ?? EFriendUnlockContent.None;
     public string Line => IsDialogueOpen ? _lines[_lineIndex] : "";
     public bool IsLastLine => IsDialogueOpen && _lineIndex == _lines.Count - 1;
 

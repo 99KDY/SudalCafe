@@ -16,7 +16,7 @@ public class CCustomerSOEditor : Editor
         }
 
         DrawPropertiesExcluding(data, "m_Script", "_requiredAffinity", "_firstAfterHoursDialogue", "_repeatAfterHoursDialogue",
-            "_regularCustomerReward", "_preferredFurnitureId", "_lingeringDialogue", "_lingeringDialogueOptions",
+            "_regularCustomerReward", "_unlockContent", "_preferredFurnitureId", "_lingeringDialogue", "_lingeringDialogueOptions",
             "_affinityReachedDialogue", "_regularFirstDialogue", "_firstPerformanceDialogue", "_regularRepeatDialogue");
 
         var isSpecialCustomer = data.FindProperty("_isSpecialCustomer");
@@ -24,9 +24,13 @@ public class CCustomerSOEditor : Editor
         {
             EditorGUILayout.PropertyField(data.FindProperty("_requiredAffinity"));
             EditorGUILayout.PropertyField(data.FindProperty("_preferredFurnitureId"), new GUIContent("선호 가구 ID", "예: bookshelf, piano"));
-            EditorGUILayout.PropertyField(data.FindProperty("_firstAfterHoursDialogue"));
-            EditorGUILayout.PropertyField(data.FindProperty("_repeatAfterHoursDialogue"));
-            EditorGUILayout.PropertyField(data.FindProperty("_regularCustomerReward"));
+            var furniture = data.FindProperty("_preferredFurnitureId");
+            if (furniture.hasMultipleDifferentValues || string.IsNullOrWhiteSpace(furniture.stringValue))
+            {
+                EditorGUILayout.PropertyField(data.FindProperty("_firstAfterHoursDialogue"));
+                EditorGUILayout.PropertyField(data.FindProperty("_repeatAfterHoursDialogue"));
+            }
+            EditorGUILayout.PropertyField(data.FindProperty("_unlockContent"), new GUIContent("해금 콘텐츠", "최대 호감도 및 선호 가구 설치 후 단골 첫 대화 완료 시 해금"));
             EditorGUILayout.PropertyField(data.FindProperty("_lingeringDialogue"), new GUIContent("낮은 호감도 (무작위)"), true);
             EditorGUILayout.PropertyField(data.FindProperty("_lingeringDialogueOptions"), new GUIContent("낮은 호감도 후보 (음료 조건)"), true);
             EditorGUILayout.PropertyField(data.FindProperty("_affinityReachedDialogue"), new GUIContent("가구 요청 (순서대로)"), true);

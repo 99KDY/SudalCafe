@@ -241,6 +241,7 @@ public class CAudioSettingsUI : MonoBehaviour
     {
         if (_soundManager == null) return;
         EBandInstrument instrument = BandInstruments[index];
+        if (!_soundManager.IsBandInstrumentUnlocked(instrument)) return;
         _soundManager.SetBandInstrumentEnabled(instrument, !_soundManager.IsBandInstrumentEnabled(instrument));
         RefreshBandButtons();
     }
@@ -251,8 +252,10 @@ public class CAudioSettingsUI : MonoBehaviour
         {
             Button button = _bandButtons[i];
             if (button == null) continue;
+            bool unlocked = _soundManager?.IsBandInstrumentUnlocked(BandInstruments[i]) == true;
             bool enabled = _soundManager?.IsBandInstrumentEnabled(BandInstruments[i]) == true;
-            if (_bandLabels[i] != null) _bandLabels[i].text = BandNames[i] + (enabled ? " 켬" : " 끔");
+            button.interactable = unlocked;
+            if (_bandLabels[i] != null) _bandLabels[i].text = BandNames[i] + (!unlocked ? " 미해금" : enabled ? " 켬" : " 끔");
             if (button.image != null)
                 button.image.color = enabled ? new Color32(205, 238, 210, 255) : Color.white;
         }

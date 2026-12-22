@@ -14,13 +14,66 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   _customerID: 56
   _customerName: "\ubabd\uae00"
+  _species: "\uD310\uB2E4"
   _actorPrefab: {fileID: 8830909610721549918, guid: a683996c424d7a04ca85be81c31751fa, type: 3}
   _isSpecialCustomer: 1
-  _requiredAffinity: 2
+  _requiredAffinity: 15
   _customerLists:
-  - _customerDialogue:
-    _customerOrder: {fileID: 11400000, guid: 60170cf575da41dab20051efacd1b133, type: 2}
-  - _customerDialogue:
+  - _customerDialogue: "\uc624\ub298\uc740 \uc6b0\uc720\ub9cc \ub530\ub73b\ud558\uac8c \ub370\uc6cc \uc904\ub798?"
+    _customerOrder: {fileID: 11400000, guid: 8a21725d329376a49b0f7b2cd585ddf1, type: 2}
+  - _customerDialogue: "\ucee4\ud53c\uc5d0 \uc6b0\uc720\ub97c \ub123\uc5b4\uc11c \ubd80\ub4dc\ub7fd\uac8c \ub9c8\uc2dc\uace0 \uc2f6\uc5b4."
+    _customerOrder: {fileID: 11400000, guid: fdaf54d7d7e2d1c4e9e0115e787f78bb, type: 2}
+  - _customerDialogue: "\ucd08\ub85d\ube5b \ub9d0\ucc28\uc5d0 \uc6b0\uc720\ub97c \uc11e\uc5b4 \uc918. \ubcf4\uace0\ub9cc \uc788\uc5b4\ub3c4 \uae30\ubd84\uc774 \uc88b\uc544\uc838."
     _customerOrder: {fileID: 11400000, guid: 814192925021e264cb929b4cd2aa98fa, type: 2}
-  - _customerDialogue:
-    _customerOrder: {fileID: 11400000, guid: 3132e06352284e0783a47c3dc2d8351b, type: 2}
+  - _customerDialogue: "\ud5a5\uae0b\ud55c \ud64d\ucc28\uc5d0 \uc6b0\uc720\ub97c \ub123\uc5b4 \uc904\ub798?"
+    _customerOrder: {fileID: 11400000, guid: c415bc0b8db047a1b10d517d3bf9ed58, type: 2}
+  - _customerDialogue: "\uc6b0\uc720\uc5d0 \ub538\uae30\ub97c \ub123\uc5b4 \uc918! \ubd84\ud64d\uc0c9 \uaf43\ucc98\ub7fc \uc608\uc058\uaca0\ub2e4."
+    _customerOrder: {fileID: 11400000, guid: 4a01f78fe3960e346bd4289f075c7380, type: 2}
+  _lingeringDialogue: []
+  _lingeringDialogueOptions:
+  - _lines:
+    - "\uace0\ub9c8\uc6cc! \uc11c\ub450\ub974\uc9c0 \uc54a\uace0 \ucc9c\ucc9c\ud788 \ub9c8\uc2e4\uac8c."
+    _requiredServedDrink: {fileID: 0}
+    _requiresHeardPerformance: 0
+  - _lines:
+    - "\uc5ec\uae30 \uc549\uc544 \uc788\uc73c\ub2c8\uae4c \ub9c8\uc74c\uc774 \ud3b8\uc548\ud574\uc9c0\ub124."
+    _requiredServedDrink: {fileID: 0}
+    _requiresHeardPerformance: 0
+  - _lines:
+    - "\uc624\ub298\ub3c4 \uc5f4\uc2ec\ud788 \uc77c\ud558\uace0 \uc788\uad6c\ub098. \ub108\ubb34 \ubb34\ub9ac\ud558\uc9c4 \ub9c8!"
+    _requiredServedDrink: {fileID: 0}
+    _requiresHeardPerformance: 0
+  _affinityReachedDialogue:
+  - "\ucc98\uc74c \uc654\uc744 \ub54c\ubcf4\ub2e4 \uce74\ud398\uac00 \ub9ce\uc774 \ub2ec\ub77c\uc84c\ub124. \uc5ec\uc6b8\uc774\uac00 \ub9e4\uc77c \uc870\uae08\uc529 \uac00\uafbc \ub355\ubd84\uc774\uaca0\uc9c0?"
+  - "\uc5ec\uae30\uc5d0 \uaf43\ubcd1 \ud558\ub098 \ub193\uc544 \ubcf4\uba74 \uc5b4\ub54c? \uc6b0\ub9ac \uac19\uc774 \uc790\ub77c\ub294 \uaf43\uc744 \uc9c0\ucf1c\ubcf4\uc790!"
+  _regularFirstDialogue:
+  - "\uaf43\ubcd1\uc744 \ub193\uc544 \uc92c\uad6c\ub098! \ub098\ub3c4 \uc5ec\uc6b8\uc774\ud55c\ud14c \uc120\ubb3c\uc744 \uc900\ube44\ud588\uc5b4."
+  - "\uc774\uac74 \uce74\ud398 \ub3c4\uc7a5\ud310\uc774\uc57c. \ub124\uac00 \ud574\ub0b8 \uc77c\ub4e4\uc744 \ud558\ub098\uc529 \uae30\ub85d\ud574 \ub450\uc790. \ub098\uc911\uc5d0 \ubcf4\uba74 \ubd84\uba85 \ubfcc\ub4ef\ud560 \uac70\uc57c!"
+  _firstPerformanceDialogue: []
+  _regularRepeatDialogue:
+  - _lines:
+    - "\uaf43\uc740 \uc5b4\uc81c\ub791 \ub611\uac19\uc544 \ubcf4\uc5ec\ub3c4 \ub9e4\uc77c \uc870\uae08\uc529 \uc790\ub77c\uace0 \uc788\ub300. \uc5ec\uc6b8\uc774\ub3c4 \ub9c8\ucc2c\uac00\uc9c0\uaca0\uc9c0?"
+    _requiredServedDrink: {fileID: 0}
+    _requiresHeardPerformance: 0
+  - _lines:
+    - "\uc788\uc796\uc544, \uc624\ub298\uc740 \ubcc4\uc77c \uc5c6\uc5c8\ub358 \ud558\ub8e8\ub77c\ub3c4 \ub3c4\uc7a5\uc744 \ucc0d\uace0 \uc2f6\uc744 \ub9cc\ud07c \uc88b\uc558\uc5b4."
+    _requiredServedDrink: {fileID: 0}
+    _requiresHeardPerformance: 0
+  - _lines:
+    - "\uc544\uc9c1 \ubabb \ud574\ub0b8 \uc77c\uc774 \uc788\ub2e4\uace0? \uadf8\ub7fc \ub0b4\uc77c\uc758 \uc990\uac70\uc6c0\uc774 \ub0a8\uc740 \uac70\ub124!"
+    _requiredServedDrink: {fileID: 0}
+    _requiresHeardPerformance: 0
+  - _lines:
+    - "\uc774 \ucd08\ub85d\uc0c9\uc744 \ubcf4\ub2c8\uae4c \uc0c8\ub85c \ub3cb\uc544\ub09c \uc78e\uc774 \uc0dd\uac01\ub098."
+    _requiredServedDrink: {fileID: 11400000, guid: 814192925021e264cb929b4cd2aa98fa, type: 2}
+    _requiresHeardPerformance: 0
+  - _lines:
+    - "\ubd84\ud64d\uc0c9 \uaf43\uc744 \ubcf4\uba74 \uc624\ub298 \ub9c8\uc2e0 \uc774 \uc74c\ub8cc\uac00 \uc0dd\uac01\ub0a0 \uac83 \uac19\uc544!"
+    _requiredServedDrink: {fileID: 11400000, guid: 4a01f78fe3960e346bd4289f075c7380, type: 2}
+    _requiresHeardPerformance: 0
+  - _lines:
+    - "\uc624\ub298\ub3c4 \uc798\ud588\uc5b4, \uc5ec\uc6b8\uc544. \ub124\uac00 \uc5bc\ub9c8\ub098 \uc5f4\uc2ec\ud788 \ud558\ub294\uc9c0 \ub098\ub294 \uc54c\uace0 \uc788\uc73c\ub2c8\uae4c."
+    _requiredServedDrink: {fileID: 0}
+    _requiresHeardPerformance: 0
+  _preferredFurnitureId: flower-vase
+  _unlockContent: 2
