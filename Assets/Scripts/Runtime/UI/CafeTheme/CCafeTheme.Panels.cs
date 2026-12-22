@@ -127,6 +127,8 @@ public sealed partial class CCafeTheme
 
         if (art != null)
             ApplySprite(image, art);
+        else
+            ForgetLocaleArt(image);
 
         image.enabled = art != null || keepVisible;
 
@@ -185,10 +187,7 @@ public sealed partial class CCafeTheme
             return;
 
         SetBackground(rect, art);
-        var label = rect.GetComponentInChildren<TMP_Text>(true);
-
-        if (label != null)
-            label.maxVisibleCharacters = 0;
+        HideLabel(rect.GetComponent<Image>());
 
         if (rect.TryGetComponent(out Button button))
         {
@@ -217,7 +216,14 @@ public sealed partial class CCafeTheme
         Fit(rect, centerX - size.x / 2, centerY - size.y / 2, size.x, size.y);
 
         if (tab != null)
-            LayoutDecoration(rect, "Sheet Title", tab, 0, 37.5f - height / 2, 468, 103);
+        {
+            // The Korean title art is drawn in the center of a wide transparent sheet.
+            // Its English blank tab has no transparent margin, so match the actual visible tab.
+            bool compactEnglish = CLocale.Language == "en" && !CanUseLocalePaper(tab) &&
+                (tab.StartsWith("Tab") || tab.StartsWith("Detail") || tab.StartsWith("Erase"));
+            LayoutDecoration(rect, "Sheet Title", tab, 0, 37.5f - height / 2,
+                compactEnglish ? 230 : 468, compactEnglish ? 50 : 103);
+        }
 
         if (close != null)
             LayoutButton(rect, close, "Cross", width / 2 - 46, 42 - height / 2, 38, 38);
@@ -289,11 +295,14 @@ public sealed partial class CCafeTheme
 
             SetBackground(row, selected == i ? "SaveLit" : "SaveBase");
 
-            LayoutLabel(row, "Index", -121, 0, 50, 27, 19, _COFFEE).text = i + "번";
+            LayoutLabel(row, "Index", -121, 0, 62, 27, 19, _COFFEE).text = string.Format(CLocale.Get("ui.theme.slot_index", "{0}번"), i);
             int separator = original.IndexOf('번');
-            string description = original.Substring(separator + 1).Replace("· 현재", "").Trim();
+            if (separator < 0) separator = original.IndexOf((char)('0' + i));
+            string currentMarker = CLocale.Get("ui.titlesaveslots.current", " · 현재");
+            bool isCurrent = original.Contains("· 현재") || original.Contains(currentMarker);
+            string description = original.Substring(separator + 1).Replace("· 현재", "").Replace(currentMarker, "").Trim();
             LayoutLabel(row, "Description", -9, 0, 169, 28, 18, _COFFEE).text = description;
-            LayoutLabel(row, "Current", 110, 0, 68, 26, 16, _RUST).text = original.Contains("· 현재") ? "현재" : "";
+            LayoutLabel(row, "Current", 110, 0, 68, 26, 16, _RUST).text = isCurrent ? CLocale.Get("ui.theme.slot_current", "현재") : "";
         }
 
         LayoutButton(panel, "Delete Selected Save", "SaveDelete", -142, 123, 113, 45);
@@ -303,14 +312,12 @@ public sealed partial class CCafeTheme
 
     private static int ReadSlotNumber(string caption)
     {
-        int end = caption.IndexOf('번');
-
-        if (end <= 0)
-            return 1;
-
-        int slot = caption[end - 1] - '0';
-
-        return CSaveManager.IsValidSlot(slot) ? slot : 1;
+        foreach (char ch in caption)
+        {
+            int slot = ch - '0';
+            if (CSaveManager.IsValidSlot(slot)) return slot;
+        }
+        return 1;
     }
 
     private static void LayoutDeletePrompt(Image image)
@@ -349,9 +356,9 @@ public sealed partial class CCafeTheme
         var who = tag.Find("Speaker").GetComponent<TMP_Text>();
         string speaker = who.text;
 
-        if (speaker == "소담" || speaker == "보리")
+        if (IsLocaleText(speaker, "소담") || IsLocaleText(speaker, "보리"))
         {
-            SetBackground(tag, speaker == "소담" ? "SodamName" : "BoriName");
+            SetBackground(tag, IsLocaleText(speaker, "소담") ? "SodamName" : "BoriName");
             who.maxVisibleCharacters = 0;
         }
 
@@ -368,12 +375,7 @@ public sealed partial class CCafeTheme
 
         var advance = (RectTransform)panel.Find("Advance");
         var label = advance.Find("Label").GetComponent<TMP_Text>();
-        string art = label.text switch
-        {
-            "다음 ›" => "AdvanceLine",
-            "마치기" => "EndLine",
-            _ => "Gold"
-        };
+        string art = IsLocaleText(label.text, "다음 ›") ? "AdvanceLine" : IsLocaleText(label.text, "마치기") ? "EndLine" : "Gold";
 
         LayoutButton(panel, "Advance", art, 318.5f, 37, 145, 47);
 
@@ -386,7 +388,7 @@ public sealed partial class CCafeTheme
     private static void LayoutUnlock(Image image)
     {
         var panel = image.rectTransform;
-        bool storyNotice = panel.Find("Title").GetComponent<TMP_Text>().text == "스토리 안내";
+        bool storyNotice = IsLocaleText(panel.Find("Title").GetComponent<TMP_Text>().text, "스토리 안내");
         LayoutPanel(image, "SheetUnlock", storyNotice ? "TabStory" : "TabUnlock", 426, 367);
         HideText(panel, "Category");
         LayoutLabel(panel, "Title", 0, -97.5f, 365, 42, 26, _INK).maxVisibleCharacters = storyNotice ? 0 : int.MaxValue;

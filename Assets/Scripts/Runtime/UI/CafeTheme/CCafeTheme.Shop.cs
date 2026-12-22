@@ -18,7 +18,7 @@ public sealed partial class CCafeTheme
 
         for (int i = 0; i < items.Length; i++)
         {
-            if (!items[i].RewardOnly && items[i].Name == title)
+            if (!items[i].RewardOnly && (items[i].Name == title || items[i].DisplayName == title))
                 return i;
         }
 
@@ -35,7 +35,7 @@ public sealed partial class CCafeTheme
         if (balanceBadge.gameObject.activeSelf)
             balanceBadge.gameObject.SetActive(false);
 
-        if (heading.text == "BGM 변경")
+        if (IsLocaleText(heading.text, "BGM 변경"))
         {
             LayoutPanel(image, "SheetDetail", "PlainTab", 520, 340, "Close");
             LayoutChild(panel, "Sheet Title", 0, -145, 206, 67);
@@ -56,9 +56,9 @@ public sealed partial class CCafeTheme
             return;
         }
 
-        bool shop = heading.text == "가구 상점";
-        bool inventory = heading.text == "가구 배치";
-        bool music = heading.text.StartsWith("축음기 ·");
+        bool shop = IsLocaleText(heading.text, "가구 상점");
+        bool inventory = IsLocaleText(heading.text, "가구 배치");
+        bool music = heading.text.StartsWith("축음기 ·") || heading.text.StartsWith("Gramophone ·");
 
         if (!shop && !inventory && !music)
         {
@@ -134,7 +134,7 @@ public sealed partial class CCafeTheme
                 int separator = purchase ? title.LastIndexOf('·') : -1;
 
                 if (!purchase)
-                    state = selected ? "선택됨" : unlocked ? "선택" : "미구매";
+                    state = selected ? CLocale.Get("ui.theme.track_selected", "선택됨") : unlocked ? CLocale.Get("ui.theme.track_select", "선택") : CLocale.Get("ui.theme.track_not_owned", "미구매");
 
                 else if (separator > 0 && separator < title.Length - 1)
                 {
@@ -188,13 +188,13 @@ public sealed partial class CCafeTheme
                 shop ? _MILK : _RUST);
 
             if (shop)
-                SetBackground(status, detail.text.Contains("구매 완료") ? "PriceBase" : "PriceLit");
+                SetBackground(status, IsLocaleText(detail.text, "구매 완료") ? "PriceBase" : "PriceLit");
 
             else
             {
                 status.GetComponent<Image>().color = Color.clear;
 
-                if (detail.text == "미구매")
+                if (IsLocaleText(detail.text, "미구매"))
                     detail.color = _HINT;
             }
 
@@ -232,7 +232,7 @@ public sealed partial class CCafeTheme
         LayoutLabel(tip, "Tooltip Effect", 0, 13, 643, 33, 15, _HINT);
         var help = LayoutLabel(panel, "Upgrade Help", 0, 148.5f, 650, 32, 16, _HINT);
         bool showHelp = tab == 0 && !tip.gameObject.activeSelf && !UnityEngine.Device.Application.isMobilePlatform;
-        help.text = showHelp ? "항목에 마우스를 올리면 다음 단계의 효과를 볼 수 있어요." : "";
+        help.text = showHelp ? CLocale.Get("ui.theme.upgrade_help", "항목에 마우스를 올리면 다음 단계의 효과를 볼 수 있어요.") : "";
         LayoutDecoration(panel, "Empty", tab == 1 ? "EmptySnack" : null, 0, 38, 356, 164);
 
         if (tab == 3)
@@ -301,7 +301,7 @@ public sealed partial class CCafeTheme
             var cost = LayoutLabel(item, "Cost", 0, 54, 89, 25, 16.7f, _MILK);
 
             if (cost.text == "—")
-                cost.text = "최고 단계";
+                cost.text = CLocale.Get("ui.theme.max_level", "최고 단계");
         }
     }
 }

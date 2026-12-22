@@ -150,12 +150,12 @@ public sealed partial class CCafeTheme
 
         var state = LayoutLabel(panel, "Menu Status", 0, height / 2 - 150, width - 60, 30, 18, _RUST);
 
-        if (state.text.Length == 0 || state.text.StartsWith("오늘 판매할 음료") || state.text == "판매할 음료를 선택해 주세요." ||
-            state.text == "음료를 한 가지 이상 선택해 주세요.")
-            state.text = picked > 0 ? "오늘 판매할 음료  " + picked + "종 선택" : "음료를 한 가지 이상 선택해 주세요.";
+        if (state.text.Length == 0 || state.text.StartsWith("오늘 판매할 음료") || state.text.StartsWith("Today\'s menu") ||
+            IsLocaleText(state.text, "판매할 음료를 선택해 주세요.") || IsLocaleText(state.text, "음료를 한 가지 이상 선택해 주세요."))
+            state.text = picked > 0 ? string.Format(CLocale.Get("ui.theme.menu_selected", "오늘 판매할 음료  {0}종 선택"), picked) : CLocale.Get("ui.theme.menu_choose_one", "음료를 한 가지 이상 선택해 주세요.");
 
         LayoutLabel(panel, "Test Menu Notice", 0, height / 2 - 123, width - 55, 26, 15, _HINT).text =
-            "현재 설치한 기계로 만들 수 있는 음료 중에서 선택할 수 있어요.";
+            CLocale.Get("ui.theme.menu_notice", "현재 설치한 기계로 만들 수 있는 음료 중에서 선택할 수 있어요.");
         LayoutButton(panel, "Cancel Menu", "NoMenu", -157, height / 2 - 64.5f, 210, 53);
         LayoutButton(panel, "Confirm Menu", "ApplyMenu", 112.5f, height / 2 - 64.5f, 299, 53);
         panel.Find("Confirm Menu").GetComponent<Image>().color = picked == 0 ? new Color(1, 1, 1, 0.48f) : Color.white;
