@@ -41,7 +41,10 @@ public class CCustomer : MonoBehaviour
             ? _customerData.RepeatAfterHoursDialogue : _customerData.FirstAfterHoursDialogue));
     internal bool IsTalking { get; set; }
     internal bool IsRegular => _customerData != null && _customerData.IsSpecialCustomer
-        && (HasPreferredFurniture ? HasInstalledFurniture && CCustomerProgressStore.IsRegular(CustomerId) : HasMaxAffinity);
+        && (HasPreferredFurniture
+            ? HasInstalledFurniture && CCustomerProgressStore.IsRegular(CustomerId)
+                && (HasMaxAffinity || CCustomerProgressStore.HasSeenRegularFirstDialogue(CustomerId))
+            : HasMaxAffinity);
 
     internal bool TryGetPreferredFurniturePose(out Pose pose)
     {
@@ -109,11 +112,13 @@ public class CCustomer : MonoBehaviour
         _servedDrink = drink;
         if (_customerData.IsSpecialCustomer)
         {
+            CCustomerProgressStore.RecordServedDrink(CustomerId, drink.Id);
             if (HasPreferredFurniture)
                 CCustomerProgressStore.IncreaseAffinity(CustomerId, HasInstalledFurniture ? 2.5 : 1.0, _customerData.RequiredAffinity);
             else
                 CCustomerProgressStore.IncreaseAffinity(CustomerId, 1.0);
             RefreshRegularStatus();
+            CGameManager.Instance?.RefreshFriendAchievements();
         }
         return true;
     }
@@ -209,6 +214,9 @@ public class CCustomer : MonoBehaviour
         return lines.Count > 0;
     }
 
-    internal void CompleteDialogue(EGuestDialogueCompletion completion) =>
+    internal void CompleteDialogue(EGuestDialogueCompletion completion)
+    {
         CCustomerProgressStore.CompleteDialogue(CustomerId, completion);
+        if (_customerData?.IsSpecialCustomer == true) CGameManager.Instance?.RecordFriendTalk();
+    }
 }

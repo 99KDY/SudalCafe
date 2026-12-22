@@ -21,6 +21,8 @@ public class CSaveData
     [JsonProperty(Required = Required.Default)]
     public List<CFurnitureSaveData> furniture = new List<CFurnitureSaveData>();
     [JsonProperty(Required = Required.Default, NullValueHandling = NullValueHandling.Ignore)]
+    public CAchievementSaveData achievements;
+    [JsonProperty(Required = Required.Default, NullValueHandling = NullValueHandling.Ignore)]
     public string cafeOpenTrackId;
     [JsonProperty(Required = Required.Default, NullValueHandling = NullValueHandling.Ignore)]
     public string cafeClosedTrackId;
@@ -54,10 +56,14 @@ public class CustomerSaveData
     [JsonProperty(Required = Required.Default, DefaultValueHandling = DefaultValueHandling.Ignore)]
     public bool firstPerformanceDialogueSeen;
 
+    [JsonProperty(Required = Required.Default, NullValueHandling = NullValueHandling.Ignore)]
+    public Dictionary<int, int> servedDrinkCounts;
+
     internal CustomerSaveData CopyFor(int id)
     {
         var copy = (CustomerSaveData)MemberwiseClone();
         copy.customerId = id;
+        if (servedDrinkCounts != null) copy.servedDrinkCounts = new Dictionary<int, int>(servedDrinkCounts);
         return copy;
     }
 }

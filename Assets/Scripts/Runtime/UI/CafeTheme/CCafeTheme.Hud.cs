@@ -52,6 +52,16 @@ public sealed partial class CCafeTheme
         Fit(image.rectTransform, x, y, size.x, size.y, anchor);
     }
 
+    private void DrawBookEntry(Image image, string art, int slot, CGameManager manager)
+    {
+        if (_drawer != null && _drawer.isActiveAndEnabled)
+            DrawHud(image, art + "Btn", 899, 15 + slot * 62, TextAnchor.UpperRight);
+        else if (manager?.CanManageFurniture == true)
+            DrawHud(image, art, 1097, 105 + slot * 62, TextAnchor.UpperRight);
+        else
+            DrawHud(image, art + "Btn", 1098, 106 + slot * 62, TextAnchor.UpperRight);
+    }
+
     private void LayoutTutorial(Image image)
     {
         TMP_Text body = image.GetComponentInChildren<TMP_Text>(true);
@@ -205,9 +215,11 @@ public sealed partial class CCafeTheme
 
         if (_bandSwitches.TryGetValue(image, out var band))
         {
+            bool unlocked = CSoundManager.Instance?.IsBandInstrumentUnlocked(band.instrument) == true;
             bool playing = CSoundManager.Instance?.IsBandInstrumentEnabled(band.instrument) == true;
             ApplySprite(image, playing ? band.on : band.off);
-            image.color = Color.white;
+            image.color = unlocked ? Color.white : new Color32(222, 211, 194, 255);
+            if (band.locked.activeSelf == unlocked) band.locked.SetActive(!unlocked);
 
             return;
         }
@@ -243,12 +255,20 @@ public sealed partial class CCafeTheme
                     DrawHud(image, "RecipeBtn", 1098, 106, TextAnchor.UpperRight);
 
                 break;
+            case "Open Friend Notebook":
+                DrawBookEntry(image, "FriendBook", 1, manager);
+                break;
+            case "Open Achievement Board":
+                DrawBookEntry(image, "StampBook", manager?.IsFriendNotebookUnlocked == true ? 2 : 1, manager);
+                break;
             case "Open Upgrades":
                 DrawHud(image, "Upgrades", 350, 627, TextAnchor.LowerCenter);
                 break;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
             case "Debug Day Ten":
-                Fit(image.rectTransform, 1094, 170, 172, 74, TextAnchor.UpperRight);
+                int unlockedBooks = (manager?.IsFriendNotebookUnlocked == true ? 1 : 0)
+                    + (manager?.IsAchievementBoardUnlocked == true ? 1 : 0);
+                Fit(image.rectTransform, 1094, 176 + unlockedBooks * 62, 172, 74, TextAnchor.UpperRight);
                 break;
 #endif
             case "Balance Badge":

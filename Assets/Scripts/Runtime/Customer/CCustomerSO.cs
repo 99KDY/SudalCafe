@@ -3,6 +3,19 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Serialization;
 
+// One content reward per special friend. Explicit values keep serialized SOs stable.
+public enum EFriendUnlockContent
+{
+    None = 0,
+    FriendNotebook = 1,
+    AchievementBoard = 2,
+    ChangeBgm = 3,
+    Piano = 4,
+    Violin = 5,
+    Bass = 6,
+    Saxophone = 7
+}
+
 public enum ERegularCustomerReward
 {
     None,
@@ -45,6 +58,7 @@ public class CCustomerSO : ScriptableObject
     [Tooltip("양수는 출현, 음수는 출현 제외, 0은 미지정입니다. 비활성화할 때는 기존 ID의 부호만 바꾸세요.")]
     [SerializeField] private int _customerID;
     [SerializeField] private string _customerName;
+    [SerializeField] private string _species;
     [Tooltip("대화 이름표에 사용하는 손님의 메인 컬러입니다.")]
     [ColorUsage(false)]
     [SerializeField] private Color _mainColor = new Color32(238, 217, 181, 255);
@@ -65,6 +79,8 @@ public class CCustomerSO : ScriptableObject
     [Tooltip("첫 대화 이후에 하는 대사입니다. 비워둘 수 있습니다.")]
     [TextArea] [SerializeField] private string _repeatAfterHoursDialogue;
     [SerializeField] private ERegularCustomerReward _regularCustomerReward;
+    [Tooltip("단골 첫 대화를 마치면 해금되는 콘텐츠")]
+    [SerializeField] private EFriendUnlockContent _unlockContent;
 
     [Header("손님 대화")]
     [TextArea] [SerializeField] private List<string> _lingeringDialogue = new List<string>();
@@ -84,6 +100,7 @@ public class CCustomerSO : ScriptableObject
 
     public int CustomerID => _customerID;
     public string CustomerName => _customerName;
+    public string Species => _species;
     public Color MainColor => _mainColor;
     public CCustomerActor ActorPrefab => _actorPrefab;
     public bool IsSpecialCustomer => _isSpecialCustomer;
@@ -93,6 +110,7 @@ public class CCustomerSO : ScriptableObject
     public string FirstAfterHoursDialogue => _firstAfterHoursDialogue;
     public string RepeatAfterHoursDialogue => _repeatAfterHoursDialogue;
     public ERegularCustomerReward RegularCustomerReward => _regularCustomerReward;
+    public EFriendUnlockContent UnlockContent => _unlockContent;
 
     public string GetOrderSpeech(CustomerDialogueData order)
     {

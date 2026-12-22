@@ -6,7 +6,7 @@ using UnityEngine.UI;
 public sealed partial class CCafeTheme
 {
     private readonly Dictionary<Image, (Toggle toggle, string on, string off)> _optionSwitches = new();
-    private readonly Dictionary<Image, (EBandInstrument instrument, string on, string off)> _bandSwitches = new();
+    private readonly Dictionary<Image, (EBandInstrument instrument, string on, string off, GameObject locked)> _bandSwitches = new();
     private Image _settingsButton;
 
     private void LayoutSettings(RectTransform panel)
@@ -66,7 +66,13 @@ public sealed partial class CCafeTheme
         {
             var card = LayoutChild(group, "Band Test - " + instruments[i], -169.5f + 113 * i, 0, 109, 159);
             var image = card.GetComponent<Image>();
-            _bandSwitches[image] = (instruments[i], "Band" + i + "On", "Band" + i + "Off");
+            var lockBadge = LayoutDecoration(card, "Band Locked Badge", "Card", 0, 47, 90, 41);
+            lockBadge.color = new Color32(224, 207, 180, 255);
+            var lockLabel = LayoutLabel(lockBadge.rectTransform, "Band Locked Label", 0, 0, 84, 30, 18, _HINT);
+            lockLabel.text = "미해금";
+            lockLabel.maxVisibleCharacters = int.MaxValue;
+            lockBadge.gameObject.SetActive(CSoundManager.Instance?.IsBandInstrumentUnlocked(instruments[i]) != true);
+            _bandSwitches[image] = (instruments[i], "Band" + i + "On", "Band" + i + "Off", lockBadge.gameObject);
             _dynamicImages.Add((image, image.name));
         }
 

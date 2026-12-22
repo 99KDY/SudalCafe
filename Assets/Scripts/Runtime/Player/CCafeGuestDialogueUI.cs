@@ -54,16 +54,40 @@ internal sealed class CCafeGuestDialogueUI : MonoBehaviour
 
     private void Advance()
     {
-        bool notebookWasUnlocked = CGameManager.Instance?.IsFriendNotebookUnlocked == true;
+        EFriendUnlockContent content = _session.UnlockContent;
+        bool wasUnlocked = CGameManager.Instance?.IsFriendContentUnlocked(content) == true;
         _session.Advance();
         if (IsOpen)
         {
             RefreshLine();
             return;
         }
-        if (!notebookWasUnlocked && CGameManager.Instance?.IsFriendNotebookUnlocked == true)
+        if (!wasUnlocked && CGameManager.Instance?.IsFriendContentUnlocked(content) == true)
+        {
+            var label = _notice?.GetComponentInChildren<TMP_Text>(true);
+            if (label != null)
+            {
+                label.text = UnlockName(content) + " 해금!";
+                label.enableAutoSizing = true;
+            }
             _noticeUntil = Time.unscaledTime + 3f;
+        }
         Cancel();
+    }
+
+    private static string UnlockName(EFriendUnlockContent content)
+    {
+        switch (content)
+        {
+            case EFriendUnlockContent.FriendNotebook: return "친구 노트";
+            case EFriendUnlockContent.AchievementBoard: return "카페 도장판";
+            case EFriendUnlockContent.ChangeBgm: return "BGM 변경";
+            case EFriendUnlockContent.Piano: return "피아노 연주";
+            case EFriendUnlockContent.Violin: return "바이올린 연주";
+            case EFriendUnlockContent.Bass: return "베이스 연주";
+            case EFriendUnlockContent.Saxophone: return "색소폰 연주";
+            default: return "";
+        }
     }
 
     private void RefreshLine()

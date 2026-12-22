@@ -355,6 +355,14 @@ internal sealed class CCafeFurniturePlacement
         CSoundManager audio = CSoundManager.Instance;
         if (!_musicMenuOpen || audio == null || !CanReachGramophone()) { Close(); return; }
 
+        if (Manager?.IsBgmChangeUnlocked != true)
+        {
+            _gramophoneShopPhase = null;
+            _menu.Show("BGM 변경", "아직 사용할 수 없어요.\n호두가 단골이 되면 해금돼요.",
+                new List<FurnitureUiAction>(), preview: "Gramophone");
+            return;
+        }
+
         _gramophoneShopPhase = buying ? phase : (EBackgroundSound?)null;
         string selectedId = audio.GetCafeTrack(phase)?.Id;
         var rows = new List<FurnitureUiAction>();
@@ -404,6 +412,7 @@ internal sealed class CCafeFurniturePlacement
         var rows = new List<FurnitureUiAction>();
         foreach (CCafeFurnitureItem item in CCafeFurnitureRules.Items)
         {
+            if (item.RewardOnly) continue;
             bool owned = Manager.FindFurniture(item.Id) != null;
             rows.Add(new FurnitureUiAction(item.Name,
                 () => { Manager.TryBuyFurniture(item); OpenShop(); },
@@ -435,6 +444,7 @@ internal sealed class CCafeFurniturePlacement
         {
             if (item.Category != _inventoryCategory) continue;
             CFurnitureSaveData owned = Manager.FindFurniture(item.Id);
+            if (item.RewardOnly && owned == null) continue;
             rows.Add(new FurnitureUiAction(item.Name, () => BeginPlacement(item),
                 enabled: owned != null, thumbnail: item.Asset,
                 detail: owned == null ? "미구매" : owned.placed ? "설치 중" : "보관 중"));

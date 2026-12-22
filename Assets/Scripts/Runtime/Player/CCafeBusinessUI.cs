@@ -29,12 +29,16 @@ public class CCafeBusinessUI : MonoBehaviour
     public CCafeMenuUI Menu { get; private set; }
     public CCafeUpgradeUI Upgrades { get; private set; }
     public CCafeRecipeBookUI RecipeBook { get; private set; }
+    internal CCafeFriendNotebookUI FriendNotebook { get; private set; }
+    internal CCafeAchievementBoardUI AchievementBoard { get; private set; }
     internal CCafeFurniturePlacement Furniture { get; private set; }
     [SerializeField] private CCafeGuestDialogueUI _guestDialogue;
     internal CCafeGuestDialogueUI GuestDialogue { get; private set; }
 
     private Button _upgradeButton;
     private Button _recipeBookButton;
+    private Button _friendNotebookButton;
+    private Button _achievementBoardButton;
     private CCafeOpeningTutorialUI _openingTutorial;
     private CCafeOtter _otter;
     private TextMeshProUGUI _startLabel;
@@ -107,6 +111,8 @@ public class CCafeBusinessUI : MonoBehaviour
         Upgrades = new CCafeUpgradeUI(overlayRoot, _progressText.font, otter.CloseUpgradeMenu);
         RecipeBook = new CCafeRecipeBookUI(overlayRoot, _progressText.font, otter.CloseRecipeBook);
         CreateRecipeBookButton(overlayRoot, otter);
+        CreateFriendNotebookButton(overlayRoot, otter);
+        CreateAchievementBoardButton(overlayRoot, otter);
         if (otter.SupportsFurnitureAndDialogue)
         {
             Furniture = new CCafeFurniturePlacement(otter, otter.FurnitureHallCamera, overlayRoot, _progressText.font);
@@ -171,6 +177,30 @@ public class CCafeBusinessUI : MonoBehaviour
         RecipeBook?.Open(_orders, duringBusiness);
     }
 
+    public void OpenFriendNotebook(bool duringBusiness)
+    {
+        if (_hallSticks != null && _hallSticks.activeSelf) ResetHallSticks();
+        PlayClick();
+        if (FriendNotebook == null)
+        {
+            RectTransform root = _mobileSafeArea != null ? _mobileSafeArea : (RectTransform)transform;
+            FriendNotebook = new CCafeFriendNotebookUI(root, _progressText.font, _otter.CloseFriendNotebook);
+        }
+        FriendNotebook.Open(duringBusiness);
+    }
+
+    public void OpenAchievementBoard(bool duringBusiness)
+    {
+        if (_hallSticks != null && _hallSticks.activeSelf) ResetHallSticks();
+        PlayClick();
+        if (AchievementBoard == null)
+        {
+            RectTransform root = _mobileSafeArea != null ? _mobileSafeArea : (RectTransform)transform;
+            AchievementBoard = new CCafeAchievementBoardUI(root, _progressText.font, _otter.CloseAchievementBoard);
+        }
+        AchievementBoard.Open(duringBusiness);
+    }
+
     private void OnDestroy() => Furniture?.Dispose();
 
     private void OnDisable()
@@ -178,6 +208,8 @@ public class CCafeBusinessUI : MonoBehaviour
         if (Furniture?.IsOpen == true) Furniture.Close();
         if (_hallSticks.activeSelf) ResetHallSticks();
         RecipeBook?.Close();
+        FriendNotebook?.Close();
+        AchievementBoard?.Close();
     }
 
     private void CreateRecipeBookButton(RectTransform parent, CCafeOtter otter)
@@ -200,6 +232,54 @@ public class CCafeBusinessUI : MonoBehaviour
         label.text = "레시피 북";
         label.raycastTarget = false;
         CCafeSecondaryButton.ApplyLabel(label);
+    }
+
+    private void CreateFriendNotebookButton(RectTransform parent, CCafeOtter otter)
+    {
+        var background = new GameObject("Open Friend Notebook", typeof(Image)).GetComponent<Image>();
+        RectTransform rect = background.rectTransform;
+        rect.SetParent(parent, false);
+        rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.one;
+        rect.sizeDelta = CCafeSecondaryButton.Size;
+        background.sprite = Resources.Load<Sprite>("Images/CafeUI/Button");
+        background.color = Color.white;
+        _friendNotebookButton = background.gameObject.AddComponent<Button>();
+        _friendNotebookButton.targetGraphic = background;
+        _friendNotebookButton.onClick.AddListener(otter.TryOpenFriendNotebook);
+        var label = new GameObject("Friend Notebook Entry Label", typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
+        label.rectTransform.SetParent(rect, false);
+        label.rectTransform.anchorMin = Vector2.zero;
+        label.rectTransform.anchorMax = Vector2.one;
+        label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
+        label.font = _progressText.font;
+        label.text = "친구 노트";
+        label.raycastTarget = false;
+        CCafeSecondaryButton.ApplyLabel(label);
+        background.gameObject.SetActive(false);
+    }
+
+    private void CreateAchievementBoardButton(RectTransform parent, CCafeOtter otter)
+    {
+        var background = new GameObject("Open Achievement Board", typeof(Image)).GetComponent<Image>();
+        RectTransform rect = background.rectTransform;
+        rect.SetParent(parent, false);
+        rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.one;
+        rect.sizeDelta = CCafeSecondaryButton.Size;
+        background.sprite = Resources.Load<Sprite>("Images/CafeUI/Button");
+        background.color = Color.white;
+        _achievementBoardButton = background.gameObject.AddComponent<Button>();
+        _achievementBoardButton.targetGraphic = background;
+        _achievementBoardButton.onClick.AddListener(otter.TryOpenAchievementBoard);
+        var label = new GameObject("Achievement Board Entry Label", typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
+        label.rectTransform.SetParent(rect, false);
+        label.rectTransform.anchorMin = Vector2.zero;
+        label.rectTransform.anchorMax = Vector2.one;
+        label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
+        label.font = _progressText.font;
+        label.text = "카페 도장판";
+        label.raycastTarget = false;
+        CCafeSecondaryButton.ApplyLabel(label);
+        background.gameObject.SetActive(false);
     }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -241,7 +321,7 @@ public class CCafeBusinessUI : MonoBehaviour
     {
         CGameManager manager = CGameManager.Instance;
         if (!Debug.isDebugBuild || manager == null || manager.BusinessState != EBusinessState.Open
-            || CCafeRecipeBookUI.BlocksGameplayInput) return;
+            || CCafeRecipeBookUI.BlocksGameplayInput || CCafeFriendNotebookUI.BlocksGameplayInput || CCafeAchievementBoardUI.BlocksGameplayInput) return;
 
         // 디버그로 영업을 끝낼 때 날아가는 컵과 담긴 재료를 초기화
         shooting.ResetFromUI();
@@ -317,9 +397,11 @@ public class CCafeBusinessUI : MonoBehaviour
         Menu?.RefreshLayout();
         Upgrades?.RefreshLayout();
         RecipeBook?.RefreshLayout();
+        FriendNotebook?.RefreshLayout();
+        AchievementBoard?.RefreshLayout();
         Furniture?.Refresh(_otter != null && _otter.CanOpenFurniture);
         bool hallModal = Menu?.IsOpen == true || Upgrades?.IsOpen == true || RecipeBook?.IsOpen == true
-            || Furniture?.IsOpen == true;
+            || Furniture?.IsOpen == true || FriendNotebook?.IsOpen == true || AchievementBoard?.IsOpen == true;
         _openingTutorial?.RefreshStoryUnlock(_otter != null && _otter.CanInstallMachines,
             hallModal || CAudioSettingsUI.BlocksGameplayInput, _progressText.font);
         hallModal |= IsStoryUnlockPending;
@@ -338,6 +420,18 @@ public class CCafeBusinessUI : MonoBehaviour
             bool show = _otter != null && _otter.CanShowRecipeBook;
             if (_recipeBookButton.gameObject.activeSelf != show) _recipeBookButton.gameObject.SetActive(show);
             _recipeBookButton.interactable = show && _otter.CanOpenRecipeBook;
+        }
+        if (_friendNotebookButton != null)
+        {
+            bool show = _otter != null && _otter.CanShowFriendNotebook;
+            if (_friendNotebookButton.gameObject.activeSelf != show) _friendNotebookButton.gameObject.SetActive(show);
+            _friendNotebookButton.interactable = show && _otter.CanOpenFriendNotebook;
+        }
+        if (_achievementBoardButton != null)
+        {
+            bool show = _otter != null && _otter.CanShowAchievementBoard;
+            if (_achievementBoardButton.gameObject.activeSelf != show) _achievementBoardButton.gameObject.SetActive(show);
+            _achievementBoardButton.interactable = show && _otter.CanOpenAchievementBoard;
         }
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         if (_debugDayTenButton != null)
@@ -619,13 +713,21 @@ public class CCafeBusinessUI : MonoBehaviour
         RectTransform recipe = (RectTransform)_recipeBookButton.transform;
         recipe.localScale = Vector3.one * badgeScale;
         recipe.anchoredPosition = day.anchoredPosition - Vector2.up * (day.rect.height * day.localScale.y + 12f);
+        RectTransform notebook = (RectTransform)_friendNotebookButton.transform;
+        notebook.localScale = Vector3.one * badgeScale;
+        notebook.anchoredPosition = recipe.anchoredPosition - Vector2.up * (recipe.rect.height * badgeScale + 12f);
+        RectTransform board = (RectTransform)_achievementBoardButton.transform;
+        board.localScale = Vector3.one * badgeScale;
+        RectTransform aboveBoard = _friendNotebookButton.gameObject.activeSelf ? notebook : recipe;
+        board.anchoredPosition = aboveBoard.anchoredPosition - Vector2.up * (aboveBoard.rect.height * badgeScale + 12f);
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         if (_debugDayTenButton != null)
         {
             RectTransform skip = (RectTransform)_debugDayTenButton.transform;
             skip.localScale = Vector3.one * badgeScale;
-            skip.anchoredPosition = recipe.anchoredPosition - Vector2.up * (recipe.rect.height * badgeScale + 12f);
+            RectTransform above = _achievementBoardButton.gameObject.activeSelf ? board : aboveBoard;
+            skip.anchoredPosition = above.anchoredPosition - Vector2.up * (above.rect.height * badgeScale + 12f);
         }
 #endif
 

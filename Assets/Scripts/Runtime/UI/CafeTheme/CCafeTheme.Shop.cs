@@ -18,7 +18,7 @@ public sealed partial class CCafeTheme
 
         for (int i = 0; i < items.Length; i++)
         {
-            if (items[i].Name == title)
+            if (!items[i].RewardOnly && items[i].Name == title)
                 return i;
         }
 
@@ -34,6 +34,27 @@ public sealed partial class CCafeTheme
 
         if (balanceBadge.gameObject.activeSelf)
             balanceBadge.gameObject.SetActive(false);
+
+        if (heading.text == "BGM 변경")
+        {
+            LayoutPanel(image, "SheetDetail", "PlainTab", 520, 340, "Close");
+            LayoutChild(panel, "Sheet Title", 0, -145, 206, 67);
+            var title = LayoutLabel(panel, "Title", 0, -145, 185, 31, 23, _COFFEE);
+            title.maxVisibleCharacters = int.MaxValue;
+            title.transform.SetAsLastSibling();
+            SetRect(actions, 0, 0, 520, 340);
+            var plate = LayoutChild(actions, "Furniture preview", 0, -35, 152, 132);
+            if (plate != null)
+            {
+                plate.GetComponent<Image>().color = Color.clear;
+                var thumbnail = LayoutChild(plate, "Model thumbnail", 0, 0, 152, 132);
+                if (thumbnail != null) FitThumbnail(thumbnail, 152, 132);
+            }
+            var message = LayoutLabel(panel, "Subtitle", 0, 98, 454, 72, 23, _HINT);
+            message.enableWordWrapping = true;
+            message.maxVisibleCharacters = int.MaxValue;
+            return;
+        }
 
         bool shop = heading.text == "가구 상점";
         bool inventory = heading.text == "가구 배치";
@@ -148,8 +169,9 @@ public sealed partial class CCafeTheme
 
         for (int i = 0; i < rows; i++)
         {
-            float x = shop ? (i % 3 - 1) * 246 : (i - (rows - 1) * 0.5f) * 184;
-            var row = LayoutChild(actions, "Row " + (i + 1), x, shop ? -129.5f + i / 3 * 139 : 31, shop ? 240 : 178,
+            float step = rows > 4 && inventory ? 145f : 184f;
+            float x = shop ? (i % 3 - 1) * 246 : (i - (rows - 1) * 0.5f) * step;
+            var row = LayoutChild(actions, "Row " + (i + 1), x, shop ? -129.5f + i / 3 * 139 : 31, shop ? 240 : step - 6,
                 shop ? 135 : 152);
             SetBackground(row, shop ? "CabinetBase" : "InventoryBase");
             float iconWidth = shop ? 102 : 112;
@@ -159,8 +181,8 @@ public sealed partial class CCafeTheme
             if (icon != null)
                 FitThumbnail(icon, iconWidth, iconHeight);
 
-            LayoutLabel(row, "Name", shop ? 50 : 0, shop ? -21.5f : 31, shop ? 110 : 148, 27, shop ? 19 : 18, _INK);
-            var status = LayoutChild(row, "Price or status badge", shop ? 50 : 0, shop ? 19.5f : 54, shop ? 96 : 144,
+            LayoutLabel(row, "Name", shop ? 50 : 0, shop ? -21.5f : 31, shop ? 110 : Mathf.Min(148, step - 14), 27, shop ? 19 : rows > 4 ? 16 : 18, _INK);
+            var status = LayoutChild(row, "Price or status badge", shop ? 50 : 0, shop ? 19.5f : 54, shop ? 96 : Mathf.Min(144, step - 16),
                 shop ? 34 : 23);
             var detail = LayoutLabel(status, "Price or status", 0, 0, shop ? 91 : 135, 22, shop ? 16 : 15,
                 shop ? _MILK : _RUST);

@@ -343,6 +343,13 @@ public sealed partial class CCafeTheme : MonoBehaviour
                 return;
             case "가구 상점":
             case "가구 배치":
+                // Text is already printed into the themed art. Disable the old label even after re-enabling the HUD.
+                var furnitureLabel = image.GetComponentInChildren<TMP_Text>(true);
+                if (furnitureLabel != null) furnitureLabel.enabled = false;
+                _dynamicImages.Add((image, name));
+                return;
+            case "Open Friend Notebook":
+            case "Open Achievement Board":
             case "Open Recipe Book":
             case "Open Upgrades":
                 HideLabel(image);

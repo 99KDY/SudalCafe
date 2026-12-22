@@ -68,6 +68,7 @@ public class CSoundManager : MonoBehaviour
     private EBackgroundSound _currentBackGround = EBackgroundSound.None;
 
     private CBusinessBand _businessBand;
+    private readonly bool[] _bandUnlocked = new bool[4];
     private CBusinessMusicCatalog _musicCatalog;
     internal const string DefaultOpenTrackId = "pongdang-order";
     internal const string DefaultClosedTrackId = "window-seat";
@@ -119,6 +120,7 @@ public class CSoundManager : MonoBehaviour
     private void Start()
     {
         if (_bgmSource != null) _businessBand = new CBusinessBand(_bgmSource, _bgmSource.transform);
+        RefreshFriendInstrumentUnlocks(true);
         SetVolume();
     }
 
@@ -444,11 +446,42 @@ public class CSoundManager : MonoBehaviour
             _releaseWhenReady.Add(track);
     }
 
+    private static EFriendUnlockContent InstrumentContent(EBandInstrument instrument)
+    {
+        switch (instrument)
+        {
+            case EBandInstrument.Piano: return EFriendUnlockContent.Piano;
+            case EBandInstrument.Bass: return EFriendUnlockContent.Bass;
+            case EBandInstrument.Violin: return EFriendUnlockContent.Violin;
+            case EBandInstrument.Saxophone: return EFriendUnlockContent.Saxophone;
+            default: return EFriendUnlockContent.None;
+        }
+    }
+
+    internal void RefreshFriendInstrumentUnlocks(bool reset = false)
+    {
+        for (int i = 0; i < _bandUnlocked.Length; i++)
+        {
+            var instrument = (EBandInstrument)i;
+            bool unlocked = CGameManager.Instance?.IsFriendContentUnlocked(InstrumentContent(instrument)) == true;
+            // Newly unlocked stems turn on. Rechecking another friend must not override
+            // an instrument the player deliberately turned off.
+            if (reset || unlocked != _bandUnlocked[i])
+                _businessBand?.SetEnabled(instrument, unlocked);
+            _bandUnlocked[i] = unlocked;
+        }
+    }
+
+    public bool IsBandInstrumentUnlocked(EBandInstrument instrument)
+        => (int)instrument >= 0 && (int)instrument < _bandUnlocked.Length && _bandUnlocked[(int)instrument];
+
     public bool IsBandInstrumentEnabled(EBandInstrument instrument)
-        => _businessBand?.IsEnabled(instrument) == true;
+        => IsBandInstrumentUnlocked(instrument) && _businessBand?.IsEnabled(instrument) == true;
 
     public void SetBandInstrumentEnabled(EBandInstrument instrument, bool enabled)
-        => _businessBand?.SetEnabled(instrument, enabled);
+    {
+        if (IsBandInstrumentUnlocked(instrument)) _businessBand?.SetEnabled(instrument, enabled);
+    }
 
     public void StopBGM()
     {

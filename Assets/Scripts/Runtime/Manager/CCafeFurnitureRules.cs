@@ -17,10 +17,11 @@ internal sealed class CCafeFurnitureItem
     public readonly string Id, Name, Asset;
     public readonly int Price, Width, Depth;
     public readonly EFurnitureCategory Category;
-    public CCafeFurnitureItem(string id, string name, string asset, int price, int width, int depth, EFurnitureCategory category)
+    public readonly bool RewardOnly;
+    public CCafeFurnitureItem(string id, string name, string asset, int price, int width, int depth, EFurnitureCategory category, bool rewardOnly = false)
     {
         Id = id; Name = name; Asset = asset; Price = price;
-        Width = width; Depth = depth; Category = category;
+        Width = width; Depth = depth; Category = category; RewardOnly = rewardOnly;
     }
 }
 
@@ -38,7 +39,11 @@ internal static class CCafeFurnitureRules
         new CCafeFurnitureItem("chess-table", "체스 테이블", "ChessTable", 240, 2, 2, EFurnitureCategory.Special),
         new CCafeFurnitureItem("flower-vase", "꽃병", "FlowerVase", 80, 1, 1, EFurnitureCategory.Special),
         new CCafeFurnitureItem(GramophoneId, "축음기", "Gramophone", 220, 2, 1, EFurnitureCategory.Special),
-        new CCafeFurnitureItem("yeoul-statue", "여울이 금동상", "YeoulGoldStatue", 500, 2, 2, EFurnitureCategory.Decoration)
+        new CCafeFurnitureItem("yeoul-statue", "여울이 금동상", "YeoulGoldStatue", 500, 2, 2, EFurnitureCategory.Decoration),
+        new CCafeFurnitureItem("reward-golden-cup", "황금 커피잔", "GoldenCoffeeCup", 0, 1, 1, EFurnitureCategory.Decoration, true),
+        new CCafeFurnitureItem("reward-honor-sign", "명예의 간판", "HonorSign", 0, 2, 1, EFurnitureCategory.Decoration, true),
+        new CCafeFurnitureItem("reward-friend-photo", "친구들의 기념사진", "FriendsPhoto", 0, 2, 1, EFurnitureCategory.Decoration, true),
+        new CCafeFurnitureItem("reward-challenge-trophy", "묘기 챔피언 트로피", "ChallengeTrophy", 0, 1, 1, EFurnitureCategory.Decoration, true)
     };
 
     // Pooltest4 decoration bands, in 0.5 m cells. Leave the counter route clear.

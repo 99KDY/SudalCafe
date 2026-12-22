@@ -135,11 +135,13 @@ public class CCafeOtter : MonoBehaviour
     public bool IsHallModalOpen => IsInstallingMachines || IsBusinessMenuOpen
         || _businessUI?.Upgrades?.IsOpen == true || _businessUI?.IsStoryUnlockPending == true
         || _businessUI?.RecipeBook?.IsOpen == true || _businessUI?.Furniture?.IsOpen == true
-        || _businessUI?.GuestDialogue?.IsOpen == true;
+        || _businessUI?.GuestDialogue?.IsOpen == true || _businessUI?.FriendNotebook?.IsOpen == true
+        || _businessUI?.AchievementBoard?.IsOpen == true;
 
     internal Camera FurnitureHallCamera => _hallCamera;
     internal bool CanUseGramophone => !CAudioSettingsUI.BlocksGameplayInput && !IsBusinessMenuOpen
         && _businessUI?.Upgrades?.IsOpen != true && _businessUI?.RecipeBook?.IsOpen != true
+        && _businessUI?.FriendNotebook?.IsOpen != true && _businessUI?.AchievementBoard?.IsOpen != true
         && _businessUI?.IsStoryUnlockPending != true && CGameManager.Instance is CGameManager manager
         && (_mode == EMode.Hall && manager.BusinessState == EBusinessState.Closed
             || _mode == EMode.BusinessHall && manager.CanMakeDrinks);
@@ -195,6 +197,15 @@ public class CCafeOtter : MonoBehaviour
         || (IsWorking && CGameManager.Instance?.CanServeOrders == true && !CAudioSettingsUI.BlocksGameplayInput));
     public bool CanOpenRecipeBook => CanShowRecipeBook
         && (!IsWorking || (_shooting != null && (_shooting.CanPlaceMachine || _shooting.InFlight)));
+
+    internal bool CanShowFriendNotebook => SupportsFurnitureAndDialogue && CanShowRecipeBook
+        && CGameManager.Instance?.IsFriendNotebookUnlocked == true;
+
+    internal bool CanOpenFriendNotebook => CanShowFriendNotebook && CanOpenRecipeBook;
+
+    internal bool CanShowAchievementBoard => SupportsFurnitureAndDialogue && CanShowRecipeBook
+        && CGameManager.Instance?.IsAchievementBoardUnlocked == true;
+    internal bool CanOpenAchievementBoard => CanShowAchievementBoard && CanOpenRecipeBook;
 
     private void Start()
     {
@@ -338,6 +349,8 @@ public class CCafeOtter : MonoBehaviour
         if (_nightFade != null) Destroy(_nightFade.gameObject);
         ClearAfterHoursGuests();
         _businessUI?.RecipeBook?.Close();
+        _businessUI?.FriendNotebook?.Close();
+        _businessUI?.AchievementBoard?.Close();
         if (_shooting != null) _shooting.Launched -= OnLaunch;
         if (_audioSettings != null) Destroy(_audioSettings.gameObject);
     }
@@ -359,6 +372,16 @@ public class CCafeOtter : MonoBehaviour
         if (_businessUI?.RecipeBook?.IsOpen == true)
         {
             CloseRecipeBook();
+            return true;
+        }
+        if (_businessUI?.FriendNotebook?.IsOpen == true)
+        {
+            _businessUI.FriendNotebook.GoBack();
+            return true;
+        }
+        if (_businessUI?.AchievementBoard?.IsOpen == true)
+        {
+            CloseAchievementBoard();
             return true;
         }
         if (IsBusinessMenuOpen)
@@ -421,6 +444,18 @@ public class CCafeOtter : MonoBehaviour
         if (_businessUI?.RecipeBook?.IsOpen == true)
         {
             if (Keyboard.current?.escapeKey.wasPressedThisFrame == true) CloseRecipeBook();
+            return;
+        }
+
+        if (_businessUI?.FriendNotebook?.IsOpen == true)
+        {
+            if (Keyboard.current?.escapeKey.wasPressedThisFrame == true) _businessUI.FriendNotebook.GoBack();
+            return;
+        }
+
+        if (_businessUI?.AchievementBoard?.IsOpen == true)
+        {
+            if (Keyboard.current?.escapeKey.wasPressedThisFrame == true) CloseAchievementBoard();
             return;
         }
 
@@ -716,6 +751,38 @@ public class CCafeOtter : MonoBehaviour
         if (_businessUI?.RecipeBook?.IsOpen != true) return;
         CSoundManager.Instance?.PlaySE(EEffectSound.UIClick);
         _businessUI.RecipeBook.Close();
+        _audioSettings?.SetEntryVisible(true);
+    }
+
+    public void TryOpenFriendNotebook()
+    {
+        if (!CanOpenFriendNotebook || _businessUI == null) return;
+        if (!IsWorking) SetMotion(EMotion.Idle);
+        _businessUI.OpenFriendNotebook(IsWorking);
+        _audioSettings?.SetEntryVisible(false);
+    }
+
+    public void CloseFriendNotebook()
+    {
+        if (_businessUI?.FriendNotebook?.IsOpen != true) return;
+        CSoundManager.Instance?.PlaySE(EEffectSound.UIClick);
+        _businessUI.FriendNotebook.Close();
+        _audioSettings?.SetEntryVisible(true);
+    }
+
+    public void TryOpenAchievementBoard()
+    {
+        if (!CanOpenAchievementBoard || _businessUI == null) return;
+        if (!IsWorking) SetMotion(EMotion.Idle);
+        _businessUI.OpenAchievementBoard(IsWorking);
+        _audioSettings?.SetEntryVisible(false);
+    }
+
+    public void CloseAchievementBoard()
+    {
+        if (_businessUI?.AchievementBoard?.IsOpen != true) return;
+        CSoundManager.Instance?.PlaySE(EEffectSound.UIClick);
+        _businessUI.AchievementBoard.Close();
         _audioSettings?.SetEntryVisible(true);
     }
 

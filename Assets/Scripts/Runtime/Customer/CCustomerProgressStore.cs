@@ -21,14 +21,15 @@ internal static class CCustomerProgressStore
         ClearSession();
         foreach (CustomerSaveData customer in customers)
         {
-            if (customer.customerId >= 56 && customer.customerId <= 59) continue;
+            if (customer.customerId == 59) continue;
             ProgressByCustomerId[customer.customerId] = customer.CopyFor(customer.customerId);
         }
 
         // 새 ID의 기록이 있으면 이전 ID의 기록보다 우선한다.
         foreach (CustomerSaveData customer in customers)
         {
-            if (customer.customerId < 56 || customer.customerId > 59) continue;
+            // IDs 56–58 now belong to active special friends; never remap their records.
+            if (customer.customerId != 59) continue;
             int newId = customer.customerId - 45;
             if (!ProgressByCustomerId.ContainsKey(newId))
                 ProgressByCustomerId.Add(newId, customer.CopyFor(newId));
@@ -67,6 +68,21 @@ internal static class CCustomerProgressStore
         progress.affinityHalf = next > progress.affinity;
     }
 
+    public static int GetServedCount(int customerId, int drinkId)
+    {
+        var counts = Find(customerId)?.servedDrinkCounts;
+        return counts != null && counts.TryGetValue(drinkId, out int count) ? count : 0;
+    }
+
+    public static void RecordServedDrink(int customerId, int drinkId)
+    {
+        if (customerId <= 0 || drinkId < 0) return;
+        CustomerSaveData progress = GetOrCreate(customerId);
+        if (progress.servedDrinkCounts == null) progress.servedDrinkCounts = new Dictionary<int, int>();
+        int count = GetServedCount(customerId, drinkId);
+        if (count < int.MaxValue) progress.servedDrinkCounts[drinkId] = count + 1;
+    }
+
     public static bool IsRegular(int id) => Find(id)?.isRegular == true;
     public static void MarkRegular(int id) => GetOrCreate(id).isRegular = true;
     public static bool HasSeenFirstAfterHoursDialogue(int id) => Find(id)?.firstDialogueSeen == true;
@@ -80,7 +96,10 @@ internal static class CCustomerProgressStore
         switch (completion)
         {
             case EGuestDialogueCompletion.LegacyFirst: progress.firstDialogueSeen = true; break;
-            case EGuestDialogueCompletion.RegularFirst: progress.regularFirstDialogueSeen = true; break;
+            case EGuestDialogueCompletion.RegularFirst:
+                progress.regularFirstDialogueSeen = true;
+                CGameManager.Instance?.RefreshFriendContentUnlocks();
+                break;
             case EGuestDialogueCompletion.FirstPerformance: progress.firstPerformanceDialogueSeen = true; break;
         }
         CGameManager.Instance?.SaveCheckpoint();

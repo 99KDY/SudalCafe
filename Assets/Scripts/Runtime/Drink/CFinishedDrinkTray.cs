@@ -27,6 +27,7 @@ public class CFinishedDrinkTray : MonoBehaviour
     private readonly CDrinkSO[] _drinks = new CDrinkSO[MaxSlots];
     private readonly bool[] _pendingHandFinish = new bool[MaxSlots];
     private readonly int[] _bounceCounts = new int[MaxSlots];
+    private readonly bool[] _achievementShotRecorded = new bool[MaxSlots];
     private readonly Image[] _slots = new Image[MaxSlots];
     private readonly Image[] _icons = new Image[MaxSlots];
     private readonly TextMeshProUGUI[] _names = new TextMeshProUGUI[MaxSlots];
@@ -128,6 +129,8 @@ public class CFinishedDrinkTray : MonoBehaviour
     {
         RefreshSlot(index);
         if (_pendingHandFinish[index]) return;
+        CGameManager.Instance?.RecordManufacturedDrink(_drinks[index], _bounceCounts[index], !_achievementShotRecorded[index]);
+        _achievementShotRecorded[index] = true;
         bool perfect = _drinks[index].IsMinimumBounce(_bounceCounts[index]);
         CSoundManager.Instance?.PlayDrinkCompletion(perfect);
         if (perfect) ShowPerfectPopup(index);
@@ -216,6 +219,7 @@ public class CFinishedDrinkTray : MonoBehaviour
         _drinks[index] = drink;
         _pendingHandFinish[index] = pendingHandFinish;
         _bounceCounts[index] = bounceCount;
+        _achievementShotRecorded[index] = false;
         _transferSlot = index;
         _transferTime = 0f;
         _transferStart = sourceCup.position;
