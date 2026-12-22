@@ -50,7 +50,10 @@ internal sealed class CFloatingMoveStick
     private Camera UiCamera => _canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : _canvas.worldCamera;
 
     public bool IsMoveArea(Vector2 position)
-        => TryLocal(position, out Vector2 local) && _root.rect.Contains(local) && local.x < _root.rect.center.x;
+    {
+        Rect area = CSafeAreaMask.GetScreenSafeArea();
+        return area.Contains(position) && position.x < area.center.x;
+    }
 
     public Vector2 Read(bool allowed)
     {
@@ -62,8 +65,8 @@ internal sealed class CFloatingMoveStick
             return Vector2.zero;
         }
 
-        Vector2Int size = new Vector2Int(UnityEngine.Device.Screen.width, UnityEngine.Device.Screen.height);
-        Rect safe = UnityEngine.Device.Screen.safeArea;
+        Vector2Int size = new Vector2Int(Screen.width, Screen.height);
+        Rect safe = CSafeAreaMask.GetScreenSafeArea();
         bool resized = size != _screenSize || safe != _safeArea;
         _screenSize = size;
         _safeArea = safe;
@@ -98,7 +101,8 @@ internal sealed class CFloatingMoveStick
         }
 
         if (_touch == null) return Vector2.zero;
-        if (!TryLocal(_touch.position.ReadValue(), out Vector2 position))
+        Vector2 touchPosition = _touch.position.ReadValue();
+        if (!safe.Contains(touchPosition) || !TryLocal(touchPosition, out Vector2 position))
         {
             Hide();
             return Vector2.zero;

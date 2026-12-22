@@ -6,7 +6,11 @@ using UnityEngine.UI;
 [DefaultExecutionOrder(-1000)]
 internal sealed class CSafeAreaMask : MonoBehaviour
 {
+    private const string SafeAreaPref = "SudalCafe.Graphics.SafeArea";
     private static readonly Rect FullArea = new Rect(0f, 0f, 1f, 1f);
+    private static CSafeAreaMask _instance;
+
+    internal static bool Enabled { get; private set; } = true;
     private Rect _lastArea = new Rect(-1f, -1f, 0f, 0f);
     private Canvas _canvas;
     private RectTransform[] _bars;
@@ -14,15 +18,25 @@ internal sealed class CSafeAreaMask : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void Initialize()
     {
+        Enabled = PlayerPrefs.GetInt(SafeAreaPref, 1) != 0;
         var root = new GameObject(nameof(CSafeAreaMask));
         DontDestroyOnLoad(root);
         root.AddComponent<CSafeAreaMask>();
     }
 
+    internal static void SetEnabled(bool enabled)
+    {
+        if (!UnityEngine.Device.Application.isMobilePlatform || Enabled == enabled) return;
+        Enabled = enabled;
+        PlayerPrefs.SetInt(SafeAreaPref, enabled ? 1 : 0);
+        PlayerPrefs.Save();
+        if (_instance != null) _instance.Update();
+    }
+
     // Device.Screen also describes the simulated device in the Unity Editor.
     private static Rect GetNormalizedArea()
     {
-        if (!UnityEngine.Device.Application.isMobilePlatform)
+        if (!Enabled || !UnityEngine.Device.Application.isMobilePlatform)
             return FullArea;
 
         float width = UnityEngine.Device.Screen.width;
@@ -47,7 +61,16 @@ internal sealed class CSafeAreaMask : MonoBehaviour
     internal static bool Contains(Vector2 point)
         => !UnityEngine.Device.Application.isMobilePlatform || GetScreenSafeArea().Contains(point);
 
-    private void Awake() => Update();
+    private void Awake()
+    {
+        _instance = this;
+        Update();
+    }
+
+    private void OnDestroy()
+    {
+        if (_instance == this) _instance = null;
+    }
 
     private void Update()
     {
