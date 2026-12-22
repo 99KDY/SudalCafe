@@ -11,7 +11,10 @@ EditorBuildSettings:
   - enabled: 0
     path: Assets/Scenes/Pooltest3.unity
     guid: d50dd23301224536ac705adde303aef1
-  - enabled: 1
+  - enabled: 0
     path: Assets/Scenes/Pooltest4.unity
     guid: 951feebbbdd14bc6a0d48768a0717d4f
+  - enabled: 1
+    path: Assets/Scenes/MainBuildScene.unity
+    guid: 439bb8ddc7c338c45a8066e02f225e1f
   m_configObjects: {}
