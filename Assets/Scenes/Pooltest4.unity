@@ -4825,7 +4825,6 @@ MonoBehaviour:
   _sunDepthShader: {fileID: 4800000, guid: 603c14f363dd3e84b9c9505d8d0053fb, type: 3}
   _extraSunBlockers:
   - {fileID: 670212364}
-  - {fileID: 519928025}
   - {fileID: 433868897}
   - {fileID: 1806775673}
   _sunDepthPadding: 0.1
