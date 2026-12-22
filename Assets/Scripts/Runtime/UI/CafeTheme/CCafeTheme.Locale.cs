@@ -215,6 +215,9 @@ public sealed partial class CCafeTheme
         var rect = label.rectTransform;
         bool wrap = art == "Logo" || art == "EmptySnack" || art == "GuideLeft" || art == "GuideRight";
         if (label.enableWordWrapping != wrap) label.enableWordWrapping = wrap;
+        bool furnitureCaption = art == "Shop" || art == "Arrange";
+        float lineSpacing = furnitureCaption ? -16f : 0f;
+        if (label.lineSpacing != lineSpacing) label.lineSpacing = lineSpacing;
         Vector2 anchorMin = art == "OpenConfirmation" ? new Vector2(.10f, .75f) : new Vector2(.10f, .17f);
         Vector2 anchorMax = art == "OpenConfirmation" ? new Vector2(.90f, .93f) : new Vector2(.90f, .83f);
         if (originalArt)
