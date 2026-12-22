@@ -18,14 +18,24 @@ MonoBehaviour:
   _isSpecialCustomer: 0
   _requiredAffinity: 2
   _customerLists:
-  - _customerDialogue: "\uC6B0\uC720\uC5D0 \uCD08\uCF54\uB97C \uB123\uC5B4 \uD569\uCCD0\uC9C4
-      \uC74C\uB8CC \uD55C\uC794 \uC8FC\uC2DC\uACA0\uC5B4\uC694?"
-    _customerOrder: {fileID: 11400000, guid: 3132e06352284e0783a47c3dc2d8351b, type: 2}
+  - _customerDialogue: "\uB530\uB73B\uD55C \uC6B0\uC720 \uD55C\uC794\uB9CC \uC8FC\uC138\uC694."
+    _customerOrder: {fileID: 11400000, guid: 60170cf575da41dab20051efacd1b133, type: 2}
+  - _customerDialogue:
+    _customerOrder: {fileID: 11400000, guid: 772fc9978b57c5d4981a492af9559f3d, type: 2}
   - _customerDialogue: "\uC6B0\uC720\uC5D0 \uCD08\uCF54 \uB9D0\uACE0 \uB9D0\uCC28\uB97C
       \uB123\uC5B4 \uC8FC\uC2DC\uBA74 \uB429\uB2C8\uB2E4."
     _customerOrder: {fileID: 11400000, guid: 814192925021e264cb929b4cd2aa98fa, type: 2}
-  - _customerDialogue: "\uB530\uB73B\uD55C \uC6B0\uC720 \uD55C\uC794\uB9CC \uC8FC\uC138\uC694."
-    _customerOrder: {fileID: 11400000, guid: 60170cf575da41dab20051efacd1b133, type: 2}
+  - _customerDialogue: "\uC6B0\uC720\uC5D0 \uCD08\uCF54\uB97C \uB123\uC5B4 \uD569\uCCD0\uC9C4
+      \uC74C\uB8CC \uD55C\uC794 \uC8FC\uC2DC\uACA0\uC5B4\uC694?"
+    _customerOrder: {fileID: 11400000, guid: 3132e06352284e0783a47c3dc2d8351b, type: 2}
+  - _customerDialogue:
+    _customerOrder: {fileID: 11400000, guid: bddd6b769f0441c4870d76671c80848c, type: 2}
+  - _customerDialogue:
+    _customerOrder: {fileID: 11400000, guid: 4a01f78fe3960e346bd4289f075c7380, type: 2}
+  - _customerDialogue:
+    _customerOrder: {fileID: 11400000, guid: 3adce39e5e277ec4e9ad7f4a9b1c6d63, type: 2}
+  - _customerDialogue:
+    _customerOrder: {fileID: 11400000, guid: 3774656e507a48149cd0359086309463, type: 2}
   _firstAfterHoursDialogue: 
   _repeatAfterHoursDialogue: 
   _regularCustomerReward: 0
