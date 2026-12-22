@@ -46,6 +46,7 @@ public class CCafeOtter : MonoBehaviour
     [SerializeField] private Transform _afterHoursGuestSpot;
     [SerializeField] private Transform _secondAfterHoursGuestSpot;
     [SerializeField] private bool _useBusinessCycle;
+    [SerializeField] private bool _enableFurnitureAndDialogue;
     [SerializeField] private Transform _standAnchor;
     [SerializeField] private BoxCollider _entryArea;
     [SerializeField] private Transform _morningEntrance;
@@ -101,6 +102,7 @@ public class CCafeOtter : MonoBehaviour
     private CAudioSettingsUI _audioSettings;
     private Pose _workCameraPose;
     private float _workCameraSize;
+    private float _workReferenceAspect;
 
     /// <summary>작업대에서 컵을 다루는 중인지.</summary>
     public bool IsWorking => _mode == EMode.Work;
@@ -141,7 +143,11 @@ public class CCafeOtter : MonoBehaviour
         && _businessUI?.IsStoryUnlockPending != true && CGameManager.Instance is CGameManager manager
         && (_mode == EMode.Hall && manager.BusinessState == EBusinessState.Closed
             || _mode == EMode.BusinessHall && manager.CanMakeDrinks);
-    internal bool CanOpenFurniture => string.Equals(gameObject.scene.name, "Pooltest4", System.StringComparison.OrdinalIgnoreCase)
+
+    internal bool SupportsFurnitureAndDialogue => _enableFurnitureAndDialogue
+        || string.Equals(gameObject.scene.name, "Pooltest4", System.StringComparison.OrdinalIgnoreCase);
+
+    internal bool CanOpenFurniture => SupportsFurnitureAndDialogue
         && CanStartBusiness(CGameManager.Instance) && !IsHallModalOpen
         && CGameManager.Instance.CanManageFurniture;
 
@@ -193,6 +199,11 @@ public class CCafeOtter : MonoBehaviour
         _floorY = transform.position.y;
         _initialHallPose = new Pose(transform.position, transform.rotation);
         _workCanvas = _workUI.GetComponent<Canvas>();
+
+        if (_workUI.TryGetComponent(out CanvasScaler scaler) &&
+            scaler.screenMatchMode == CanvasScaler.ScreenMatchMode.Expand)
+            _workReferenceAspect = scaler.referenceResolution.x / scaler.referenceResolution.y;
+
         _cupOrigin = Vector3.Dot(_cup.position, _standAnchor.right);
         _shooting.Launched += OnLaunch;
         SetWorkView(false);
@@ -378,6 +389,10 @@ public class CCafeOtter : MonoBehaviour
                 _titleSaveSlots.Cancel();
             return;
         }
+
+        if (_mode == EMode.Work || _mode == EMode.InstallingMachines)
+            FitWorkCamera();
+
         if (_mode == EMode.Hall) RefreshAfterHoursGuestSpots();
         CCafeGuestDialogueUI dialogue = _businessUI?.GuestDialogue;
         dialogue?.ShowPrompt(FindNearbyGuest() != null);
@@ -669,6 +684,7 @@ public class CCafeOtter : MonoBehaviour
 
         SetMotion(EMotion.Idle);
         SetAfterHoursGuestsVisible(false);
+        FitWorkCamera();
         _mode = EMode.InstallingMachines;
         _controller.enabled = false;
         _hallCamera.gameObject.SetActive(false);
@@ -863,8 +879,28 @@ public class CCafeOtter : MonoBehaviour
         StartCoroutine(EnterWorkFromBusinessHall());
     }
 
+    private void FitWorkCamera()
+    {
+        if (_workCameraSize <= 0f || _workReferenceAspect <= 0f)
+            return;
+
+        Rect safe = UnityEngine.Device.Screen.safeArea;
+        float screenWidth = UnityEngine.Device.Screen.width;
+        float inset = Mathf.Max(safe.xMin, screenWidth - safe.xMax);
+        float width = screenWidth - 2f * inset;
+
+        if (width <= 0f)
+            return;
+
+        float size = _workCameraSize * Mathf.Max(1f, _workReferenceAspect * UnityEngine.Device.Screen.height / width);
+
+        if (!Mathf.Approximately(_workCamera.orthographicSize, size))
+            _workCamera.orthographicSize = size;
+    }
+
     private IEnumerator EnterWorkFromBusinessHall()
     {
+        FitWorkCamera();
         Transform cameraTransform = _workCamera.transform;
         Pose workPose = new Pose(cameraTransform.position, cameraTransform.rotation);
         Matrix4x4 workProjection = _workCamera.projectionMatrix;

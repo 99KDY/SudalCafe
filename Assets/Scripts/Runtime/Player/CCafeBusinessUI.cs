@@ -104,7 +104,7 @@ public class CCafeBusinessUI : MonoBehaviour
         Upgrades = new CCafeUpgradeUI(overlayRoot, _progressText.font, otter.CloseUpgradeMenu);
         RecipeBook = new CCafeRecipeBookUI(overlayRoot, _progressText.font, otter.CloseRecipeBook);
         CreateRecipeBookButton(overlayRoot, otter);
-        if (string.Equals(otter.gameObject.scene.name, "Pooltest4", System.StringComparison.OrdinalIgnoreCase))
+        if (otter.SupportsFurnitureAndDialogue)
         {
             Furniture = new CCafeFurniturePlacement(otter, otter.FurnitureHallCamera, overlayRoot, _progressText.font);
             GuestDialogue = _guestDialogue;

@@ -1,0 +1,347 @@
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+public sealed partial class CCafeTheme
+{
+    private static readonly Color _ACTION_SELECTED = new Color32(127, 84, 43, 255);
+    private static readonly Color _ACTION_DISABLED = new Color32(39, 47, 51, 245);
+
+    private void UpdateGuides()
+    {
+        if (_movementGuide == null || !_movementGuide.gameObject.activeInHierarchy)
+            return;
+
+        if (UnityEngine.Device.Application.isMobilePlatform)
+            return;
+
+        ShowGuide(_movementGuide, true);
+
+        if (_cameraGuide != null)
+            ShowGuide(_cameraGuide, false);
+
+        if (_startPointer == null)
+        {
+            var parent = (RectTransform)_movementGuide.transform.parent;
+            _startPointer = LayoutDecoration(parent, "Start Pointer", "Hand", 0, 0, 44, 44);
+            _startPointer.transform.SetParent(_movementGuide.transform, false);
+        }
+
+        Fit(_startPointer.rectTransform, 690, 636 + Mathf.Sin(Time.unscaledTime * Mathf.PI * 2f) * 3, 44, 44,
+            TextAnchor.LowerCenter);
+    }
+
+    private static void ShowGuide(Image image, bool left)
+    {
+        image.transform.Find("Control Diagram").GetComponent<Image>().enabled = false;
+        image.transform.Find("Control Caption").GetComponent<TMP_Text>().enabled = false;
+        image.enabled = true;
+        ApplySprite(image, left ? "GuideLeft" : "GuideRight");
+        image.color = Color.white;
+        image.preserveAspect = false;
+        image.raycastTarget = false;
+        image.rectTransform.sizeDelta = new Vector2(162, 119);
+        Fit(image.rectTransform, left ? 399 : 727, 239, 162, 119);
+    }
+
+    private static void DrawHud(Image image, string art, float x, float y,
+        TextAnchor anchor = TextAnchor.MiddleCenter)
+    {
+        ApplySprite(image, art);
+        var size = image.overrideSprite.rect.size * 0.5f;
+        Fit(image.rectTransform, x, y, size.x, size.y, anchor);
+    }
+
+    private void LayoutTutorial(Image image)
+    {
+        TMP_Text body = image.GetComponentInChildren<TMP_Text>(true);
+
+        if (body == null)
+            return;
+
+        bool opening = CGameManager.Instance != null && CGameManager.Instance.IsOpeningNight;
+        body.maxVisibleCharacters = opening ? 0 : int.MaxValue;
+
+        if (opening)
+        {
+            DrawHud(image, "Intro", 466, 466);
+
+            return;
+        }
+
+        var rect = image.rectTransform;
+
+        if (rect.anchorMin.x == 0f && rect.sizeDelta.x < 350f)
+        {
+            ApplySprite(image, "HelpSide");
+            rect.sizeDelta = new Vector2(317, 127);
+            Fit(rect, 14.5f, 31.5f, 317, 127, TextAnchor.UpperLeft);
+            body.fontSizeMax = 19;
+            body.color = _INK;
+
+            return;
+        }
+
+        bool wideGuide = rect.anchorMin.y == 0 && rect.anchoredPosition.y > 110;
+        bool hallGuide = rect.anchorMin.y == 0.5f;
+
+        if (!hallGuide && !wideGuide && rect.anchorMin.y > 0)
+        {
+            ApplySprite(image, "HelpTop");
+            rect.sizeDelta = new Vector2(306, 72);
+            Fit(rect, 744, 190, 306, 72);
+            body.fontSizeMax = 18;
+            body.color = _INK;
+
+            return;
+        }
+
+        string key = hallGuide ? "GuideNight" : wideGuide ? "GuideWide" : "GuideBrew";
+        ApplySprite(image, key);
+        Vector2 size = image.overrideSprite.rect.size * 0.5f;
+        rect.sizeDelta = size;
+        Fit(rect, 640f - size.x / 2f, hallGuide ? 452 : wideGuide ? 488 : 614, size.x, size.y);
+        body.fontSizeMax = wideGuide ? 22 : 21;
+        body.alignment = TextAlignmentOptions.Center;
+        body.color = _INK;
+    }
+
+    private void Refresh(Image image, string name)
+    {
+        if (RefreshPanel(image, name))
+            return;
+
+        if (name == "Furniture Toolbar")
+        {
+            LayoutFurnitureBar(image);
+
+            return;
+        }
+
+        if (name == "Placement Hint Background")
+        {
+            LayoutPlacementHint(image);
+
+            return;
+        }
+
+        if (name == "축음기" || name == "축음기  [F]")
+        {
+            HideLabel(image);
+            DrawHud(image, "OpenMusic", 18, 86, TextAnchor.UpperLeft);
+
+            return;
+        }
+
+        if (name == "Sell" || name == "Cancel" || name == "Upgrade")
+        {
+            bool selected = image.color == _ACTION_SELECTED;
+            bool locked = name == "Upgrade" && image.color == _ACTION_DISABLED;
+
+            ApplySprite(image, selected ? "Gold" : "Button");
+            image.color = locked ? new Color(0.87f, 0.82f, 0.74f) : Color.white;
+            var text = image.GetComponentInChildren<TMP_Text>();
+
+            if (text != null)
+                text.color = _COFFEE;
+
+            return;
+        }
+
+        if (name.StartsWith("Drink Slot "))
+        {
+            LayoutDrinkSlot(image);
+
+            return;
+        }
+
+        if (name.StartsWith("Customer Order Card"))
+        {
+            LayoutOrder(image);
+
+            return;
+        }
+
+        if (name == "대화")
+        {
+            HideLabel(image);
+            DrawHud(image, "Speak", 504, 612, TextAnchor.LowerCenter);
+
+            return;
+        }
+
+        if (name == "친구노트 해금")
+        {
+            var panel = image.rectTransform;
+            SetBackground(panel, "FriendNote");
+            Vector2 size = image.overrideSprite.rect.size * 0.5f;
+            panel.sizeDelta = size;
+            Fit(panel, (_DESIGN_WIDTH - size.x) * 0.5f, 155f - size.y * 0.5f, size.x, size.y);
+            LayoutLabel(panel, "Text", 0, 1, 326, 40, 22, _INK);
+
+            return;
+        }
+
+        var manager = CGameManager.Instance;
+
+        if (name == "Fever Clock Card")
+        {
+            var status = image.transform.Find("Fever Status").GetComponent<TMP_Text>();
+            bool active = manager != null && (manager.CanActivateFever || manager.IsFeverActive);
+            DrawHud(image, active ? "FeverLit" : "FeverBase", 370, 12, TextAnchor.UpperLeft);
+            status.color = _INK;
+            image.transform.Find("Fever Gauge").GetComponent<Graphic>().color = _RUST;
+
+            return;
+        }
+
+        if (_optionSwitches.TryGetValue(image, out var option))
+        {
+            ApplySprite(image, option.toggle.isOn ? option.on : option.off);
+            image.color = Color.white;
+
+            return;
+        }
+
+        if (_bandSwitches.TryGetValue(image, out var band))
+        {
+            bool playing = CSoundManager.Instance?.IsBandInstrumentEnabled(band.instrument) == true;
+            ApplySprite(image, playing ? band.on : band.off);
+            image.color = Color.white;
+
+            return;
+        }
+
+        switch (name)
+        {
+            case "Quit Panel":
+                Fit(image.rectTransform, 380, 218, 520, 286);
+                break;
+            case "Sound Panel":
+                Fit(image.rectTransform, 210, 76, 860, 566);
+                break;
+            case "Opening Tutorial Dialogue":
+                LayoutTutorial(image);
+                break;
+            case "Business Clock Card":
+                LayoutClock(image);
+                break;
+            case "가구 상점":
+                DrawHud(image, "Shop", 80, 7, TextAnchor.UpperLeft);
+                break;
+            case "가구 배치":
+                DrawHud(image, "Arrange", 221, 7, TextAnchor.UpperLeft);
+                break;
+            case "Open Recipe Book":
+                if (_drawer != null && _drawer.isActiveAndEnabled)
+                    DrawHud(image, "RecipeBtn", 899, 15, TextAnchor.UpperRight);
+
+                else if (manager?.CanManageFurniture == true)
+                    DrawHud(image, "Book", 1097, 105, TextAnchor.UpperRight);
+
+                else
+                    DrawHud(image, "RecipeBtn", 1098, 106, TextAnchor.UpperRight);
+
+                break;
+            case "Open Upgrades":
+                DrawHud(image, "Upgrades", 350, 627, TextAnchor.LowerCenter);
+                break;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            case "Debug Day Ten":
+                Fit(image.rectTransform, 1094, 170, 172, 74, TextAnchor.UpperRight);
+                break;
+#endif
+            case "Balance Badge":
+                bool daytime = manager != null && manager.BusinessState != EBusinessState.Closed;
+                DrawHud(image, daytime ? "Sunny" : "Balance", 1073, 7, TextAnchor.UpperRight);
+
+                if (_dayLabel != null)
+                    Fit(_dayLabel.rectTransform, 1127, 70, 114, 30, TextAnchor.UpperRight);
+
+                break;
+            case "Start Business":
+                if (UnityEngine.Device.Application.isMobilePlatform)
+                {
+                    ApplySprite(image, "Gold");
+                    Fit(image.rectTransform, 508, 621, 264, 74, TextAnchor.LowerCenter);
+
+                    break;
+                }
+
+                bool closed = manager == null || manager.BusinessState == EBusinessState.Closed;
+
+                if (!closed && _otter != null && _otter.IsWorking)
+                    DrawHud(image, "BrowseCafe", 499, 611, TextAnchor.LowerCenter);
+
+                else
+                    DrawHud(image, closed ? "OpenCafe" : "StartBrewing", 505, 612, TextAnchor.LowerCenter);
+
+                break;
+            case "Save Slot Switch":
+                var slotLabel = image.GetComponentInChildren<TMP_Text>(true);
+                ApplySprite(image, "Slot" + ReadSlotNumber(slotLabel.text));
+                break;
+            case "Install Machines":
+                var label = image.GetComponentInChildren<TMP_Text>(true);
+                bool install = _otter != null && !_otter.IsInstallingMachines;
+                bool showLabel = !install && UnityEngine.Device.Application.isMobilePlatform;
+                label.maxVisibleCharacters = showLabel ? int.MaxValue : 0;
+
+                if (showLabel)
+                {
+                    ApplySprite(image, "Gold");
+                    Fit(image.rectTransform, 523, 623, 234, 71, TextAnchor.LowerCenter);
+                }
+
+                else if (install)
+                    DrawHud(image, "Machines", 771, 627, TextAnchor.LowerCenter);
+
+                else
+                    DrawHud(image, "ReturnToHall", 499, 611, TextAnchor.LowerCenter);
+
+                break;
+        }
+    }
+
+    private void RegisterLabel(TextMeshProUGUI label)
+    {
+        var rect = label.rectTransform;
+
+        if (rect.parent == null || IsPanelChild(rect))
+            return;
+
+        string parent = rect.parent.name;
+
+        if (label.name == "Control Caption" && !UnityEngine.Device.Application.isMobilePlatform)
+        {
+            if (parent == "Hall Movement Guide")
+                _movementGuide = rect.parent.GetComponent<Image>();
+
+            else if (parent == "Hall Camera Guide")
+                _cameraGuide = rect.parent.GetComponent<Image>();
+
+            return;
+        }
+
+        if (parent == "Visuals")
+            label.maxVisibleCharacters = 0;
+
+        if (parent == "Business Clock Card")
+        {
+            label.enableAutoSizing = true;
+            label.fontSizeMin = 11;
+            label.fontSizeMax = label.name == "Progress" ? 15 : 18;
+            label.alignment = TextAlignmentOptions.Left;
+        }
+
+        if (label.name == "Day Label")
+        {
+            rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.one * 0.5f;
+            rect.anchoredPosition = new Vector2(-8, 6);
+            rect.sizeDelta = new Vector2(118, 31);
+            label.alignment = TextAlignmentOptions.Center;
+            label.fontSize = 18;
+            label.enableAutoSizing = false;
+        }
+    }
+}
