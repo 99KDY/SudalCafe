@@ -59,9 +59,11 @@ Material:
     m_Floats:
     - _Baked: 0
     - _Blink: 1
+    - _EyeClose: 0
     - _Flat: 1
     - _Head: 0
-    - _Ink: 1
+    - _Ink: 0
+    - _InkClass: 8
     m_Colors:
     - _Key: {r: 0.5868, g: 0.6428, b: 0.4924, a: 0}
     - _Tint: {r: 0.063010015, g: 0.039546236, b: 0.026241222, a: 0}
