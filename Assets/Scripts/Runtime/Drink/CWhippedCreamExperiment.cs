@@ -64,7 +64,8 @@ public sealed class CWhippedCreamExperiment : MonoBehaviour, IBeginDragHandler, 
         label.outlineColor = new Color32(54, 36, 23, 230);
         label.outlineWidth = 0.15f;
         _sourceLabel = label;
-        _ghost = AddImage("Whipped Cream Drag", (RectTransform)transform.parent, texture, false);
+        _ghost = AddImage("Whipped Cream Drag", (RectTransform)transform.parent,
+            Resources.Load<Texture2D>("Icon/WhippedCreamDrag"), false);
         _ghost.rectTransform.sizeDelta = new Vector2(68f, 68f);
         _ghost.gameObject.SetActive(false);
         RefreshSourceVisibility();

@@ -53,10 +53,18 @@ public sealed partial class CCafeTheme
         Fit(drawerTab, 955 + move, 316, 61, 75, TextAnchor.MiddleRight);
         var panel = _drawer.rectTransform;
         ApplySprite(_drawer, "SheetDrawer");
-        panel.sizeDelta = new Vector2(282, 525);
-        Fit(panel, 988 + move, 99, 282, 525, TextAnchor.MiddleRight);
+        const int columns = 2;
+        const float firstCardCenter = 130.5f;
+        const float cardHeight = 95f;
+        const float rowStride = 99f;
+        const float bottomPadding = 34f;
+        int rowCount = Mathf.Max(1, (_machineCards.Length + columns - 1) / columns);
+        float drawerHeight = Mathf.Max(525f,
+            firstCardCenter + (rowCount - 1) * rowStride + cardHeight * 0.5f + bottomPadding);
+        panel.sizeDelta = new Vector2(282, drawerHeight);
+        Fit(panel, 988 + move, 99, 282, drawerHeight, TextAnchor.MiddleRight);
         HideText(panel, "Title/Label");
-        LayoutDecoration(panel, "Equipment", "DrawerTop", 0, -206.5f, 246, 62);
+        LayoutDecoration(panel, "Equipment", "DrawerTop", 0, 56f - drawerHeight * 0.5f, 246, 62);
 
         for (int i = 0; i < _machineCards.Length; i++)
         {
@@ -64,7 +72,8 @@ public sealed partial class CCafeTheme
                 continue;
 
             var card = (RectTransform)_machineCards[i].transform;
-            SetRect(card, -52.5f + i % 2 * 105, -132 + i / 2 * 99, 105, 95);
+            float cardCenter = firstCardCenter + i / columns * rowStride;
+            SetRect(card, -52.5f + i % columns * 105, cardCenter - drawerHeight * 0.5f, 105, cardHeight);
             SetBackground(card, "MachineBase");
             var art = LayoutChild(card, "Artwork", -0.5f, -10.5f, 65, 60);
 

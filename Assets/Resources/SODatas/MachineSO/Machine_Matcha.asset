@@ -13,13 +13,13 @@ MonoBehaviour:
   m_Name: Machine_Matcha
   m_EditorClassIdentifier: 
   _id: 2
-  _basicName: "\uB9D0\uCC28 \uBA38\uC2E0"
+  _basicName: "\uB9D0\uCC28 \uD22C\uC785\uAE30"
   _basicModeling: {fileID: 6034087711231175239, guid: b6e602e2de27971489c0f85a3c1da139, type: 3}
   _installationCondition: 32
   _basicDescription: 
   _basicOutput: {fileID: 11400000, guid: 383335bb904b87d4c89c272496ab18c8, type: 2}
   _upgradeAvailable: 1
-  _enhancedName: "\uD64D\uCC28 \uAE30\uACC4"
+  _enhancedName: "\uD64D\uCC28 \uD22C\uC785\uAE30"
   _enhancedModeling: {fileID: 4702061102298885083, guid: d4d6e2d0ac7273640829e9bd01e74119, type: 3}
   _enhancedCondition: 64
   _enhancedDescription: "\uC9E7\uAC8C \uB20C\uB7EC \uB9D0\uCC28\uC640 \uD64D\uCC28\uB97C \uC804\uD658\uD574\uC694."
