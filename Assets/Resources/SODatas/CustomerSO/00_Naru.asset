@@ -11,25 +11,42 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 7035cdaf7e1373f4bbc87388d19fa13c, type: 3}
   m_Name: 00_Naru
-  m_EditorClassIdentifier:
+  m_EditorClassIdentifier: 
   _customerID: 1
-  _customerName: "\ub098\ub8e8"
+  _customerName: "\uB098\uB8E8"
+  _species: 
+  _mainColor: {r: 0.93333334, g: 0.8509804, b: 0.70980394, a: 1}
   _actorPrefab: {fileID: 3779918816931799086, guid: b0dec93cd9040eb4ca5018e31060888d, type: 3}
+  _faceIcon: {fileID: 21300000, guid: 8e2028fb35c37bb4ab49a17406b66f69, type: 3}
   _isSpecialCustomer: 0
   _customerLists:
-  - _customerDialogue: "\uc7a0\uae50 \ubaa9 \uc880 \ucd95\uc774\uac8c \ub9d1\uc740 \ubb3c \ud55c \uc794 \uc8fc\uc138\uc694."
+  - _customerDialogue: "\uC7A0\uAE50 \uBAA9 \uC880 \uCD95\uC774\uAC8C \uB9D1\uC740
+      \uBB3C \uD55C \uC794 \uC8FC\uC138\uC694."
     _customerOrder: {fileID: 11400000, guid: 072064bf6ce595f459e17c352c86d24e, type: 2}
-  - _customerDialogue:
+  - _customerDialogue: 
     _customerOrder: {fileID: 11400000, guid: 6b3d39b6d7bd01844b872c7d752bd581, type: 2}
-  - _customerDialogue:
+  - _customerDialogue: 
     _customerOrder: {fileID: 11400000, guid: 60170cf575da41dab20051efacd1b133, type: 2}
-  - _customerDialogue: "\uc309\uc2f8\ub984\ud55c \ucd08\ub85d\ube5b \ub9d0\ucc28\uc5d0 \uc6b0\uc720\ub97c \uc11e\uc5b4 \uc8fc\uc138\uc694."
+  - _customerDialogue: "\uC309\uC2F8\uB984\uD55C \uCD08\uB85D\uBE5B \uB9D0\uCC28\uC5D0
+      \uC6B0\uC720\uB97C \uC11E\uC5B4 \uC8FC\uC138\uC694."
     _customerOrder: {fileID: 11400000, guid: 814192925021e264cb929b4cd2aa98fa, type: 2}
-  - _customerDialogue:
+  - _customerDialogue: 
     _customerOrder: {fileID: 11400000, guid: 18b8546863364091af394cbe0cfbe738, type: 2}
-  - _customerDialogue:
+  - _customerDialogue: 
     _customerOrder: {fileID: 11400000, guid: 9d6792437f66496c8289cd6e4d40b1c9, type: 2}
-  - _customerDialogue: ""
+  - _customerDialogue: 
     _customerOrder: {fileID: 11400000, guid: d3b1d0c8a8ac91a469793e2c019a67c1, type: 2}
-  - _customerDialogue: ""
+  - _customerDialogue: 
     _customerOrder: {fileID: 11400000, guid: 3adce39e5e277ec4e9ad7f4a9b1c6d63, type: 2}
+  _requiredAffinity: 2
+  _preferredFurnitureId: 
+  _firstAfterHoursDialogue: 
+  _repeatAfterHoursDialogue: 
+  _regularCustomerReward: 0
+  _unlockContent: 0
+  _lingeringDialogue: []
+  _lingeringDialogueOptions: []
+  _affinityReachedDialogue: []
+  _regularFirstDialogue: []
+  _firstPerformanceDialogue: []
+  _regularRepeatDialogue: []

@@ -8,6 +8,9 @@ public class CCustomerOrderManager : MonoBehaviour
     internal const int MaxOrders = 6;
     private const int NormalOrdersPerCycle = 3;
     private const float CardGap = 12f;
+    private const float FaceSize = 82f;
+    private const float FaceGap = 8f;
+    private const float MinGuestCardWidth = 248f;
     private static readonly Vector2 GuestCardSize = new Vector2(310f, 102f);
 
     [SerializeField] private CCustomerSO[] _customerCatalog;
@@ -23,6 +26,7 @@ public class CCustomerOrderManager : MonoBehaviour
     private readonly CCustomer[] _orders = new CCustomer[MaxOrders];
     private readonly List<CCustomer> _customers = new List<CCustomer>();
     private readonly Image[] _orderCards = new Image[MaxOrders];
+    private readonly Image[] _customerFaces = new Image[MaxOrders];
     private readonly TextMeshProUGUI[] _customerNames = new TextMeshProUGUI[MaxOrders];
     private readonly TextMeshProUGUI[] _orderLabels = new TextMeshProUGUI[MaxOrders];
     private readonly HashSet<CIngredientSO> _availableIngredients = new HashSet<CIngredientSO>();
@@ -115,6 +119,15 @@ public class CCustomerOrderManager : MonoBehaviour
 
         for (int i = 0; i < MaxOrders; i++)
         {
+            Image face = new GameObject("Customer Face", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            face.transform.SetParent(_orderCards[i].transform, false);
+            face.preserveAspect = true;
+            face.raycastTarget = false;
+            _customerFaces[i] = face;
+            LayoutFace(face, false);
+            // Reserve an icon slot for scenes using the fixed card layout (no customer floor).
+            RectTransform card = _orderCards[i].rectTransform;
+            card.anchoredPosition += new Vector2(FaceSize + FaceGap, 0f);
             _orderCards[i].gameObject.SetActive(false);
         }
 
@@ -287,7 +300,6 @@ public class CCustomerOrderManager : MonoBehaviour
         }
 
         if (count == 0) return;
-        float width = GuestCardSize.x;
         float height = GuestCardSize.y;
         float half = height * 0.5f;
         float ceiling = top - half;
@@ -300,7 +312,11 @@ public class CCustomerOrderManager : MonoBehaviour
             float y = Mathf.Clamp(point.y, roomForRemaining, ceiling);
             ceiling = y - height - CardGap;
 
-            float right = Mathf.Min(point.x - edge, max.x - edge);
+            float faceSpan = _customerFaces[i].gameObject.activeSelf ? FaceSize + FaceGap : 0f;
+            float targetRight = Mathf.Min(point.x - edge, max.x - edge);
+            float width = Mathf.Clamp(targetRight - (min.x + edge + faceSpan), MinGuestCardWidth, GuestCardSize.x);
+            width = Mathf.Min(width, Mathf.Max(1f, max.x - min.x - edge * 2f - faceSpan));
+            float right = Mathf.Clamp(targetRight, min.x + edge + faceSpan + width, max.x - edge);
 
             rect.anchorMin = rect.anchorMax = parent.pivot;
             rect.pivot = new Vector2(0.5f, 0.5f);
@@ -311,11 +327,26 @@ public class CCustomerOrderManager : MonoBehaviour
             rect.localScale = new Vector3(-1f, 1f, 1f);
             if (_customerNames[i] != null) _customerNames[i].rectTransform.localScale = rect.localScale;
             _orderLabels[i].rectTransform.localScale = rect.localScale;
+            if (_customerFaces[i].rectTransform.localScale.x > 0f)
+                LayoutFace(_customerFaces[i], true);
         }
+    }
+
+    private static void LayoutFace(Image face, bool mirrored)
+    {
+        RectTransform rect = face.rectTransform;
+        rect.anchorMin = rect.anchorMax = new Vector2(mirrored ? 1f : 0f, 0.5f);
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.sizeDelta = new Vector2(FaceSize, FaceSize);
+        rect.anchoredPosition = new Vector2((mirrored ? 1f : -1f) * (FaceGap + FaceSize * 0.5f), 0f);
+        rect.localScale = new Vector3(mirrored ? -1f : 1f, 1f, 1f);
     }
 
     private void ShowOrderCard(int index)
     {
+        Image face = _customerFaces[index];
+        face.sprite = _orders[index]?.CustomerData.FaceIcon;
+        face.gameObject.SetActive(face.sprite != null);
         _orderCards[index].gameObject.SetActive(true);
         CSoundManager.Instance?.PlaySE(EEffectSound.OrderAppear);
     }
@@ -418,7 +449,9 @@ public class CCustomerOrderManager : MonoBehaviour
         for (int i = 0; i < MaxOrders; i++)
         {
             if (_orders[i] != null && _orderCards[i].isActiveAndEnabled
-                && RectTransformUtility.RectangleContainsScreenPoint(_orderCards[i].rectTransform, screenPosition))
+                && (RectTransformUtility.RectangleContainsScreenPoint(_orderCards[i].rectTransform, screenPosition)
+                    || (_customerFaces[i].isActiveAndEnabled
+                        && RectTransformUtility.RectangleContainsScreenPoint(_customerFaces[i].rectTransform, screenPosition))))
                 return i;
         }
 

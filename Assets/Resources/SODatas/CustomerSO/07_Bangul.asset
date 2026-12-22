@@ -11,25 +11,41 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 7035cdaf7e1373f4bbc87388d19fa13c, type: 3}
   m_Name: 07_Bangul
-  m_EditorClassIdentifier:
+  m_EditorClassIdentifier: 
   _customerID: 8
-  _customerName: "\ubc29\uc6b8"
-  _customerPrefab: {fileID: 0}
+  _customerName: "\uBC29\uC6B8"
+  _species: 
+  _mainColor: {r: 0.93333334, g: 0.8509804, b: 0.70980394, a: 1}
+  _actorPrefab: {fileID: 0}
+  _faceIcon: {fileID: 21300000, guid: 9c756bd9b91ebce4db3343c6b803c7fa, type: 3}
   _isSpecialCustomer: 0
   _customerLists:
-  - _customerDialogue:
+  - _customerDialogue: 
     _customerOrder: {fileID: 11400000, guid: 6b3d39b6d7bd01844b872c7d752bd581, type: 2}
-  - _customerDialogue:
+  - _customerDialogue: 
     _customerOrder: {fileID: 11400000, guid: 60170cf575da41dab20051efacd1b133, type: 2}
-  - _customerDialogue:
+  - _customerDialogue: 
     _customerOrder: {fileID: 11400000, guid: 12544c8ef82f148449fe8bdb191b6d31, type: 2}
-  - _customerDialogue: "\uc9c4\ud55c \ucee4\ud53c \uc704\uc5d0 \ud718\ud551\ud06c\ub9bc\uc744 \uc5b9\uc5b4 \uc8fc\uc138\uc694."
+  - _customerDialogue: "\uC9C4\uD55C \uCEE4\uD53C \uC704\uC5D0 \uD718\uD551\uD06C\uB9BC\uC744
+      \uC5B9\uC5B4 \uC8FC\uC138\uC694."
     _customerOrder: {fileID: 11400000, guid: 51ce73b5c152716499679a14dd1d14ef, type: 2}
-  - _customerDialogue:
+  - _customerDialogue: 
     _customerOrder: {fileID: 11400000, guid: 814192925021e264cb929b4cd2aa98fa, type: 2}
-  - _customerDialogue:
+  - _customerDialogue: 
     _customerOrder: {fileID: 11400000, guid: c415bc0b8db047a1b10d517d3bf9ed58, type: 2}
-  - _customerDialogue:
+  - _customerDialogue: 
     _customerOrder: {fileID: 11400000, guid: 2293e890149859f48aed747f978ba271, type: 2}
-  - _customerDialogue: ""
+  - _customerDialogue: 
     _customerOrder: {fileID: 11400000, guid: 73de5033c4f238a4c81afbbaa07c2f53, type: 2}
+  _requiredAffinity: 2
+  _preferredFurnitureId: 
+  _firstAfterHoursDialogue: 
+  _repeatAfterHoursDialogue: 
+  _regularCustomerReward: 0
+  _unlockContent: 0
+  _lingeringDialogue: []
+  _lingeringDialogueOptions: []
+  _affinityReachedDialogue: []
+  _regularFirstDialogue: []
+  _firstPerformanceDialogue: []
+  _regularRepeatDialogue: []

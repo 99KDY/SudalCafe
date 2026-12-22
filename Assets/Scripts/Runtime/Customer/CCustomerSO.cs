@@ -64,6 +64,7 @@ public class CCustomerSO : ScriptableObject
     [SerializeField] private Color _mainColor = new Color32(238, 217, 181, 255);
     [FormerlySerializedAs("_customerPrefab")]
     [SerializeField] private CCustomerActor _actorPrefab;
+    [SerializeField] private Sprite _faceIcon;
     [Tooltip("호감도를 채워 단골이 될 수 있는 특별 손님입니다.")]
     [SerializeField] private bool _isSpecialCustomer;
 
@@ -103,6 +104,7 @@ public class CCustomerSO : ScriptableObject
     public string Species => _species;
     public Color MainColor => _mainColor;
     public CCustomerActor ActorPrefab => _actorPrefab;
+    public Sprite FaceIcon => _faceIcon;
     public bool IsSpecialCustomer => _isSpecialCustomer;
     public int RequiredAffinity => Mathf.Max(0, _requiredAffinity);
     public string PreferredFurnitureId => _preferredFurnitureId;

@@ -14,26 +14,37 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   _customerID: 14
   _customerName: "\uBBF8\uB974"
-  _customerPrefab: {fileID: 0}
+  _species: 
+  _mainColor: {r: 0.93333334, g: 0.8509804, b: 0.70980394, a: 1}
+  _actorPrefab: {fileID: 0}
+  _faceIcon: {fileID: 21300000, guid: 9c756bd9b91ebce4db3343c6b803c7fa, type: 3}
   _isSpecialCustomer: 0
-  _requiredAffinity: 2
   _customerLists:
   - _customerDialogue: "\uC2DC\uC6D0\uD55C \uBB3C \uD55C\uC794 \uBD80\uD0C1\uB4DC\uB9BD\uB2C8\uB2E4!"
     _customerOrder: {fileID: 11400000, guid: 072064bf6ce595f459e17c352c86d24e, type: 2}
-  - _customerDialogue:
+  - _customerDialogue: 
     _customerOrder: {fileID: 11400000, guid: fdaf54d7d7e2d1c4e9e0115e787f78bb, type: 2}
-  - _customerDialogue:
+  - _customerDialogue: 
     _customerOrder: {fileID: 11400000, guid: 8a21725d329376a49b0f7b2cd585ddf1, type: 2}
   - _customerDialogue: "\uD0C4\uC0B0\uC218 \uD55C\uC794 \uC8FC\uC138\uC694."
     _customerOrder: {fileID: 11400000, guid: 18b8546863364091af394cbe0cfbe738, type: 2}
-  - _customerDialogue:
+  - _customerDialogue: 
     _customerOrder: {fileID: 11400000, guid: c415bc0b8db047a1b10d517d3bf9ed58, type: 2}
-  - _customerDialogue:
+  - _customerDialogue: 
     _customerOrder: {fileID: 11400000, guid: d3b1d0c8a8ac91a469793e2c019a67c1, type: 2}
-  - _customerDialogue:
+  - _customerDialogue: 
     _customerOrder: {fileID: 11400000, guid: 73de5033c4f238a4c81afbbaa07c2f53, type: 2}
-  - _customerDialogue:
+  - _customerDialogue: 
     _customerOrder: {fileID: 11400000, guid: 0af1020d1e16e044e907aa403919f593, type: 2}
+  _requiredAffinity: 2
+  _preferredFurnitureId: 
   _firstAfterHoursDialogue: 
   _repeatAfterHoursDialogue: 
   _regularCustomerReward: 0
+  _unlockContent: 0
+  _lingeringDialogue: []
+  _lingeringDialogueOptions: []
+  _affinityReachedDialogue: []
+  _regularFirstDialogue: []
+  _firstPerformanceDialogue: []
+  _regularRepeatDialogue: []
