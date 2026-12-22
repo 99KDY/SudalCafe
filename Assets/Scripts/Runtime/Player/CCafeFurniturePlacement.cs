@@ -17,6 +17,7 @@ internal sealed class CCafeFurniturePlacement
     private readonly TMP_FontAsset _font;
     private readonly CCafeFurnitureUI _menu;
     private readonly Button _shop, _arrange, _confirm, _gramophoneButton;
+    private readonly TMP_Text _viewLabel;
     private const float GramophoneReach = 1.6f;
     private const float GramophonePromptHeight = 1.48f;
     private Transform _placedGramophone;
@@ -28,7 +29,6 @@ internal sealed class CCafeFurniturePlacement
     private readonly Transform _guides;
     private readonly RectTransform _dock, _toolbar;
     private readonly HashSet<Vector2Int> _fixedCells = new HashSet<Vector2Int>();
-    private readonly Vector3[] _dockCorners = new Vector3[4];
     private readonly Canvas _canvas;
     private Mesh _floorMesh;
     private float _zoom = 1f;
@@ -39,7 +39,12 @@ internal sealed class CCafeFurniturePlacement
     private static readonly Vector2 DefaultCenter = new Vector2(-6.25f, -.45f);
     private Material _marker;
     private Camera _overview;
-    private GameObject _ghost;
+    private GameObject _ghost, _hiddenOriginal;
+    private Collider[] _fixtures = System.Array.Empty<Collider>();
+    private bool _perspectivePreview, _previewPoseDirty;
+    private float _previewYaw, _previewZoom = 1f, _previewAspect;
+    private float _pressTime, _lastPreviewTapTime = float.NegativeInfinity;
+    private Vector2 _lastPreviewTap;
     private CCafeFurnitureItem _editing;
     private EFurnitureCategory _inventoryCategory;
     private static readonly string[] InventoryTabs = { "악기", "특수", "장식" };
@@ -82,10 +87,12 @@ internal sealed class CCafeFurniturePlacement
         dockImage.color = new Color32(37, 51, 44, 255);
         _toolbar = new GameObject("Furniture Actions", typeof(RectTransform)).GetComponent<RectTransform>();
         _toolbar.SetParent(_dock, false);
-        _toolbar.sizeDelta = new Vector2(600, 92);
-        AddTool("90도 회전", -229, new Vector2(134, 49), 21, Rotate);
-        _confirm = AddTool("설치", 0, new Vector2(286, 72), 34, Commit);
-        AddTool("돌아가기", 229, new Vector2(134, 49), 21, OpenInventory);
+        _toolbar.sizeDelta = new Vector2(742, 92);
+        AddTool("90도 회전", -294, new Vector2(140, 49), 21, Rotate);
+        Button view = AddTool("3인칭 보기", -142, new Vector2(140, 49), 21, ToggleView);
+        _viewLabel = view.GetComponentInChildren<TMP_Text>(true);
+        _confirm = AddTool("설치", 62, new Vector2(244, 72), 34, Commit);
+        AddTool("돌아가기", 266, new Vector2(140, 49), 21, OpenInventory);
         var installColors = _confirm.colors;
         installColors.normalColor = new Color32(43, 117, 87, 255);
         installColors.highlightedColor = new Color32(55, 145, 104, 255);
@@ -161,6 +168,12 @@ internal sealed class CCafeFurniturePlacement
         var mouse = Mouse.current;
         if (mouse == null) return;
         Vector2 pointer = mouse.position.ReadValue();
+        if (_perspectivePreview && mouse.middleButton.wasPressedThisFrame && CanPointAtFloor(pointer))
+        {
+            _pressed = false;
+            ResetPreviewZoom();
+            return;
+        }
         float scroll = mouse.scroll.y.ReadValue();
         if (Mathf.Abs(scroll) > .01f && CanPointAtFloor(pointer))
             ZoomAt(Mathf.Pow(1.15f, Mathf.Sign(scroll)), pointer);
@@ -188,6 +201,7 @@ internal sealed class CCafeFurniturePlacement
 
         if (count >= 2)
         {
+            _lastPreviewTapTime = float.NegativeInfinity;
             Vector2 center = (first + second) * .5f;
             float distance = Mathf.Max(1f, Vector2.Distance(first, second));
             if (_pinching)
@@ -232,6 +246,7 @@ internal sealed class CCafeFurniturePlacement
         _pressed = CanPointAtFloor(point);
         _dragged = panOnly;
         _pressAt = _lastPointer = point;
+        _pressTime = Time.unscaledTime;
     }
 
     private void MovePointer(Vector2 point)
@@ -239,6 +254,7 @@ internal sealed class CCafeFurniturePlacement
         if (!_pressed) return;
         if (!_dragged && (point - _pressAt).sqrMagnitude < 64f) return;
         Pan(_lastPointer, point);
+        _lastPreviewTapTime = float.NegativeInfinity;
         _dragged = true;
         _lastPointer = point;
     }
@@ -246,7 +262,25 @@ internal sealed class CCafeFurniturePlacement
     private void EndPointer(Vector2 point)
     {
         if (_pressed && !_dragged && (point - _pressAt).sqrMagnitude < 64f && CanPointAtFloor(point))
-            SelectPoint(FloorPoint(point));
+        {
+            if (!_perspectivePreview) SelectPoint(FloorPoint(point));
+            else if (_touchSequence && point.x >= Screen.width * .5f && Time.unscaledTime - _pressTime <= .23f)
+            {
+                float radius = Mathf.Max(24f, Screen.height * .045f);
+                if (Time.unscaledTime - _lastPreviewTapTime <= .35f
+                    && (point - _lastPreviewTap).sqrMagnitude <= radius * radius)
+                {
+                    ResetPreviewZoom();
+                    _lastPreviewTapTime = float.NegativeInfinity;
+                }
+                else
+                {
+                    _lastPreviewTap = point;
+                    _lastPreviewTapTime = Time.unscaledTime;
+                }
+            }
+            else _lastPreviewTapTime = float.NegativeInfinity;
+        }
         _pressed = false;
     }
 
@@ -258,6 +292,13 @@ internal sealed class CCafeFurniturePlacement
 
     private void Pan(Vector2 from, Vector2 to)
     {
+        if (_perspectivePreview)
+        {
+            _previewYaw += (from.x - to.x) * 180f / Mathf.Max(1, Screen.width);
+            _previewPoseDirty = true;
+            UpdateCamera();
+            return;
+        }
         Vector3 delta = FloorPoint(from) - FloorPoint(to);
         _viewCenter += new Vector2(delta.x, delta.z);
         UpdateCamera();
@@ -265,6 +306,13 @@ internal sealed class CCafeFurniturePlacement
 
     private void ZoomAt(float factor, Vector2 pointer)
     {
+        if (_perspectivePreview)
+        {
+            _previewZoom = Mathf.Clamp(_previewZoom * factor, .8f, 1.65f);
+            _previewPoseDirty = true;
+            UpdateCamera();
+            return;
+        }
         float next = Mathf.Clamp(_zoom * factor, 1f, 3.25f);
         if (Mathf.Approximately(next, _zoom)) return;
         Vector3 before = FloorPoint(pointer);
@@ -284,17 +332,93 @@ internal sealed class CCafeFurniturePlacement
 
     private void UpdateCamera()
     {
-        _dock.GetWorldCorners(_dockCorners);
-        float bottom = Mathf.Clamp(RectTransformUtility.WorldToScreenPoint(UiCamera, _dockCorners[1]).y
-            / Mathf.Max(1, Screen.height), 0f, .28f);
-        _overview.rect = new Rect(0, bottom, 1, 1 - bottom);
+        // The themed toolbar is transparent, so render under it too rather than retaining an old hall frame.
+        _overview.rect = new Rect(0f, 0f, 1f, 1f);
         float aspect = Mathf.Max(.3f, _overview.pixelWidth / (float)Mathf.Max(1, _overview.pixelHeight));
         _overview.aspect = aspect;
+        if (_perspectivePreview)
+        {
+            if (_previewPoseDirty || !Mathf.Approximately(_previewAspect, aspect))
+            {
+                _previewPoseDirty = false;
+                _previewAspect = aspect;
+                UpdatePerspectivePose();
+            }
+            return;
+        }
         _overview.orthographicSize = Mathf.Max(7.05f, 10.1f / aspect) / _zoom;
         _viewCenter.x = Mathf.Clamp(_viewCenter.x, -15.5f, 3f);
         _viewCenter.y = Mathf.Clamp(_viewCenter.y, -7f, 6f);
         _overview.transform.SetPositionAndRotation(new Vector3(_viewCenter.x, OverviewCameraHeight, _viewCenter.y),
             Quaternion.Euler(90, 0, 0));
+    }
+
+    private void ToggleView()
+    {
+        if (_overview == null || _editing == null || _position == null) return;
+        _perspectivePreview = !_perspectivePreview;
+        _lastPreviewTapTime = float.NegativeInfinity;
+        _pressed = _dragged = _pinching = _touchSequence = false;
+        _overview.orthographic = !_perspectivePreview;
+        _overview.nearClipPlane = _perspectivePreview
+            ? Mathf.Max(.02f, _hallCamera.nearClipPlane) : OverviewCameraHeight - OverviewCutHeight;
+        _overview.fieldOfView = _hallCamera.fieldOfView;
+        _overview.ResetProjectionMatrix();
+        _guides.gameObject.SetActive(!_perspectivePreview);
+        _viewLabel.text = _perspectivePreview ? "위에서 보기" : "3인칭 보기";
+        if (_perspectivePreview)
+        {
+            // Start on the open side of the hall rather than outside a nearby wall.
+            Vector3 inward = new Vector3(-11f, 0f, -.5f) - CCafeFurnitureRules.Position(_editing, _position);
+            _previewYaw = Mathf.Atan2(inward.x, inward.z) * Mathf.Rad2Deg;
+            _previewZoom = 1f;
+            _previewPoseDirty = true;
+        }
+        UpdateCamera();
+        Preview();
+    }
+
+    private void ResetPreviewZoom()
+    {
+        _previewZoom = 1f;
+        _previewPoseDirty = true;
+        UpdateCamera();
+    }
+
+    private void UpdatePerspectivePose()
+    {
+        Vector3 focus = CCafeFurnitureRules.Position(_editing, _position) + Vector3.up * .65f;
+        float pitch = Mathf.Clamp(Mathf.DeltaAngle(0f, _hallCamera.transform.eulerAngles.x), 22f, 32f);
+        float distance = Mathf.Clamp(3.25f / _previewZoom, 1.55f, 4.05f);
+        // Narrow displays need a little extra room to frame the same piece of furniture.
+        distance *= Mathf.Max(1f, 1.25f / _previewAspect);
+        // Keep the camera inside the roof even when zoomed out; ease the angle before shortening the view.
+        pitch = Mathf.Min(pitch, Mathf.Asin(Mathf.Clamp01((OverviewCutHeight - focus.y) / distance)) * Mathf.Rad2Deg);
+        Vector3 desired = Quaternion.Euler(-pitch, _previewYaw, 0) * Vector3.forward;
+        Vector3 direction = desired;
+        float clearance = PreviewClearance(focus, direction, distance);
+        // Avoid a close-up of a wall: use a nearby open direction when the desired angle is blocked.
+        for (int step = 1; step <= 12 && clearance < Mathf.Min(1.55f, distance); step++)
+        {
+            float angle = ((step + 1) / 2) * 30f * (step % 2 == 0 ? -1f : 1f);
+            Vector3 alternate = Quaternion.AngleAxis(angle, Vector3.up) * desired;
+            float available = PreviewClearance(focus, alternate, distance);
+            if (available <= clearance) continue;
+            direction = alternate;
+            clearance = available;
+        }
+        _overview.transform.SetPositionAndRotation(focus + direction * clearance,
+            Quaternion.LookRotation(-direction, Vector3.up));
+    }
+
+    private float PreviewClearance(Vector3 focus, Vector3 direction, float distance)
+    {
+        var ray = new Ray(focus, direction);
+        foreach (Collider fixture in _fixtures)
+            if (fixture != null && fixture.enabled && !fixture.isTrigger
+                && fixture.Raycast(ray, out RaycastHit hit, distance))
+                distance = Mathf.Max(.15f, hit.distance - .16f);
+        return distance;
     }
 
     public void RefreshGramophonePrompt()
@@ -475,6 +599,8 @@ internal sealed class CCafeFurniturePlacement
         if (source == null) return;
         CFurnitureSaveData owned = Manager.FindFurniture(item.Id);
         _editing = item;
+        _hiddenOriginal = owned?.placed == true ? _placed.transform.Find(item.Name)?.gameObject : null;
+        if (_hiddenOriginal != null) _hiddenOriginal.SetActive(false);
         FindFixedCells();
         _position = new CFurnitureSaveData { id = item.Id, placed = true, rotation = owned?.rotation ?? 0 };
         if (owned?.placed == true) { _position.x = owned.x; _position.z = owned.z; }
@@ -565,6 +691,12 @@ internal sealed class CCafeFurniturePlacement
         _hint.text = (valid ? _editing.Name + "  /  초록 칸에 설치 · 드래그로 이동"
             : "이곳에는 설치할 수 없어요 · 설치 가능한 초록색 칸을 골라주세요")
             + "\n빨강 × 출입구   /   주황 × 친구 이용 자리";
+        if (_perspectivePreview)
+            _hint.text = (valid ? _editing.Name + "  /  설치할 모습을 확인해요"
+                : "이곳에는 설치할 수 없어요. 위에서 보기로 위치를 바꿔 주세요.")
+                + (UnityEngine.Device.Application.isMobilePlatform
+                    ? "\n드래그로 회전 · 핀치로 확대 / 오른쪽 두 번 터치로 초기화"
+                    : "\n드래그로 회전 · 휠로 확대 / 휠 클릭으로 초기화");
         DrawSelection(valid);
     }
 
@@ -589,8 +721,8 @@ internal sealed class CCafeFurniturePlacement
     {
         _fixedCells.Clear();
         GameObject collisionRoot = GameObject.Find("Hall Collision");
+        _fixtures = collisionRoot != null ? collisionRoot.GetComponentsInChildren<Collider>() : System.Array.Empty<Collider>();
         if (collisionRoot == null) return;
-        Collider[] fixtures = collisionRoot.GetComponentsInChildren<Collider>();
         // One cell is slightly inset to allow placing against, but not inside, walls.
         for (int z = -14; z < 12; z++)
             for (int x = -31; x < -13; x++)
@@ -598,7 +730,7 @@ internal sealed class CCafeFurniturePlacement
                 var cell = new Vector2Int(x, z);
                 Vector3 center = CCafeFurnitureRules.Floor(new Vector2(x + .5f, z + .5f));
                 var clearVolume = new Bounds(center + Vector3.up * .63f, new Vector3(.46f, 1.2f, .46f));
-                foreach (Collider fixture in fixtures)
+                foreach (Collider fixture in _fixtures)
                     if (fixture.enabled && !fixture.isTrigger && fixture.bounds.Intersects(clearVolume))
                     {
                         _fixedCells.Add(cell);
@@ -731,6 +863,11 @@ internal sealed class CCafeFurniturePlacement
             anchor.SetParent(model.transform, true);
             Pose standing = CCafeFurnitureRules.FriendPose(item, saved);
             anchor.SetPositionAndRotation(standing.position, standing.rotation);
+            if (_editing?.Id == saved.id)
+            {
+                _hiddenOriginal = model;
+                model.SetActive(false);
+            }
         }
     }
 
@@ -760,6 +897,10 @@ internal sealed class CCafeFurniturePlacement
         }
         if (_tools != null) _tools.SetActive(false);
         if (_floorMesh != null) { Object.Destroy(_floorMesh); _floorMesh = null; }
+        if (_hiddenOriginal != null) _hiddenOriginal.SetActive(true);
+        _hiddenOriginal = null;
+        _perspectivePreview = _previewPoseDirty = false;
+        _viewLabel.text = "3인칭 보기";
         _pressed = _dragged = _pinching = _touchSequence = false;
         _editing = null; _position = null;
     }
@@ -767,7 +908,8 @@ internal sealed class CCafeFurniturePlacement
     internal bool TryGoBack()
     {
         if (!IsOpen) return false;
-        if (_editing != null) OpenInventory();
+        if (_perspectivePreview) ToggleView();
+        else if (_editing != null) OpenInventory();
         else if (_gramophoneShopPhase.HasValue) ShowGramophone(_gramophoneShopPhase.Value);
         else Close();
         return true;

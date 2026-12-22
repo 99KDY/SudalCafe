@@ -164,11 +164,29 @@ public sealed partial class CCafeTheme
         if (bar == null)
             return;
 
-        bar.sizeDelta = new Vector2(620, 82);
-        Fit(bar, 330, 605, 620, 82);
-        LayoutButton(bar, "90도 회전", "TurnItem", -218, 1.5f, 162, 49);
-        LayoutButton(bar, "설치", "PlaceItem", 0, 0, 216, 62);
-        LayoutButton(bar, "돌아가기", "BackItem", 217.5f, 1.5f, 161, 49);
+        bar.sizeDelta = new Vector2(800, 82);
+        Fit(bar, 240, 605, 800, 82);
+        LayoutButton(bar, "90도 회전", "TurnItem", -306, 1.5f, 162, 49);
+        // This button's text changes with the selected view, so use the same blank paper art.
+        var view = LayoutChild(bar, "3인칭 보기", -118, 1.5f, 178, 65);
+        if (view != null)
+        {
+            SetBackground(view, "Button");
+            var label = view.GetComponentInChildren<TMP_Text>(true);
+            if (label != null)
+            {
+                SetRect(label.rectTransform, 0, 1.5f, 150, 41);
+                label.maxVisibleCharacters = int.MaxValue;
+                label.enableAutoSizing = true;
+                label.fontSizeMin = 15;
+                label.fontSizeMax = 19;
+                label.fontStyle = FontStyles.Bold;
+                label.color = _COFFEE;
+                label.enableWordWrapping = false;
+            }
+        }
+        LayoutButton(bar, "설치", "PlaceItem", 98, 0, 216, 62);
+        LayoutButton(bar, "돌아가기", "BackItem", 309, 1.5f, 161, 49);
         var button = bar.Find("설치").GetComponent<Button>();
         button.transition = Selectable.Transition.None;
         button.image.canvasRenderer.SetColor(Color.white);
