@@ -64,6 +64,7 @@ public class CCustomerSO : ScriptableObject
     [SerializeField] private Color _mainColor = new Color32(238, 217, 181, 255);
     [FormerlySerializedAs("_customerPrefab")]
     [SerializeField] private CCustomerActor _actorPrefab;
+    [SerializeField] private Sprite _faceIcon;
     [Tooltip("호감도를 채워 단골이 될 수 있는 특별 손님입니다.")]
     [SerializeField] private bool _isSpecialCustomer;
 
@@ -99,16 +100,18 @@ public class CCustomerSO : ScriptableObject
     public IReadOnlyList<CustomerDialogueSequence> RegularRepeatDialogue => _regularRepeatDialogue;
 
     public int CustomerID => _customerID;
-    public string CustomerName => _customerName;
-    public string Species => _species;
+    public string KoreanName => _customerName;
+    public string CustomerName => CLocale.Get($"customer.{Math.Abs(_customerID)}.name", _customerName);
+    public string Species => CLocale.Get($"customer.{Math.Abs(_customerID)}.species", _species);
     public Color MainColor => _mainColor;
     public CCustomerActor ActorPrefab => _actorPrefab;
+    public Sprite FaceIcon => _faceIcon;
     public bool IsSpecialCustomer => _isSpecialCustomer;
     public int RequiredAffinity => Mathf.Max(0, _requiredAffinity);
     public string PreferredFurnitureId => _preferredFurnitureId;
     public IReadOnlyList<CustomerDialogueData> Orders => _customerLists;
-    public string FirstAfterHoursDialogue => _firstAfterHoursDialogue;
-    public string RepeatAfterHoursDialogue => _repeatAfterHoursDialogue;
+    public string FirstAfterHoursDialogue => CLocale.Translate(_firstAfterHoursDialogue);
+    public string RepeatAfterHoursDialogue => CLocale.Translate(_repeatAfterHoursDialogue);
     public ERegularCustomerReward RegularCustomerReward => _regularCustomerReward;
     public EFriendUnlockContent UnlockContent => _unlockContent;
 
@@ -118,8 +121,8 @@ public class CCustomerSO : ScriptableObject
         if (drink == null) return string.Empty;
 
         if (IsSpecialCustomer && !string.IsNullOrWhiteSpace(order.CustomerDialogue))
-            return order.CustomerDialogue;
+            return CLocale.Translate(order.CustomerDialogue);
 
-        return $"{drink.DisplayName} 한 잔 주세요.";
+        return string.Format(CLocale.Get("customer.order.generic", "{0} 한 잔 주세요."), drink.DisplayName);
     }
 }

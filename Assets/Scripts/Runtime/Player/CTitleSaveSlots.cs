@@ -61,7 +61,7 @@ internal sealed class CTitleSaveSlots
         panelRect.sizeDelta = new Vector2(506f, 438f);
         CCafeSecondaryButton.ApplySurface(panel);
 
-        MakeLabel("Heading", panelRect, "세이브 전환", new Vector2(0f, 166f), 34f);
+        MakeLabel("Heading", panelRect, CLocale.Get("ui.titlesaveslots.switch_save", "세이브 전환"), new Vector2(0f, 166f), 34f);
         for (int index = 0; index < _rows.Length; index++)
         {
             int slot = index + 1;
@@ -70,11 +70,11 @@ internal sealed class CTitleSaveSlots
             _rows[index] = row.GetComponentInChildren<TMP_Text>();
         }
         _message = MakeLabel("Save Slot Status", panelRect, "", new Vector2(0f, -112f), 22f);
-        _deleteButton = MakeButton("Delete Selected Save", panelRect, "삭제", new Vector2(132f, 55f),
+        _deleteButton = MakeButton("Delete Selected Save", panelRect, CLocale.Get("ui.titlesaveslots.delete", "삭제"), new Vector2(132f, 55f),
             new Vector2(-150f, -169f), AskToDelete);
-        MakeButton("Cancel Save Slot", panelRect, "취소", new Vector2(132f, 55f),
+        MakeButton("Cancel Save Slot", panelRect, CLocale.Get("ui.titlesaveslots.cancel", "취소"), new Vector2(132f, 55f),
             new Vector2(0f, -169f), Cancel);
-        MakeButton("Confirm Save Slot", panelRect, "선택", new Vector2(132f, 55f),
+        MakeButton("Confirm Save Slot", panelRect, CLocale.Get("ui.titlesaveslots.select", "선택"), new Vector2(132f, 55f),
             new Vector2(150f, -169f), Confirm);
 
         Image deletePanel = NewImage("Delete Save Confirmation", _overlay);
@@ -82,10 +82,10 @@ internal sealed class CTitleSaveSlots
         _deletePanel.sizeDelta = new Vector2(506f, 260f);
         CCafeSecondaryButton.ApplySurface(deletePanel);
         _deleteHeading = MakeLabel("Delete Save Heading", _deletePanel, "", new Vector2(0f, 76f), 30f);
-        MakeLabel("Delete Save Warning", _deletePanel, "삭제한 진행 기록은 되돌릴 수 없어요.", new Vector2(0f, 10f), 23f);
-        MakeButton("Cancel Delete Save", _deletePanel, "취소", new Vector2(158f, 55f),
+        MakeLabel("Delete Save Warning", _deletePanel, CLocale.Get("ui.titlesaveslots.deleted_progress_cannot_be_recovered", "삭제한 진행 기록은 되돌릴 수 없어요."), new Vector2(0f, 10f), 23f);
+        MakeButton("Cancel Delete Save", _deletePanel, CLocale.Get("ui.titlesaveslots.cancel", "취소"), new Vector2(158f, 55f),
             new Vector2(-92f, -72f), Cancel);
-        MakeButton("Confirm Delete Save", _deletePanel, "삭제하기", new Vector2(158f, 55f),
+        MakeButton("Confirm Delete Save", _deletePanel, CLocale.Get("ui.titlesaveslots.delete_save", "삭제하기"), new Vector2(158f, 55f),
             new Vector2(92f, -72f), ConfirmDelete);
         _deletePanel.gameObject.SetActive(false);
         _overlay.gameObject.SetActive(false);
@@ -122,7 +122,7 @@ internal sealed class CTitleSaveSlots
         if (!_hasSave(_candidate)) return;
 
         _slotToDelete = _candidate;
-        _deleteHeading.text = $"{_slotToDelete}번 세이브를 삭제할까요?";
+        _deleteHeading.text = string.Format(CLocale.Get("ui.titlesaveslots.delete_save_slot_0", "{0}번 세이브를 삭제할까요?"), _slotToDelete);
         _slotPanel.gameObject.SetActive(false);
         _deletePanel.gameObject.SetActive(true);
         UnityEngine.EventSystems.EventSystem.current?.SetSelectedGameObject(null);
@@ -135,7 +135,7 @@ internal sealed class CTitleSaveSlots
 
         bool deleted = _deleteSave(slot);
         ShowSlotList();
-        _message.text = deleted ? $"{slot}번 세이브를 삭제했어요." : "삭제하지 못했어요. 다시 시도해 주세요.";
+        _message.text = deleted ? string.Format(CLocale.Get("ui.titlesaveslots.save_slot_0_deleted", "{0}번 세이브를 삭제했어요."), slot) : CLocale.Get("ui.titlesaveslots.could_not_delete_please_try_again", "삭제하지 못했어요. 다시 시도해 주세요.");
         RefreshRows();
     }
 
@@ -161,7 +161,14 @@ internal sealed class CTitleSaveSlots
         Close();
     }
 
-    private void RefreshEntry() => _entryLabel.text = $"세이브 전환 · {SelectedSlot}번";
+    internal void RefreshLocale()
+    {
+        RefreshEntry();
+        if (IsOpen) RefreshRows();
+        if (_slotToDelete > 0) _deleteHeading.text = string.Format(CLocale.Get("ui.titlesaveslots.delete_save_slot_0", "{0}번 세이브를 삭제할까요?"), _slotToDelete);
+    }
+
+    private void RefreshEntry() => _entryLabel.text = string.Format(CLocale.Get("ui.titlesaveslots.switch_save_slot_0", "세이브 전환 · {0}번"), SelectedSlot);
 
     private void RefreshRows()
     {
@@ -170,8 +177,8 @@ internal sealed class CTitleSaveSlots
         {
             int slot = index + 1;
             TMP_Text label = _rows[index];
-            string current = slot == SelectedSlot ? " · 현재" : "";
-            label.text = $"{slot}번   {_describeSlot(slot)}{current}";
+            string current = slot == SelectedSlot ? CLocale.Get("ui.titlesaveslots.current", " · 현재") : "";
+            label.text = string.Format(CLocale.Get("ui.titlesaveslots.slot_0_1_2", "{0}번   {1}{2}"), slot, _describeSlot(slot), current);
             label.transform.parent.GetComponent<Image>().color = slot == _candidate
                 ? new Color32(255, 216, 151, 255) : Color.white;
         }

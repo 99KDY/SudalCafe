@@ -29,7 +29,7 @@ public sealed class CBusinessTrack
     [SerializeField] private CBandStem[] _stems = Array.Empty<CBandStem>();
 
     public string Id => _id;
-    public string Title => _title;
+    public string Title => CLocale.Get($"music.{_id}.title", _title);
     public int Price => Mathf.Max(0, _price);
     public AudioClip Backing => _backing;
     public int BarsPerLoop => _barsPerLoop;

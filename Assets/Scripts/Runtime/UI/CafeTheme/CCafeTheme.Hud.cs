@@ -15,8 +15,6 @@ public sealed partial class CCafeTheme
         if (thumb == null || caption == null)
             return;
 
-        _movePad = pad;
-        _movePadOrigin = pad.rectTransform.anchoredPosition;
         ApplySprite(pad, "MovePad");
         ApplySprite(thumb.GetComponent<Image>(), "MoveThumb");
 
@@ -89,7 +87,22 @@ public sealed partial class CCafeTheme
         TextAnchor anchor = TextAnchor.MiddleCenter)
     {
         ApplySprite(image, art);
-        var size = image.overrideSprite.rect.size * 0.5f;
+        var original = LoadSprite(art);
+        var size = (original != null ? original : image.overrideSprite).rect.size * 0.5f;
+        if (CLocale.Language == "en")
+        {
+            if (art == "Shop" || art == "Arrange")
+            {
+                size.x += 18f;
+                if (art == "Arrange") x += 18f;
+            }
+            else if (art == "Book" || art == "FriendBook" || art == "StampBook"
+                || art == "RecipeBtn" || art == "FriendBookBtn" || art == "StampBookBtn")
+            {
+                size.x += 14f;
+                x -= 14f;
+            }
+        }
         Fit(image.rectTransform, x, y, size.x, size.y, anchor);
     }
 
@@ -280,10 +293,10 @@ public sealed partial class CCafeTheme
         switch (name)
         {
             case "Quit Panel":
-                Fit(image.rectTransform, 380, 218, 520, 286);
+                FitSettingsPanel(image.rectTransform, 520, 286);
                 break;
             case "Sound Panel":
-                Fit(image.rectTransform, 210, 76, 860, 566);
+                FitSettingsPanel(image.rectTransform, 860, 566);
                 break;
             case "Opening Tutorial Dialogue":
                 LayoutTutorial(image);

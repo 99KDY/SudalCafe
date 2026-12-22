@@ -31,7 +31,7 @@ public sealed class CCafeRecipeBookUI
     {
         public CDrinkSO Drink;
         public GameObject Root;
-        public TextMeshProUGUI Price;
+        public TextMeshProUGUI Price, Name, Ingredients;
     }
 
     public bool IsOpen => _overlay.gameObject.activeSelf;
@@ -46,10 +46,10 @@ public sealed class CCafeRecipeBookUI
         _panel.anchorMin = _panel.anchorMax = new Vector2(0.5f, 0.5f);
         CCafeSecondaryButton.ApplySurface(_panel.gameObject.AddComponent<Image>());
 
-        var title = Text("Recipe Book Title", _panel, font, "레시피 북", 34, Ink);
+        var title = Text("Recipe Book Title", _panel, font, CLocale.Get("ui.recipebook.recipe_book", "레시피 북"), 34, Ink);
         TopBand(title.rectTransform, 23f, 90f, 15f, 62f);
         var hint = Text("Recipe Book Hint", _panel, font,
-            "지금 설치한 기계로 만들 수 있는 음료를 확인해요.", 21, Muted);
+            CLocale.Get("ui.recipebook.see_which_drinks_you_can_make_with_your_installed_machines", "지금 설치한 기계로 만들 수 있는 음료를 확인해요."), 21, Muted);
         TopBand(hint.rectTransform, 25f, 25f, 63f, 104f);
 
         var closeRect = Rect("Close Recipe Book", _panel);
@@ -62,7 +62,7 @@ public sealed class CCafeRecipeBookUI
         var button = closeRect.gameObject.AddComponent<Button>();
         button.targetGraphic = closeSurface;
         button.onClick.AddListener(() => close?.Invoke());
-        var cross = Text("Close Label", closeRect, font, "닫기", 20, Ink);
+        var cross = Text("Close Label", closeRect, font, CLocale.Get("ui.recipebook.close", "닫기"), 20, Ink);
         cross.alignment = TextAlignmentOptions.Center;
         Stretch(cross.rectTransform, Vector2.zero, Vector2.zero);
 
@@ -87,7 +87,7 @@ public sealed class CCafeRecipeBookUI
         _grid.spacing = new Vector2(Gap, Gap);
 
         _emptyLabel = Text("No Available Recipes", viewport, font,
-            "지금 만들 수 있는 음료가 없어요.", 23, Muted);
+            CLocale.Get("ui.recipebook.no_drinks_can_be_made_right_now", "지금 만들 수 있는 음료가 없어요."), 23, Muted);
         _emptyLabel.alignment = TextAlignmentOptions.Center;
         Stretch(_emptyLabel.rectTransform, new Vector2(12f, 10f), new Vector2(-12f, -10f));
 
@@ -103,6 +103,7 @@ public sealed class CCafeRecipeBookUI
     public void Open(CCustomerOrderManager orders, bool pauseBusiness = false)
     {
         if (IsOpen || BlocksGameplayInput) return;
+        RefreshLocale();
         var craftable = orders?.GetCraftableMenu(_drinks);
         var manager = CGameManager.Instance;
         _visibleCardCount = 0;
@@ -176,12 +177,10 @@ public sealed class CCafeRecipeBookUI
         icon.enabled = drink.Icon != null;
         float inset = drink.Icon != null ? 85f : 13f;
 
-        TopBand(Text("Drink Name", row, font, drink.DisplayName, 26, Ink).rectTransform, inset, 14f, 9f, 41f);
-        string ingredients = IngredientNames(drink.Ingredients, " + ");
-        string toppings = IngredientNames(drink.FinishingIngredients, " → ");
-        TopBand(Text("Recipe Ingredients", row, font,
-            ingredients + (toppings.Length > 0 ? "\n마지막에: " + toppings : string.Empty), 20, Ink)
-            .rectTransform, inset, 12f, 43f, 94f);
+        var name = Text("Drink Name", row, font, drink.DisplayName, 26, Ink);
+        TopBand(name.rectTransform, inset, 14f, 9f, 41f);
+        var ingredients = Text("Recipe Ingredients", row, font, GetRecipeText(drink), 20, Ink);
+        TopBand(ingredients.rectTransform, inset, 12f, 43f, 94f);
 
         var price = Text("Drink Price", row, font, string.Empty, 19, Ink);
         price.alignment = TextAlignmentOptions.MidlineRight;
@@ -189,7 +188,25 @@ public sealed class CCafeRecipeBookUI
         price.rectTransform.pivot = Vector2.one;
         price.rectTransform.sizeDelta = new Vector2(64f, 26f);
         price.rectTransform.anchoredPosition = new Vector2(-12f, -100f);
-        _cards.Add(new RecipeCard { Drink = drink, Root = row.gameObject, Price = price });
+        _cards.Add(new RecipeCard { Drink = drink, Root = row.gameObject, Price = price, Name = name, Ingredients = ingredients });
+    }
+
+    internal void RefreshLocale()
+    {
+        foreach (RecipeCard card in _cards)
+        {
+            card.Name.text = card.Drink.DisplayName;
+            card.Ingredients.text = GetRecipeText(card.Drink);
+        }
+    }
+
+    private static string GetRecipeText(CDrinkSO drink)
+    {
+        string ingredients = IngredientNames(drink.Ingredients, " + ");
+        string toppings = IngredientNames(drink.FinishingIngredients, " → ");
+        return toppings.Length > 0 ? string.Format(
+            CLocale.Get("ui.recipebook.ingredients_with_toppings", "{0}\n마지막에: {1}"), ingredients, toppings)
+            : ingredients;
     }
 
     private static string IngredientNames(CIngredientSO[] ingredients, string separator)

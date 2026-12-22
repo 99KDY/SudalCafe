@@ -47,11 +47,11 @@ public class CDrinkSO : ScriptableObject
 
     public int Id => _id;
     public int SellPrice => Mathf.Max(0, _sellPrice);
-    public string Name => _name;
-    public string DisplayName => !string.IsNullOrWhiteSpace(_displayName)
-        ? _displayName
-        : (string.IsNullOrWhiteSpace(_name) ? name : _name);
-    public string Description => _description;
+    public string Name => CLocale.Get($"drink.{_id}.name", _name);
+    public string DisplayName => CLocale.Get($"drink.{_id}.displayName",
+        !string.IsNullOrWhiteSpace(_displayName) ? _displayName
+        : (string.IsNullOrWhiteSpace(_name) ? name : _name));
+    public string Description => CLocale.Get($"drink.{_id}.description", _description);
     public CDrink Model => _model;
     public SFinishedDrinkColor FinishedColor => _finishedColor;
     public Sprite Icon => _icon;

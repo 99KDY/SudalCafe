@@ -82,7 +82,7 @@ internal sealed class CCafeFurnitureUI
         IReadOnlyList<FurnitureUiAction> controls = null, string preview = null, int? balance = null,
         IReadOnlyList<FurnitureUiAction> tabs = null, int activeTab = -1)
     {
-        _title.text = title ?? string.Empty;
+        _title.text = CLocale.Translate(title ?? string.Empty);
         _subtitle.text = subtitle ?? string.Empty;
         _balanceBadge.gameObject.SetActive(balance.HasValue);
         if (balance.HasValue) _balance.text = $"{balance.Value:N0} G";
@@ -106,7 +106,7 @@ internal sealed class CCafeFurnitureUI
                 new Vector2(152f, 46f), _buttonSprite,
                 selected ? new Color32(211, 240, 221, 255) : new Color32(250, 218, 164, 255));
             var label = Label("Label", tab, 25, 17, Vector2.zero, new Vector2(140f, 42f));
-            label.text = tabs[i].Text;
+            label.text = CLocale.Translate(tabs[i].Text);
             if (selected)
             {
                 label.fontStyle = FontStyles.Bold;
@@ -133,7 +133,7 @@ internal sealed class CCafeFurnitureUI
                 var rowRect = CreateButton(_actions, "Row " + (i + 1), rows[i], position,
                     new Vector2(tileWidth, 174f), _panelSprite, new Color32(255, 246, 225, 255));
                 AddThumbnail(rowRect, rows[i].Thumbnail, new Vector2(0, 31), Mathf.Min(94f, tileWidth - 20f));
-                Label("Name", rowRect, 26, 17, new Vector2(0, -27), new Vector2(tileWidth - 20f, 28)).text = rows[i].Text;
+                Label("Name", rowRect, 26, 17, new Vector2(0, -27), new Vector2(tileWidth - 20f, 28)).text = CLocale.Translate(rows[i].Text);
                 var badge = Rect("Price or status badge", rowRect);
                 badge.anchoredPosition = new Vector2(0, -60);
                 badge.sizeDelta = new Vector2(Mathf.Min(145f, tileWidth - 28f), 32f);
@@ -209,7 +209,7 @@ internal sealed class CCafeFurnitureUI
 
         var title = Label("Track name", rect, 23, 15, Vector2.zero,
             new Vector2(460, 43));
-        title.text = action.Text;
+        title.text = CLocale.Translate(action.Text);
         if (selected) title.fontStyle = FontStyles.Bold;
         if (locked) title.color = new Color32(84, 81, 75, 255);
     }
@@ -220,7 +220,7 @@ internal sealed class CCafeFurnitureUI
         RectTransform rect = CreateButton(parent, name, action, position, size, _buttonSprite,
             new Color32(250, 218, 164, 255));
         Label("Label", rect, fontSize, 11, Vector2.zero,
-            new Vector2(Mathf.Max(1f, size.x - 20f), size.y - 4f)).text = action.Text ?? string.Empty;
+            new Vector2(Mathf.Max(1f, size.x - 20f), size.y - 4f)).text = CLocale.Translate(action.Text ?? string.Empty);
     }
 
     private RectTransform CreateButton(RectTransform parent, string name, FurnitureUiAction action,

@@ -1,6 +1,5 @@
 using TMPro;
 using UnityEngine;
-using UnityEngine.InputSystem.Controls;
 using UnityEngine.InputSystem.OnScreen;
 using UnityEngine.UI;
 
@@ -41,6 +40,7 @@ public class CCafeBusinessUI : MonoBehaviour
     private Button _achievementBoardButton;
     private CCafeOpeningTutorialUI _openingTutorial;
     private CCafeOtter _otter;
+    private CFloatingMoveStick _floatingMoveStick;
     private TextMeshProUGUI _startLabel;
     private string _nightStartLabel;
     private Transform _startCafeIcon;
@@ -80,12 +80,15 @@ public class CCafeBusinessUI : MonoBehaviour
     private EBusinessState _displayedState;
     private bool _displayedMobile;
 
-    public Vector2 MoveStick => ReadStick(_moveStick);
+    private bool CanUseHallStick => UnityEngine.Device.Application.isMobilePlatform
+        && isActiveAndEnabled && _otter != null && _otter.CanControlHallCamera
+        && _hallSticks != null && _hallSticks.activeInHierarchy;
 
+    public Vector2 MoveStick => _floatingMoveStick?.Read(CanUseHallStick) ?? Vector2.zero;
+
+    // The camera must reserve the entire movement half, even while the stick is hidden.
     internal bool IsOverMoveStick(Vector2 position)
-        => _moveStick != null && _moveStick.isActiveAndEnabled
-           && _moveStick.transform is RectTransform stick
-           && RectTransformUtility.RectangleContainsScreenPoint(stick, position);
+        => CanUseHallStick && _floatingMoveStick?.IsMoveArea(position) == true;
     public bool IsStoryUnlockPending => _openingTutorial?.IsStoryUnlockPending == true;
 
     public void Bind(CCafeOtter otter, CShootingManager shooting, CCustomerOrderManager orders)
@@ -132,12 +135,14 @@ public class CCafeBusinessUI : MonoBehaviour
             ((RectTransform)_startButton.transform).SetParent(overlayRoot, false);
             if (_hallSticks != null) ((RectTransform)_hallSticks.transform).SetParent(overlayRoot, false);
         }
+        if (_moveStick != null && _hallSticks != null)
+            _floatingMoveStick = new CFloatingMoveStick(_moveStick, (RectTransform)_hallSticks.transform);
         _upgradeButton = CCafeUpgradeUI.CreateEntry(overlayRoot, _progressText.font, otter.TryOpenUpgradeMenu);
 
         StyleStartButton();
         _startButton.onClick.AddListener(PlayClick);
         _startLabel = _startButton.transform.Find("Start Label")?.GetComponent<TextMeshProUGUI>();
-        _nightStartLabel = _startLabel != null ? _startLabel.text : "영업 시작";
+        _nightStartLabel = "영업 시작";
         _startButton.onClick.AddListener(() =>
         {
             var manager = CGameManager.Instance;
@@ -156,11 +161,10 @@ public class CCafeBusinessUI : MonoBehaviour
         Refresh();
     }
 
-    public void OpenMenu(bool confirmOnly = false)
+    public void OpenMenu()
     {
         if (_hallSticks != null && _hallSticks.activeSelf) ResetHallSticks();
-        if (confirmOnly) Menu?.BeginConfirmation();
-        else Menu?.BeginSelection(_orders);
+        Menu?.BeginConfirmation();
     }
 
     public void OpenUpgrades()
@@ -203,10 +207,30 @@ public class CCafeBusinessUI : MonoBehaviour
 
     private void OnDestroy() => Furniture?.Dispose();
 
+    private void OnEnable()
+    {
+        CLocale.Changed += InvalidateLocale;
+        InvalidateLocale();
+    }
+
+    private void InvalidateLocale()
+    {
+        _displayedDay = -1;
+        _displayedDayState = null;
+        _displayedCount = -1;
+        _displayedClosing = null;
+        _displayedFeverState = -1;
+        _displayedFeverValue = -1;
+        AchievementBoard?.InvalidateLocale();
+        RecipeBook?.RefreshLocale();
+        FriendNotebook?.RefreshLocale();
+    }
+
     private void OnDisable()
     {
+        CLocale.Changed -= InvalidateLocale;
         if (Furniture?.IsOpen == true) Furniture.Close();
-        if (_hallSticks.activeSelf) ResetHallSticks();
+        ResetHallSticks();
         RecipeBook?.Close();
         FriendNotebook?.Close();
         AchievementBoard?.Close();
@@ -229,7 +253,7 @@ public class CCafeBusinessUI : MonoBehaviour
         label.rectTransform.anchorMax = Vector2.one;
         label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
         label.font = _progressText.font;
-        label.text = "레시피 북";
+        label.text = CLocale.Get("ui.business.recipe_book", "레시피 북");
         label.raycastTarget = false;
         CCafeSecondaryButton.ApplyLabel(label);
     }
@@ -252,7 +276,7 @@ public class CCafeBusinessUI : MonoBehaviour
         label.rectTransform.anchorMax = Vector2.one;
         label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
         label.font = _progressText.font;
-        label.text = "친구 노트";
+        label.text = CLocale.Get("ui.business.friend_notebook", "친구 노트");
         label.raycastTarget = false;
         CCafeSecondaryButton.ApplyLabel(label);
         background.gameObject.SetActive(false);
@@ -276,7 +300,7 @@ public class CCafeBusinessUI : MonoBehaviour
         label.rectTransform.anchorMax = Vector2.one;
         label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
         label.font = _progressText.font;
-        label.text = "카페 도장판";
+        label.text = CLocale.Get("ui.business.caf_stamp_board", "카페 도장판");
         label.raycastTarget = false;
         CCafeSecondaryButton.ApplyLabel(label);
         background.gameObject.SetActive(false);
@@ -309,7 +333,7 @@ public class CCafeBusinessUI : MonoBehaviour
         CCafeSecondaryButton.ApplyLabel(label);
         label.fontSize = 21f;
         label.alignment = TextAlignmentOptions.Center;
-        label.text = "10일차 테스트\n저장 안 함";
+        label.text = CLocale.Get("ui.business.debug_day_ten", "10일차 테스트\n저장 안 함");
         label.raycastTarget = false;
         image.gameObject.SetActive(false);
     }
@@ -348,8 +372,7 @@ public class CCafeBusinessUI : MonoBehaviour
             bool hasCharacter = _otter.TryGetHallCharacterScreenPoint(out Vector2 characterScreen);
             if (mobile || hasCharacter)
             {
-                _tutorialPointer.ShowHallControls(mobile, _moveStick?.transform.parent as RectTransform,
-                    hasCharacter ? characterScreen : (Vector2?)null);
+                _tutorialPointer.ShowHallControls(mobile, hasCharacter ? characterScreen : (Vector2?)null);
                 return;
             }
         }
@@ -456,7 +479,7 @@ public class CCafeBusinessUI : MonoBehaviour
         {
             _displayedDay = manager.CurrentDay;
             _displayedDayState = manager.BusinessState;
-            _dayLabel.text = $"{manager.CurrentDay}일차 {(manager.BusinessState == EBusinessState.Closed ? "밤" : "낮")}";
+            _dayLabel.text = string.Format(CLocale.Get("ui.business.day_0_1", "{0}일차 {1}"), manager.CurrentDay, manager.BusinessState == EBusinessState.Closed ? CLocale.Get("ui.business.night", "밤") : CLocale.Get("ui.business.day", "낮"));
         }
         if (_upgradeButton != null)
         {
@@ -475,7 +498,7 @@ public class CCafeBusinessUI : MonoBehaviour
         bool closed = manager.BusinessState == EBusinessState.Closed;
         if (preparing)
         {
-            _clockText.SetText("영업 준비 {0}초", Mathf.CeilToInt(manager.PreparationTimeLeft));
+            _clockText.SetText(CLocale.Get("ui.business.opening_in_0_s", "영업 준비 {0}초"), Mathf.CeilToInt(manager.PreparationTimeLeft));
             _businessClock.SetValue(manager.PreparationTimeLeft / CGameManager.OpeningPreparationDuration, _clockReadyColor);
             SetFeverButtonReady(false);
             _feverClockCard.gameObject.SetActive(false);
@@ -498,7 +521,7 @@ public class CCafeBusinessUI : MonoBehaviour
         if (_startButton.gameObject.activeSelf != showStart) _startButton.gameObject.SetActive(showStart);
         if (showDayButton) _startButton.interactable = !working || _otter.CanWalkDuringBusiness;
         SetWalkButtonStyle(working);
-        string startText = closed ? _nightStartLabel : working ? "카페 둘러보기" : "제조 시작";
+        string startText = closed ? CLocale.Translate(_nightStartLabel) : working ? CLocale.Get("ui.business.explore_caf", "카페 둘러보기") : CLocale.Get("ui.business.start_crafting", "제조 시작");
         if (_startLabel != null && _startLabel.text != startText) _startLabel.text = startText;
         if (_startCafeIcon != null && _startCafeIcon.gameObject.activeSelf == working)
             _startCafeIcon.gameObject.SetActive(!working);
@@ -519,6 +542,8 @@ public class CCafeBusinessUI : MonoBehaviour
             _hallSticks.SetActive(showHallSticks);
         }
 
+        _floatingMoveStick?.Read(CanUseHallStick);
+
         if (_displayedCount == manager.ServedOrders && _displayedState == manager.BusinessState
             && _displayedMobile == mobile && _displayedMachineSetup == installing) return;
 
@@ -530,7 +555,7 @@ public class CCafeBusinessUI : MonoBehaviour
         _closedPanel.SetActive(closed && !installing);
         _keyboardKeycap.SetActive(!mobile);
         if (_debugCloseButton != null) _debugCloseButton.gameObject.SetActive(Debug.isDebugBuild && open);
-        _progressText.SetText("서빙 {0}잔", _displayedCount);
+        _progressText.SetText(CLocale.Get("ui.business.served_0", "서빙 {0}잔"), _displayedCount);
     }
 
     private Button _retrySaveButton;
@@ -561,7 +586,7 @@ public class CCafeBusinessUI : MonoBehaviour
         label.fontSize = 23f;
         label.alignment = TextAlignmentOptions.Center;
         label.raycastTarget = false;
-        label.text = "저장 실패 · 다시 저장";
+        label.text = CLocale.Get("ui.business.save_failed_retry", "저장 실패 · 다시 저장");
         background.gameObject.SetActive(false);
     }
 
@@ -601,7 +626,7 @@ public class CCafeBusinessUI : MonoBehaviour
         if (visible)
         {
 
-            string caption = installing ? "홀로 돌아가기" : "기계 관리";
+            string caption = installing ? CLocale.Get("ui.business.return_to_hall", "홀로 돌아가기") : CLocale.Get("ui.business.manage_machines", "기계 관리");
             if (_installationLabel.text != caption) _installationLabel.text = caption;
         }
 
@@ -762,9 +787,9 @@ public class CCafeBusinessUI : MonoBehaviour
             _displayedClosing = closing;
             _displayedWaitingForTutorialServe = waiting;
             _displayedClosingSecond = closingSecond;
-            if (waiting) _clockText.text = (manager.IsThirdDay || manager.IsFifthDay) ? "튜토리얼 서빙 대기" : "첫 서빙 대기";
-            else if (closingSecond >= 0) _clockText.SetText("정리 {0}초", closingSecond);
-            else _clockText.text = closing ? "마감 정리" : "영업 중";
+            if (waiting) _clockText.text = (manager.IsThirdDay || manager.IsFifthDay) ? CLocale.Get("ui.business.waiting_for_tutorial_serving", "튜토리얼 서빙 대기") : CLocale.Get("ui.business.waiting_for_first_drink", "첫 서빙 대기");
+            else if (closingSecond >= 0) _clockText.SetText(CLocale.Get("ui.business.closing_in_0_s", "정리 {0}초"), closingSecond);
+            else _clockText.text = closing ? CLocale.Get("ui.business.closing_up", "마감 정리") : CLocale.Get("ui.business.open", "영업 중");
         }
 
         _businessClock.SetValue(manager.BusinessProgress, closing ? _clockActiveColor : _clockReadyColor);
@@ -783,10 +808,10 @@ public class CCafeBusinessUI : MonoBehaviour
         {
             _displayedFeverState = state;
             _displayedFeverValue = value;
-            if (active) _feverText.SetText("피버 {0}초\n잔당 +{1} G", value, manager.FeverTip);
-            else if (ready) _feverText.text = "피버 시작!";
-            else if (closing) _feverText.text = "신규 주문 마감";
-            else _feverText.text = $"피버 {value / 100f:0.##}%";
+            if (active) _feverText.SetText(CLocale.Get("ui.business.fever_0_s_n_1_g_per_drink", "피버 {0}초\n잔당 +{1} G"), value, manager.FeverTip);
+            else if (ready) _feverText.text = CLocale.Get("ui.business.start_fever", "피버 시작!");
+            else if (closing) _feverText.text = CLocale.Get("ui.business.no_new_orders", "신규 주문 마감");
+            else _feverText.text = string.Format(CLocale.Get("ui.business.fever_0_0", "피버 {0:0.##}%"), value / 100f);
 
             _feverText.color = active ? _clockActiveColor : _feverIdleColor;
         }
@@ -925,19 +950,15 @@ public class CCafeBusinessUI : MonoBehaviour
 
     private void OnApplicationFocus(bool hasFocus)
     {
-        if (!hasFocus && _hallSticks.activeSelf) ResetHallSticks();
+        if (!hasFocus) ResetHallSticks();
     }
 
     private void OnApplicationPause(bool paused)
     {
-        if (paused && _hallSticks.activeSelf) ResetHallSticks();
+        if (paused) ResetHallSticks();
     }
 
-    private void ResetHallSticks()
-    {
-        // 스틱을 잡은 채 작업대로 들어가거나 앱을 나가면 가운데로 되돌림
-        if (_moveStick != null && _moveStick.gameObject.activeSelf) _moveStick.OnPointerUp(null);
-    }
+    private void ResetHallSticks() => _floatingMoveStick?.Cancel();
 
     private void FitMobileSafeArea(Rect safe, Vector2 size)
     {
@@ -949,13 +970,6 @@ public class CCafeBusinessUI : MonoBehaviour
         if (_mobileSafeArea.anchorMax != max) _mobileSafeArea.anchorMax = max;
     }
 
-    private static Vector2 ReadStick(OnScreenStick stick)
-    {
-        // Unity가 이 스틱에 연결해준 가상 게임패드의 축을 그대로 읽음
-        return stick != null && stick.isActiveAndEnabled && stick.control is Vector2Control axis
-            ? axis.ReadValue()
-            : Vector2.zero;
-    }
 }
 
 internal static class CCafeSecondaryButton

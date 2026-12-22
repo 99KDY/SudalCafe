@@ -37,21 +37,21 @@ public class CMachineSO : ScriptableObject
     [SerializeField] private CIngredientSO _enhancedOutput;
 
     public int Id => _id;
-    public string BasicName => _basicName;
+    public string BasicName => CLocale.Get($"machine.{_id}.basicName", _basicName);
     public CMachine BasicModeling => _basicModeling;
     public EMachineAvailable InstallationCondition => _installationCondition;
-    public string BasicDescription => _basicDescription;
+    public string BasicDescription => CLocale.Get($"machine.{_id}.basicDescription", _basicDescription);
     public CIngredientSO BasicOutput => _basicOutput;
     public IReadOnlyList<CIngredientSO> AlternateOutputs => _alternateOutputs;
 
     public bool IsValidOutputVariant(int index) => index == 0 || index > 0
         && index <= _alternateOutputs.Length && _alternateOutputs[index - 1] != null;
     public bool UpgradeAvailable => _upgradeAvailable;
-    public string EnhancedName => _enhancedName;
+    public string EnhancedName => CLocale.Get($"machine.{_id}.enhancedName", _enhancedName);
     public CMachine EnhancedModeling => _enhancedModeling;
     public EMachineAvailable EnhancedCondition => _enhancedCondition;
-    public string EnhancedDescription => _enhancedDescription;
-    public string ModeName => _modeName;
+    public string EnhancedDescription => CLocale.Get($"machine.{_id}.enhancedDescription", _enhancedDescription);
+    public string ModeName => CLocale.Get($"machine.{_id}.modeName", _modeName);
     public CIngredientSO EnhancedOutput => _enhancedOutput;
 
     private static Dictionary<int, CMachineSO> _machineDictionary = new Dictionary<int, CMachineSO>();

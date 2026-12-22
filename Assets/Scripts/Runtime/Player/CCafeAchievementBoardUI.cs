@@ -69,13 +69,13 @@ internal sealed class CCafeAchievementBoardUI
         _panel.anchorMin = _panel.anchorMax = _panel.pivot = Vector2.one * .5f;
         _panel.anchoredPosition = Vector2.zero;
         Surface(_panel, Resources.Load<Sprite>("Images/CafeUI/SheetRead"), Color.white);
-        Label(_panel, "카페 도장판", 220, 48, 488, 46, 39);
+        Label(_panel, CLocale.Get("ui.achievementboard.caf_stamp_board", "카페 도장판"), 220, 48, 488, 46, 39);
         MakeButton(_panel, "Achievement Close", 839, 51, 47, 43, "×", _close, 30, out _);
         for (int i = 0; i < Tabs.Length; i++)
         {
             int index = i;
             _tabButtons[i] = MakeButton(_panel, "Achievement Tab " + i, 190 + i * 148, 108, 137, 43,
-                Tabs[i], () => SelectTab(index), 26, out _tabImages[i]);
+                CLocale.Translate(Tabs[i]), () => SelectTab(index), 26, out _tabImages[i]);
         }
         _count = Label(_panel, "", 654, 110, 197, 39, 24, Muted);
         Surface(Rect("Stamp Divider", _panel, 61, 159, 806, 2), null, new Color32(213, 179, 143, 255));
@@ -144,6 +144,8 @@ internal sealed class CCafeAchievementBoardUI
         Refresh();
     }
 
+    internal void InvalidateLocale() => _revision = -1;
+
     private void SelectTab(int category)
     {
         _selected = category; _revision = -1;
@@ -161,15 +163,20 @@ internal sealed class CCafeAchievementBoardUI
             _tabImages[i].color = i == _selected ? new Color32(248, 208, 143, 255) : Color.white;
             _tabButtons[i].interactable = i != _selected;
         }
-        _count.text = $"모은 도장 {store.CompletedCount(_selected)} / 6";
+        _count.text = string.Format(CLocale.Get("ui.achievementboard.stamps_0_6", "모은 도장 {0} / 6"), store.CompletedCount(_selected));
         for (int i = 0; i < _stamps.Length; i++)
         {
             Stamp stamp = _stamps[i];
             bool done = store.IsComplete(_selected, i);
             int target = Targets[_selected, i];
             long count = Math.Min(target, store.Progress(_selected, i));
-            stamp.Title.text = Titles[_selected, i];
-            stamp.Condition.text = Conditions[_selected, i];
+            stamp.Title.text = CLocale.Translate(Titles[_selected, i]);
+            stamp.Condition.text = CLocale.Translate(Conditions[_selected, i]);
+            bool english = CLocale.Language == "en";
+            stamp.Title.fontSizeMin = english ? 11f : 25f * .65f;
+            stamp.Title.fontSizeMax = english ? 21f : 25f;
+            stamp.Condition.fontSizeMin = english ? 10f : 18f * .65f;
+            stamp.Condition.fontSizeMax = english ? 15f : 18f;
             stamp.Icon.uvRect = new Rect(i / 6f, (2 - _selected) / 3f, 1f / 6f, 1f / 3f);
             stamp.Icon.color = done ? Rust : Locked;
             stamp.Icon.enabled = _atlas != null;
@@ -177,18 +184,20 @@ internal sealed class CCafeAchievementBoardUI
             stamp.Surface.color = done ? new Color32(255, 239, 214, 255) : Color.white;
             stamp.Track.gameObject.SetActive(!done);
             stamp.Bar.sizeDelta = new Vector2((float)count / target * 123f, 8);
-            stamp.Progress.text = done ? "달성" : $"{count:N0} / {target:N0}";
+            stamp.Progress.text = done ? CLocale.Get("ui.achievementboard.complete", "달성") : $"{count:N0} / {target:N0}";
             stamp.Progress.color = done ? Rust : Muted;
             RectTransform label = (RectTransform)stamp.Progress.transform;
             label.anchoredPosition = done ? new Vector2(0, -131) : new Vector2(139, -131);
             label.sizeDelta = new Vector2(done ? 260 : 111, 23);
         }
         CCafeFurnitureItem reward = CCafeFurnitureRules.Find(RewardIds[_selected]);
-        _rewardTitle.text = "완료 보상  ·  " + reward.Name;
+        _rewardTitle.text = CLocale.Get("ui.achievementboard.completion_reward", "완료 보상  ·  ") + reward.DisplayName;
         _rewardImage.texture = Resources.Load<Texture2D>("Furniture/Thumbnails/" + reward.Asset);
         _rewardImage.enabled = _rewardImage.texture != null;
         bool owned = manager.FindFurniture(reward.Id) != null;
-        _rewardStatus.text = owned ? "보관함에 지급 완료" : "도장 6개 모으면 지급";
+        _rewardStatus.text = owned ? CLocale.Get("ui.achievementboard.delivered_to_storage", "보관함에 지급 완료") : CLocale.Get("ui.achievementboard.collect_all_6_stamps_to_earn", "도장 6개 모으면 지급");
+        _rewardTitle.fontSizeMax = CLocale.Language == "en" ? 21f : 25f;
+        _rewardStatus.fontSizeMax = CLocale.Language == "en" ? 19f : 22f;
         _rewardStatus.color = owned ? new Color32(48, 123, 89, 255) : Muted;
     }
 

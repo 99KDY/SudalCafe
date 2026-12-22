@@ -18,19 +18,60 @@ public sealed partial class CCafeTheme
         if (_whippedCream != null && _whippedCream.isActiveAndEnabled)
         {
             var root = (RectTransform)_whippedCream.transform.parent;
-            Fit(root, 23, 75, 113, 58, TextAnchor.UpperLeft);
+            bool english = CLocale.Language == "en";
+            Fit(root, 23, 75, english ? 126 : 113, 58, TextAnchor.UpperLeft);
             SetRect(_whippedCream.rectTransform, 0, 0, root.rect.width, root.rect.height);
 
             if (_topping == null)
                 _topping = root.GetComponent<CWhippedCreamExperiment>();
 
-            var sprite = LoadSprite(_topping != null && _topping.IsDragging ? "CreamLit" : "CreamBase");
+            bool dragging = _topping != null && _topping.IsDragging;
+            string creamArt = dragging ? "CreamLit" : "CreamBase";
+            Rect creamCaption = default;
+            Material creamMaterial = english ? LocalePaperMaterial(creamArt, out creamCaption) : null;
+            var sprite = LoadSprite(CLocale.Language == "en" && creamMaterial == null ? (dragging ? "Gold" : "Button") : creamArt);
+            if (_whippedCream.material != creamMaterial && (creamMaterial != null || _whippedCream.material != _whippedCream.defaultMaterial))
+                _whippedCream.material = creamMaterial;
 
             if (sprite != null && _whippedCream.texture != sprite.texture)
                 _whippedCream.texture = sprite.texture;
 
             _whippedCream.color = Color.white;
-            HideText(root, "Whipped Cream Label");
+            if (CLocale.Language == "en")
+            {
+                // Use the English-specific caption rectangle from the same artwork
+                // mapping; keep the control's hit area and original whipped-cream icon.
+                Rect captionArea = creamMaterial != null ? creamCaption : new Rect(.08f, .15f, .84f, .70f);
+                float x = (captionArea.center.x - .5f) * root.rect.width;
+                float y = (captionArea.center.y - .5f) * root.rect.height;
+                // Fit() stretches this original RawImage holder non-uniformly.
+                // Counter-scale the caption, so a 22 point font is not flattened.
+                Vector3 scale = root.lossyScale;
+                float ratio = Mathf.Max(.1f, scale.y / Mathf.Max(.001f, scale.x));
+                float width = captionArea.width * root.rect.width / ratio;
+                float height = captionArea.height * root.rect.height;
+                var captionRect = root.Find("Whipped Cream Label") as RectTransform;
+                TMP_Text caption;
+                if (captionRect == null)
+                    caption = LayoutLabel(root, "Whipped Cream Label", x, y, width, height,
+                        22 / ratio, _INK, TextAlignmentOptions.Center, ratio);
+                else
+                {
+                    SetRect(captionRect, x, y, width, height, ratio);
+                    caption = captionRect.GetComponent<TMP_Text>();
+                }
+                if (!caption.enableAutoSizing) caption.enableAutoSizing = true;
+                if (caption.color != _INK) caption.color = _INK;
+                if (caption.alignment != TextAlignmentOptions.Center) caption.alignment = TextAlignmentOptions.Center;
+                if (caption.enableWordWrapping) caption.enableWordWrapping = false;
+                if (caption.fontSizeMin != 16 / ratio) caption.fontSizeMin = 16 / ratio;
+                if (caption.fontSizeMax != 22 / ratio) caption.fontSizeMax = 22 / ratio;
+                if (caption.fontStyle != FontStyles.Bold) caption.fontStyle = FontStyles.Bold;
+                string text = CLocale.Get("ui.art.whip_action", "휘핑");
+                if (caption.text != text) caption.text = text;
+                if (caption.maxVisibleCharacters != int.MaxValue) caption.maxVisibleCharacters = int.MaxValue;
+            }
+            else HideText(root, "Whipped Cream Label");
         }
 
         if (_drawerButton == null || !_drawerButton.isActiveAndEnabled)
@@ -107,7 +148,10 @@ public sealed partial class CCafeTheme
         if (_guestColors.Count == 0)
         {
             foreach (var profile in Resources.LoadAll<CCustomerSO>("SODatas/CustomerSO"))
+            {
                 _guestColors[profile.CustomerName] = profile.MainColor;
+                _guestColors[profile.KoreanName] = profile.MainColor;
+            }
         }
 
         float direction = flipped ? -1 : 1;
@@ -122,7 +166,7 @@ public sealed partial class CCafeTheme
     {
         var panel = image.rectTransform;
         var label = panel.Find("Label").GetComponent<TMP_Text>();
-        bool empty = label.text == "빈자리";
+        bool empty = IsLocaleText(label.text, "빈자리");
         var manager = CGameManager.Instance;
         bool tutorial = manager != null && (manager.IsOpeningDay || manager.IsSecondDay || manager.IsThirdDay);
         LayoutDecoration(panel, "Empty slot", empty ? (tutorial ? "CupSpace" : "TraySlot") : null, 0, 0, tutorial ?
@@ -164,11 +208,29 @@ public sealed partial class CCafeTheme
         if (bar == null)
             return;
 
-        bar.sizeDelta = new Vector2(620, 82);
-        Fit(bar, 330, 605, 620, 82);
-        LayoutButton(bar, "90도 회전", "TurnItem", -218, 1.5f, 162, 49);
-        LayoutButton(bar, "설치", "PlaceItem", 0, 0, 216, 62);
-        LayoutButton(bar, "돌아가기", "BackItem", 217.5f, 1.5f, 161, 49);
+        bar.sizeDelta = new Vector2(800, 82);
+        Fit(bar, 240, 605, 800, 82);
+        LayoutButton(bar, "90도 회전", "TurnItem", -306, 1.5f, 162, 49);
+        // This button's text changes with the selected view, so use the same blank paper art.
+        var view = LayoutChild(bar, "3인칭 보기", -118, 1.5f, 178, 65);
+        if (view != null)
+        {
+            SetBackground(view, "Button");
+            var label = view.GetComponentInChildren<TMP_Text>(true);
+            if (label != null)
+            {
+                SetRect(label.rectTransform, 0, 1.5f, 150, 41);
+                label.maxVisibleCharacters = int.MaxValue;
+                label.enableAutoSizing = true;
+                label.fontSizeMin = 15;
+                label.fontSizeMax = 19;
+                label.fontStyle = FontStyles.Bold;
+                label.color = _COFFEE;
+                label.enableWordWrapping = false;
+            }
+        }
+        LayoutButton(bar, "설치", "PlaceItem", 98, 0, 216, 62);
+        LayoutButton(bar, "돌아가기", "BackItem", 309, 1.5f, 161, 49);
         var button = bar.Find("설치").GetComponent<Button>();
         button.transition = Selectable.Transition.None;
         button.image.canvasRenderer.SetColor(Color.white);

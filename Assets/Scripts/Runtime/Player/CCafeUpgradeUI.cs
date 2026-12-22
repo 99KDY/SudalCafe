@@ -52,13 +52,13 @@ public sealed class CCafeUpgradeUI
         _panel = MakeRect("Cafe Upgrades", _overlay);
         _panel.sizeDelta = PanelSize;
         ApplySprite(_panel.gameObject.AddComponent<Image>(), PanelSprite, new Color32(255, 239, 207, 255), 1.8f);
-        Label("Title", _panel, font, "카페 업그레이드", 29, new Vector2(0f, 138f),
+        Label("Title", _panel, font, CLocale.Get("ui.upgrade.caf_upgrades", "카페 업그레이드"), 29, new Vector2(0f, 138f),
             new Vector2(404f, 42f), TextAlignmentOptions.Center);
 
         for (int index = 0; index < TabNames.Length; index++)
         {
             Tab tab = (Tab)index;
-            _tabButtons[index] = MakeButton("Tab " + tab, _panel, font, TabNames[index],
+            _tabButtons[index] = MakeButton("Tab " + tab, _panel, font, CLocale.Translate(TabNames[index]),
                 new Vector2((index - 1.5f) * 122f, 91f), new Vector2(110f, 38f),
                 () =>
                 {
@@ -282,7 +282,7 @@ public sealed class CCafeUpgradeUI
         {
             CMachineSO machine = _machines[i];
             int owned = manager.GetOwnedMachineCount(machine);
-            string action = owned >= CGameManager.MachinePurchaseLimit ? "구매 한도" : $"{CGameManager.ExtraMachinePrice} G";
+            string action = owned >= CGameManager.MachinePurchaseLimit ? CLocale.Get("ui.upgrade.purchase_limit", "구매 한도") : $"{CGameManager.ExtraMachinePrice} G";
             _machineLabels[i].text = $"{machine.BasicName}\n{action}";
             _machineCounts[i].text = $"{owned}/{CGameManager.MachinePurchaseLimit}";
             bool canBuy = manager.CanBuyMachine(machine);
@@ -290,7 +290,7 @@ public sealed class CCafeUpgradeUI
             _machineIcons[i].color = canBuy ? Color.white : new Color(1f, 1f, 1f, 0.65f);
         }
         _machineHint.text = manager.Balance < CGameManager.ExtraMachinePrice
-            ? "보유금이 부족해요." : "구매한 기계는 보관함에 들어가요.";
+            ? CLocale.Get("ui.upgrade.not_enough_gold", "보유금이 부족해요.") : CLocale.Get("ui.upgrade.purchased_machines_go_into_storage", "구매한 기계는 보관함에 들어가요.");
     }
 
     private void Refresh()
@@ -328,13 +328,13 @@ public sealed class CCafeUpgradeUI
         int level = manager.GetUpgradeLevel(upgrade);
         int price = manager.GetUpgradePrice(upgrade);
         string current = Describe(manager, upgrade, level);
-        string status = price <= 0 ? $"{current} · 최고 단계" : $"{current} → {Describe(manager, upgrade, level + 1)}";
-        if (price > manager.Balance) status += " · 보유금 부족";
+        string status = price <= 0 ? string.Format(CLocale.Get("ui.upgrade.0_max_level", "{0} · 최고 단계"), current) : $"{current} → {Describe(manager, upgrade, level + 1)}";
+        if (price > manager.Balance) status += CLocale.Get("ui.upgrade.not_enough_gold_189", " · 보유금 부족");
         _tooltipTitle.text = $"{definition.DisplayName} · {status}";
         if (upgrade == ECafeUpgrade.Fever)
         {
             var fever = manager.GetFeverSettings(price > 0 ? level + 1 : level);
-            _tooltipEffect.text = $"컵 속도 +{fever.CupSpeedBonusPercent}% · 손님 {fever.OrderInterval:0.#}초마다 · 충전량 +{fever.ChargeBonusPercent}%";
+            _tooltipEffect.text = string.Format(CLocale.Get("ui.upgrade.cup_speed_0_new_guests_every_1_0_s_charge_2", "컵 속도 +{0}% · 손님 {1:0.#}초마다 · 충전량 +{2}%"), fever.CupSpeedBonusPercent, fever.OrderInterval, fever.ChargeBonusPercent);
         }
         else _tooltipEffect.text = definition.Description;
         _tooltip.gameObject.SetActive(true);
@@ -358,17 +358,17 @@ public sealed class CCafeUpgradeUI
         int value = manager.GetUpgradeValue(upgrade, level);
         switch (upgrade)
         {
-            case ECafeUpgrade.Tray: return $"{value}잔";
-            case ECafeUpgrade.Customers: return $"{value}명";
-            case ECafeUpgrade.Fever: return level == 0 ? "잠김" : $"{manager.GetFeverSettings(level).Duration:0}초 / +{value}G";
-            case ECafeUpgrade.DrinkPrice: return $"판매가 +{value}%";
-            default: return $"{value}회";
+            case ECafeUpgrade.Tray: return string.Format(CLocale.Get("ui.upgrade.0_cups", "{0}잔"), value);
+            case ECafeUpgrade.Customers: return string.Format(CLocale.Get("ui.upgrade.0_guests", "{0}명"), value);
+            case ECafeUpgrade.Fever: return level == 0 ? CLocale.Get("ui.upgrade.locked", "잠김") : string.Format(CLocale.Get("ui.upgrade.0_0_s_1_g", "{0:0}초 / +{1}G"), manager.GetFeverSettings(level).Duration, value);
+            case ECafeUpgrade.DrinkPrice: return string.Format(CLocale.Get("ui.upgrade.sale_price_0", "판매가 +{0}%"), value);
+            default: return string.Format(CLocale.Get("ui.upgrade.0_times", "{0}회"), value);
         }
     }
 
     public static Button CreateEntry(RectTransform parent, TMP_FontAsset font, Action open)
     {
-        Button button = MakeButton("Open Upgrades", parent, font, "업그레이드", Vector2.zero,
+        Button button = MakeButton("Open Upgrades", parent, font, CLocale.Get("ui.upgrade.upgrades", "업그레이드"), Vector2.zero,
             CCafeSecondaryButton.Size, open, out TextMeshProUGUI label);
         CCafeSecondaryButton.ApplySurface(button.targetGraphic as Image);
         CCafeSecondaryButton.ApplyLabel(label);

@@ -106,7 +106,7 @@ public class CFinishedDrinkTray : MonoBehaviour
 
         Image discardIcon = CreateIcon(discardRect, Resources.Load<Sprite>("Icon/Service/Discard"), 36f, 19f);
         discardIcon.enabled = discardIcon.sprite != null;
-        CreateLabel(discardRect, discardIcon.enabled ? Vector2.down * 18f : Vector2.zero).text = "버리기 →";
+        CreateLabel(discardRect, discardIcon.enabled ? Vector2.down * 18f : Vector2.zero).text = CLocale.Get("ui.tray.discard", "버리기 →");
         _discard.gameObject.SetActive(false);
     }
 
@@ -152,7 +152,7 @@ public class CFinishedDrinkTray : MonoBehaviour
             _perfectPopups[index] = popup;
         }
 
-        popup.text = "완벽한 제조!";
+        popup.text = CLocale.Get("ui.tray.perfect", "완벽한 제조!");
         popup.alpha = 1f;
         popup.enabled = true;
         _perfectPopupEnds[index] = Time.unscaledTime + PerfectPopupDuration;
@@ -378,7 +378,7 @@ public class CFinishedDrinkTray : MonoBehaviour
     public bool TryApplyHandTopping(Vector2 point, System.Func<CDrinkSO, CDrinkSO> resolveTopping)
     {
         if (!isActiveAndEnabled || !CanUseTray || IsDragging || resolveTopping == null
-            || !new Rect(0f, 0f, Screen.width, Screen.height).Contains(point)
+            || !new Rect(0f, 0f, Screen.width, Screen.height).Contains(point) || !CSafeAreaMask.Contains(point)
             || (_customer != null && _customer.IsOverActiveOrder(point))) return false;
 
         int index = FindNearestSlot(point, resolveTopping);
@@ -536,7 +536,7 @@ public class CFinishedDrinkTray : MonoBehaviour
         icon.rectTransform.anchoredPosition = showDrink ? Vector2.right * 60f : Vector2.zero;
         icon.gameObject.SetActive(icon.sprite != null && (showDrink || !occupied));
         _names[index].enabled = _transferSlot != index && (_dragIndex != index || !_dragStarted);
-        _names[index].text = !occupied ? "빈자리" : _pendingHandFinish[index] ? "휘핑 필요" : drink.DisplayName;
+        _names[index].text = !occupied ? CLocale.Get("ui.tray.empty", "빈자리") : _pendingHandFinish[index] ? CLocale.Get("ui.tray.whip_required", "휘핑 필요") : drink.DisplayName;
     }
 
     private static bool Contains(Image image, Vector2 point)

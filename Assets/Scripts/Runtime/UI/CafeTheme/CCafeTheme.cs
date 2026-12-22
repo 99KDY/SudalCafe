@@ -27,8 +27,6 @@ public sealed partial class CCafeTheme : MonoBehaviour
 
     private Canvas[] _canvases;
     private Image _titleLogo;
-    private Image _movePad;
-    private Vector2 _movePadOrigin;
     private CCafeGuestDialogueUI _guestDialogue;
     private TMP_Text _dayLabel;
     private Image _movementGuide;
@@ -50,13 +48,16 @@ public sealed partial class CCafeTheme : MonoBehaviour
     private void OnDestroy()
     {
         _sprites.Clear();
+        _localeArtImages.Clear();
+        _localeArtLabels.Clear();
+        ClearLocalePaper();
         _guestColors.Clear();
         _drinksByName = null;
     }
 
     private static void ApplySprite(Image image, string key, bool reset = true)
     {
-        Sprite sprite = LoadSprite(key);
+        Sprite sprite = LoadSprite(ResolveLocaleArt(image, key));
 
         if (sprite == null || image.overrideSprite == sprite)
             return;
@@ -102,6 +103,7 @@ public sealed partial class CCafeTheme : MonoBehaviour
 
     private void LateUpdate()
     {
+        RefreshLocaleArtwork();
         if (_canvases == null || _rootCount != gameObject.scene.rootCount)
         {
             _canvases = FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None);
@@ -126,7 +128,10 @@ public sealed partial class CCafeTheme : MonoBehaviour
         }
 
         if (_pendingGraphics.Count > 0)
+        {
             _registeredGraphics.RemoveWhere(IsDestroyed);
+            PruneLocaleArtwork();
+        }
 
         foreach (Graphic graphic in _pendingGraphics)
         {
@@ -213,12 +218,6 @@ public sealed partial class CCafeTheme : MonoBehaviour
         float amount = Mathf.InverseLerp(_WIDE_ASPECT, _TALL_ASPECT, aspect);
         _mobileScale = Mathf.Lerp(1f, _MAX_MOBILE_SCALE, amount);
 
-        if (_movePad != null && _movePad.isActiveAndEnabled)
-        {
-            var pad = _movePad.rectTransform;
-            pad.anchoredPosition = _movePadOrigin + Vector2.up * (pad.rect.height * 0.5f * amount);
-        }
-
         if (_titleLogo == null || !_titleLogo.isActiveAndEnabled)
             return;
 
@@ -235,7 +234,7 @@ public sealed partial class CCafeTheme : MonoBehaviour
     {
         var label = image.GetComponentInChildren<TMP_Text>(true);
 
-        if (label != null)
+        if (label != null && label.name != LocaleArtLabel)
             label.maxVisibleCharacters = 0;
     }
 
@@ -482,16 +481,7 @@ public sealed partial class CCafeTheme : MonoBehaviour
                 return;
             case "Quit Panel":
                 _dynamicImages.Add((image, name));
-                ApplySprite(image, "ExitPaper");
-                rect.sizeDelta = new Vector2(520, 286);
-
-                foreach (var caption in rect.GetComponentsInChildren<TMP_Text>(true))
-                    caption.maxVisibleCharacters = 0;
-
-                var stay = LayoutChild(rect, "Cancel Quit", -105, 57, 206, 68);
-                var exit = LayoutChild(rect, "Confirm Quit", 105, 57, 206, 68);
-                ApplySprite(stay.GetComponent<Image>(), "ExitStay");
-                ApplySprite(exit.GetComponent<Image>(), "ExitQuit");
+                LayoutQuitPanel(rect);
 
                 return;
         }

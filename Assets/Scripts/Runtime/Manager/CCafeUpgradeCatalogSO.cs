@@ -32,8 +32,9 @@ public sealed class CCafeUpgradeDefinition
     private CCafeUpgradeTier[] _tiers = Array.Empty<CCafeUpgradeTier>();
 
     public ECafeUpgrade Kind => _kind;
-    public string DisplayName => string.IsNullOrWhiteSpace(_displayName) ? _kind.ToString() : _displayName;
-    public string Description => _description;
+    public string DisplayName => CLocale.Get($"upgrade.{(int)_kind}.displayName",
+        string.IsNullOrWhiteSpace(_displayName) ? _kind.ToString() : _displayName);
+    public string Description => CLocale.Get($"upgrade.{(int)_kind}.description", _description);
     public Sprite Icon => _icon;
     public int MaxLevel => Mathf.Min(_tiers?.Length ?? 0, CCafeUpgradeCatalogSO.MaxTiers);
 

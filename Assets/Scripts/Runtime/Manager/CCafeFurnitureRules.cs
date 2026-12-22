@@ -15,6 +15,7 @@ internal enum EFurnitureCategory { Instrument, Special, Decoration }
 internal sealed class CCafeFurnitureItem
 {
     public readonly string Id, Name, Asset;
+    public string DisplayName => CLocale.Get($"furniture.{Id}.name", Name);
     public readonly int Price, Width, Depth;
     public readonly EFurnitureCategory Category;
     public readonly bool RewardOnly;

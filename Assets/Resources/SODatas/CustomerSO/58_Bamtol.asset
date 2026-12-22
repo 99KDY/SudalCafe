@@ -11,69 +11,94 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 7035cdaf7e1373f4bbc87388d19fa13c, type: 3}
   m_Name: 58_Bamtol
-  m_EditorClassIdentifier:
+  m_EditorClassIdentifier: 
   _customerID: 58
-  _customerName: "\ubc24\ud1a8"
+  _customerName: "\uBC24\uD1A8"
   _species: "\uACF0"
+  _mainColor: {r: 0.93333334, g: 0.8509804, b: 0.70980394, a: 1}
   _actorPrefab: {fileID: 9100993771087073348, guid: acb830b839e3809419e23e6a2921a9c5, type: 3}
+  _faceIcon: {fileID: 21300000, guid: 379d04460f9caa740ac6a0bebc59c366, type: 3}
   _isSpecialCustomer: 1
-  _requiredAffinity: 30
   _customerLists:
-  - _customerDialogue: "\uc6b0\uc720 \uac70\ud488\uc774 \ud3ed\uc2e0\ud558\uac8c \uc62c\ub77c\uac04 \ucee4\ud53c \ud55c \uc794! \uac70\ud488\uc774 \uc5bc\ub9c8\ub098 \uc624\ub798 \ubc84\ud2f0\ub294\uc9c0 \ub9de\ud600 \ubcfc\uae4c?"
+  - _customerDialogue: "\uC6B0\uC720 \uAC70\uD488\uC774 \uD3ED\uC2E0\uD558\uAC8C
+      \uC62C\uB77C\uAC04 \uCEE4\uD53C \uD55C \uC794! \uAC70\uD488\uC774 \uC5BC\uB9C8\uB098
+      \uC624\uB798 \uBC84\uD2F0\uB294\uC9C0 \uB9DE\uD600 \uBCFC\uAE4C?"
     _customerOrder: {fileID: 11400000, guid: 12544c8ef82f148449fe8bdb191b6d31, type: 2}
-  - _customerDialogue: "\ubc14\ub098\ub098\ub791 \uc6b0\uc720\ub97c \uc11e\uc5b4 \uc918. \uba38\ub9ac \uc4f0\ub294 \ub0a0\uc5d4 \ub2ec\ucf64\ud55c \uac78 \ub9c8\uc154\uc57c\uc9c0!"
+  - _customerDialogue: "\uBC14\uB098\uB098\uB791 \uC6B0\uC720\uB97C \uC11E\uC5B4
+      \uC918. \uBA38\uB9AC \uC4F0\uB294 \uB0A0\uC5D4 \uB2EC\uCF64\uD55C \uAC78 \uB9C8\uC154\uC57C\uC9C0!"
     _customerOrder: {fileID: 11400000, guid: 73de5033c4f238a4c81afbbaa07c2f53, type: 2}
-  - _customerDialogue: "\uc544\uc774\uc2a4\ud2f0\uc5d0 \ub808\ubaac\uc744 \ub123\uc5b4 \uc918! \uc5bc\ub9c8\ub098 \uc0c1\ud07c\ud574\uc9c8\uc9c0 \uad81\uae08\ud558\ub124."
+  - _customerDialogue: "\uC544\uC774\uC2A4\uD2F0\uC5D0 \uB808\uBAAC\uC744 \uB123\uC5B4
+      \uC918! \uC5BC\uB9C8\uB098 \uC0C1\uD07C\uD574\uC9C8\uC9C0 \uAD81\uAE08\uD558\uB124."
     _customerOrder: {fileID: 11400000, guid: 2293e890149859f48aed747f978ba271, type: 2}
-  - _customerDialogue: "\ub538\uae30 \uc6b0\uc720\uc5d0 \ud718\ud551\uae4c\uc9c0 \uc5b9\uc5b4 \uc918! \uc624\ub298\uc740 \uc880 \uc5b4\ub824\uc6b4 \uac78\ub85c \uace8\ub77c \ubd24\uc5b4."
+  - _customerDialogue: "\uB538\uAE30 \uC6B0\uC720\uC5D0 \uD718\uD551\uAE4C\uC9C0
+      \uC5B9\uC5B4 \uC918! \uC624\uB298\uC740 \uC880 \uC5B4\uB824\uC6B4 \uAC78\uB85C
+      \uACE8\uB77C \uBD24\uC5B4."
     _customerOrder: {fileID: 11400000, guid: 61bbc09b0c9b4a98a9acade1ba98e496, type: 2}
-  - _customerDialogue: "\ud64d\ucc28\uc5d0 \uc6b0\uc720\ub97c \uc11e\uace0 \uc704\uc5d0 \ud718\ud551\ub3c4 \uc5b9\uc5b4 \uc918. \uc774\ubc88\uc5d4 \uc131\uacf5\ud560 \ub54c\uae4c\uc9c0 \uc751\uc6d0\ud560\uac8c!"
+  - _customerDialogue: "\uD64D\uCC28\uC5D0 \uC6B0\uC720\uB97C \uC11E\uACE0 \uC704\uC5D0
+      \uD718\uD551\uB3C4 \uC5B9\uC5B4 \uC918. \uC774\uBC88\uC5D4 \uC131\uACF5\uD560
+      \uB54C\uAE4C\uC9C0 \uC751\uC6D0\uD560\uAC8C!"
     _customerOrder: {fileID: 11400000, guid: 3774656e507a48149cd0359086309463, type: 2}
+  _requiredAffinity: 30
+  _preferredFurnitureId: chess-table
+  _firstAfterHoursDialogue: 
+  _repeatAfterHoursDialogue: 
+  _regularCustomerReward: 0
+  _unlockContent: 0
   _lingeringDialogue: []
   _lingeringDialogueOptions:
   - _lines:
-    - "\uc798 \ub9c8\uc168\uc5b4! \ub2e4\uc74c\uc5d4 \ubb58 \uace8\ub77c \ubcfc\uae4c?"
+    - "\uC798 \uB9C8\uC168\uC5B4! \uB2E4\uC74C\uC5D4 \uBB58 \uACE8\uB77C \uBCFC\uAE4C?"
     _requiredServedDrink: {fileID: 0}
     _requiresHeardPerformance: 0
   - _lines:
-    - "\uc624\ub298\uc740 \ub0b4 \uc608\uc0c1\ubcf4\ub2e4 \ube68\ub9ac \ub098\uc654\ub124. \ud558\ud558!"
+    - "\uC624\uB298\uC740 \uB0B4 \uC608\uC0C1\uBCF4\uB2E4 \uBE68\uB9AC \uB098\uC654\uB124.
+      \uD558\uD558!"
     _requiredServedDrink: {fileID: 0}
     _requiresHeardPerformance: 0
   - _lines:
-    - "\uc74c, \uc774\uac70 \ub9c8\uc2dc\ub2c8 \uba38\ub9ac\uac00 \uc798 \ub3cc\uc544\uac00\ub294 \uae30\ubd84\uc778\ub370?"
+    - "\uC74C, \uC774\uAC70 \uB9C8\uC2DC\uB2C8 \uBA38\uB9AC\uAC00 \uC798 \uB3CC\uC544\uAC00\uB294
+      \uAE30\uBD84\uC778\uB370?"
     _requiredServedDrink: {fileID: 0}
     _requiresHeardPerformance: 0
   _affinityReachedDialogue:
-  - "\uc5ec\uc6b8\uc544, \ub108\ub791 \uc788\uc73c\uba74 \ub9e4\uc77c \uc0c8\ub85c\uc6b4 \uac78 \uc2dc\ub3c4\ud574 \ubcf4\uac8c \ub418\ub294 \uac83 \uac19\uc544."
-  - "\uc55e\uc73c\ub85c \uc790\uc8fc \ub180\ub7ec \uc640\ub3c4 \ub418\uc9c0? \uc774\ubc88\uc5d4 \ub0b4\uac00 \uc7ac\ubbf8\uc788\ub294 \uac78 \uc900\ube44\ud574 \uc62c\uac8c!"
+  - "\uC5EC\uC6B8\uC544, \uB108\uB791 \uC788\uC73C\uBA74 \uB9E4\uC77C \uC0C8\uB85C\uC6B4
+    \uAC78 \uC2DC\uB3C4\uD574 \uBCF4\uAC8C \uB418\uB294 \uAC83 \uAC19\uC544."
+  - "\uC55E\uC73C\uB85C \uC790\uC8FC \uB180\uB7EC \uC640\uB3C4 \uB418\uC9C0? \uC774\uBC88\uC5D4
+    \uB0B4\uAC00 \uC7AC\uBBF8\uC788\uB294 \uAC78 \uC900\uBE44\uD574 \uC62C\uAC8C!"
   _regularFirstDialogue:
-  - "\uccb4\uc2a4\ud310\ub3c4 \uc788\uaca0\ub2e4, \ud55c \uc218 \ub458\ub798? \ub0b4\uac00 \uba3c\uc800 \ub458\uac8c!"
-  - "\uc774\uaca8\ub3c4 \uc88b\uace0 \uc838\ub3c4 \uc88b\uc544. \ub2e4\uc74c \ud310\uc774 \ub354 \uc7ac\ubbf8\uc788\uc5b4\uc9c8 \ud14c\ub2c8\uae4c."
+  - "\uCCB4\uC2A4\uD310\uB3C4 \uC788\uACA0\uB2E4, \uD55C \uC218 \uB458\uB798? \uB0B4\uAC00
+    \uBA3C\uC800 \uB458\uAC8C!"
+  - "\uC774\uACA8\uB3C4 \uC88B\uACE0 \uC838\uB3C4 \uC88B\uC544. \uB2E4\uC74C \uD310\uC774
+    \uB354 \uC7AC\uBBF8\uC788\uC5B4\uC9C8 \uD14C\uB2C8\uAE4C."
   _firstPerformanceDialogue: []
   _regularRepeatDialogue:
   - _lines:
-    - "\uc624\ub298\uc740 \ub0b4\uac00 \uc774\uae38 \uac83 \uac19\uc740\ub370? \u2026\uc5b4\uc81c\ub3c4 \uadf8\ub807\uac8c \ub9d0\ud588\uc5c8\ub098?"
+    - "\uC624\uB298\uC740 \uB0B4\uAC00 \uC774\uAE38 \uAC83 \uAC19\uC740\uB370? \u2026\uC5B4\uC81C\uB3C4
+      \uADF8\uB807\uAC8C \uB9D0\uD588\uC5C8\uB098?"
     _requiredServedDrink: {fileID: 0}
     _requiresHeardPerformance: 0
   - _lines:
-    - "\ucef5\uc774 \uc5b4\ub514\ub85c \uac08\uc9c0 \ub9de\ud600 \ubcf4\uace0 \uc788\uc5c8\uc5b4. \uc0dd\uac01\ubcf4\ub2e4 \uc5b4\ub835\ub124!"
+    - "\uCEF5\uC774 \uC5B4\uB514\uB85C \uAC08\uC9C0 \uB9DE\uD600 \uBCF4\uACE0 \uC788\uC5C8\uC5B4.
+      \uC0DD\uAC01\uBCF4\uB2E4 \uC5B4\uB835\uB124!"
     _requiredServedDrink: {fileID: 0}
     _requiresHeardPerformance: 0
   - _lines:
-    - "\uccb4\uc2a4\ub3c4 \uc74c\ub8cc \ub9cc\ub4e4\uae30\ub3c4, \uac00\ub054\uc740 \ub3cc\uc544\uac00\ub294 \uae38\uc774 \uc815\ub2f5\uc774\ub354\ub77c."
+    - "\uCCB4\uC2A4\uB3C4 \uC74C\uB8CC \uB9CC\uB4E4\uAE30\uB3C4, \uAC00\uB054\uC740
+      \uB3CC\uC544\uAC00\uB294 \uAE38\uC774 \uC815\uB2F5\uC774\uB354\uB77C."
     _requiredServedDrink: {fileID: 0}
     _requiresHeardPerformance: 0
   - _lines:
-    - "\ubc14\ub098\ub098 \uc6b0\uc720\ub97c \ub9c8\uc2dc\uba74 \uc791\uc804\uc774 \uc138 \ubc30\ub294 \uc798 \ub5a0\uc624\ub974\ub294 \uae30\ubd84\uc774\uc57c!"
+    - "\uBC14\uB098\uB098 \uC6B0\uC720\uB97C \uB9C8\uC2DC\uBA74 \uC791\uC804\uC774
+      \uC138 \uBC30\uB294 \uC798 \uB5A0\uC624\uB974\uB294 \uAE30\uBD84\uC774\uC57C!"
     _requiredServedDrink: {fileID: 11400000, guid: 73de5033c4f238a4c81afbbaa07c2f53, type: 2}
     _requiresHeardPerformance: 0
   - _lines:
-    - "\ub538\uae30 \ud06c\ub9bc\ub77c\ub5bc \ub9cc\ub4e4\uae30 \uc131\uacf5! \uc774\ubc88 \ub0b4\uae30\ub294 \ub124 \uc2b9\ub9ac\ub124."
+    - "\uB538\uAE30 \uD06C\uB9BC\uB77C\uB5BC \uB9CC\uB4E4\uAE30 \uC131\uACF5! \uC774\uBC88
+      \uB0B4\uAE30\uB294 \uB124 \uC2B9\uB9AC\uB124."
     _requiredServedDrink: {fileID: 11400000, guid: 61bbc09b0c9b4a98a9acade1ba98e496, type: 2}
     _requiresHeardPerformance: 0
   - _lines:
-    - "\ud2c0\ub838\uc744 \ub54c\ub9cc\ud07c \uc7ac\ubbf8\uc788\ub294 \uc21c\uac04\ub3c4 \uc5c6\ub2e4\ub2c8\uae4c. \ubab0\ub790\ub358 \uac78 \ud558\ub098 \ubc30\uc6e0\uc796\uc544!"
+    - "\uD2C0\uB838\uC744 \uB54C\uB9CC\uD07C \uC7AC\uBBF8\uC788\uB294 \uC21C\uAC04\uB3C4
+      \uC5C6\uB2E4\uB2C8\uAE4C. \uBAB0\uB790\uB358 \uAC78 \uD558\uB098 \uBC30\uC6E0\uC796\uC544!"
     _requiredServedDrink: {fileID: 0}
     _requiresHeardPerformance: 0
-  _preferredFurnitureId: chess-table
-  _unlockContent: 0

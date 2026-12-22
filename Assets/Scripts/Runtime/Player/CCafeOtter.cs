@@ -342,6 +342,10 @@ public class CCafeOtter : MonoBehaviour
             SetMotion(EMotion.Idle);
     }
 
+    private void OnEnable() => CLocale.Changed += RefreshTitleLocale;
+    private void OnDisable() => CLocale.Changed -= RefreshTitleLocale;
+    private void RefreshTitleLocale() => _titleSaveSlots?.RefreshLocale();
+
     private void OnDestroy()
     {
         if (_titleProjectionAspect > 0f && _workCamera != null) _workCamera.ResetProjectionMatrix();
@@ -618,8 +622,8 @@ public class CCafeOtter : MonoBehaviour
     private string DescribeSaveSlot(int slot)
     {
         if (!CGameManager.Instance.TryReadSlot(slot, _shooting.MachineSlots, out CSaveData data))
-            return "읽기 불가";
-        return data == null ? "빈 슬롯" : $"이어하기 · {data.completedDays}일 완료";
+            return CLocale.Get("ui.otter.unreadable", "읽기 불가");
+        return data == null ? CLocale.Get("ui.otter.empty_slot", "빈 슬롯") : string.Format(CLocale.Get("ui.otter.continue_0_days_complete", "이어하기 · {0}일 완료"), data.completedDays);
     }
 
     private void StartFromTitle()
@@ -635,10 +639,10 @@ public class CCafeOtter : MonoBehaviour
                 _titleSaveSlots.Open(result switch
                 {
                     CGameManager.SlotStartResult.ReadFailed =>
-                        "저장 데이터를 읽을 수 없어요. 파일 상태와 게임 버전을 확인하거나 다른 슬롯을 선택해 주세요.",
+                        CLocale.Get("ui.otter.unable_to_read_save_data_check_the_file_and_game_version_or_choo", "저장 데이터를 읽을 수 없어요. 파일 상태와 게임 버전을 확인하거나 다른 슬롯을 선택해 주세요."),
                     CGameManager.SlotStartResult.InitialWriteFailed =>
-                        "새 게임을 저장하지 못했어요. 저장 공간과 쓰기 권한을 확인한 뒤 다시 시작해 주세요.",
-                    _ => "시작할 수 없어요. 슬롯 상태를 확인해 주세요.",
+                        CLocale.Get("ui.otter.unable_to_save_a_new_game_check_storage_and_write_permissions_th", "새 게임을 저장하지 못했어요. 저장 공간과 쓰기 권한을 확인한 뒤 다시 시작해 주세요."),
+                    _ => CLocale.Get("ui.otter.unable_to_start_check_the_save_slot", "시작할 수 없어요. 슬롯 상태를 확인해 주세요."),
                 });
                 return;
             }
@@ -700,9 +704,7 @@ public class CCafeOtter : MonoBehaviour
             || (manager.IsPreparingFifthDay && !CanStartFifthDay)) return;
 
         SetMotion(EMotion.Idle);
-        bool useStoryMenu = manager.UsesStoryProgression && manager.CurrentDay < CGameManager.OpeningTutorialLastDay && !_showDebugMenuBoard;
-        bool confirmOnly = manager.IsOpeningNight || manager.IsPreparingSecondDay || manager.IsPreparingFifthDay || useStoryMenu;
-        _businessUI?.OpenMenu(confirmOnly);
+        _businessUI?.OpenMenu();
         if (IsBusinessMenuOpen) _audioSettings?.SetEntryVisible(false);
     }
 
@@ -805,7 +807,7 @@ public class CCafeOtter : MonoBehaviour
 
     public void CancelBusinessMenu()
     {
-        if (!IsBusinessMenuOpen) return;
+        if (!IsBusinessMenuOpen || _businessUI.Menu.BackToBusinessMode()) return;
         _businessUI.Menu.FinishSelection(false);
         _audioSettings?.SetEntryVisible(true);
     }
@@ -819,32 +821,52 @@ public class CCafeOtter : MonoBehaviour
         CGameManager manager = CGameManager.Instance;
         if (!CanStartBusiness(manager) || _businessUI?.Menu?.IsOpen != true) return;
 
-        HashSet<CDrinkSO> menu = _businessUI.Menu.ConfirmationOnly ? null : _businessUI.Menu.CopySelection();
-        if (menu != null)
+        if ((manager.IsPreparingSecondDay && !CanStartSecondDay)
+            || (manager.IsPreparingThirdDay && !CanStartThirdDay)
+            || (manager.IsPreparingFifthDay && !CanStartFifthDay)) return;
+
+        string stageId = _businessUI.Menu.SelectedStageId;
+        if (!manager.CanSelectTrickCafeStage(stageId))
         {
-            if (menu.Count == 0)
+            _businessUI.Menu.ShowMessage(CLocale.Get("ui.business.trick_stage_unavailable",
+                "선택한 묘기카페에 아직 도전할 수 없어요."));
+            return;
+        }
+
+        // 초기 튜토리얼의 지정 주문은 그대로 유지하고, 그 이후에는 설치된 기계의
+        // 제조 가능 목록을 자동 확정합니다. 플레이어가 음료를 직접 고르지 않습니다.
+        HashSet<CDrinkSO> menu = null;
+        if (!manager.UsesStoryProgression || manager.CurrentDay >= CGameManager.OpeningTutorialLastDay)
+        {
+            var orders = _workUI.GetComponentInChildren<CCustomerOrderManager>(true);
+            if (orders != null)
             {
-                _businessUI.Menu.ShowMessage("판매할 음료를 선택해 주세요.");
+                menu = orders.GetCraftableMenu(Resources.LoadAll<CDrinkSO>("SODatas/DrinkSO"));
+                menu.RemoveWhere(drink => drink == null || drink.SellPrice <= 0);
+            }
+
+            if (menu == null || menu.Count == 0)
+            {
+                _businessUI.Menu.ShowMessage(CLocale.Get("ui.business.no_craftable_drinks",
+                    "현재 기계로 만들 수 있는 음료가 없어요."));
                 return;
             }
 
-            var orders = _workUI.GetComponentInChildren<CCustomerOrderManager>(true);
-            if (orders == null || !orders.HasCraftableRegularOrder(menu))
+            if (!orders.HasCraftableRegularOrder(menu))
             {
-                _businessUI.Menu.ShowMessage("지금 기계로 만들 수 있는 일반 주문 메뉴를 선택해 주세요.");
+                _businessUI.Menu.ShowMessage(CLocale.Get("ui.business.no_craftable_regular_order",
+                    "일반 손님이 주문할 수 있는 음료를 만들 수 있도록 기계를 설치해 주세요."));
                 return;
             }
         }
 
-        StartBusinessTransition(manager, menu);
+        StartBusinessTransition(manager, menu, stageId);
     }
 
-    [SerializeField] private bool _showDebugMenuBoard;
-
-    private void StartBusinessTransition(CGameManager manager, HashSet<CDrinkSO> menu)
+    private void StartBusinessTransition(CGameManager manager, HashSet<CDrinkSO> menu, string stageId = null)
     {
-        if (manager == null || !manager.TryPrepareBusiness(menu, CanStartSecondDay, CanStartThirdDay,
-            out HashSet<CDrinkSO> nextMenu))
+        if (manager == null || !manager.CanSelectTrickCafeStage(stageId)
+            || !manager.TryPrepareBusiness(menu, CanStartSecondDay, CanStartThirdDay, out HashSet<CDrinkSO> nextMenu))
         {
             _businessUI?.Menu?.FinishSelection(false);
             SetTransitionUI(true);
@@ -853,10 +875,10 @@ public class CCafeOtter : MonoBehaviour
 
         _mode = EMode.EnteringBusiness;
         SetTransitionUI(false);
-        StartCoroutine(StartNewDay(manager, nextMenu));
+        StartCoroutine(StartNewDay(manager, nextMenu, stageId));
     }
 
-    private IEnumerator StartNewDay(CGameManager manager, HashSet<CDrinkSO> menu)
+    private IEnumerator StartNewDay(CGameManager manager, HashSet<CDrinkSO> menu, string stageId)
     {
         yield return FadeNight(0f, 1f);
         ClearAfterHoursGuests();
@@ -875,7 +897,7 @@ public class CCafeOtter : MonoBehaviour
         yield return new WaitForSecondsRealtime(0.2f);
         yield return FadeNight(1f, 0f);
         _nightFade.gameObject.SetActive(false);
-        if (manager != null && manager.StartBusinessPreparation(menu))
+        if (manager != null && manager.StartBusinessPreparation(menu, stageId))
         {
             _mode = EMode.BusinessHall;
             _workUI.SetActive(true);

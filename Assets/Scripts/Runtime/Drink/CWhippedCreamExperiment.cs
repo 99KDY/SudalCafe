@@ -60,7 +60,7 @@ public sealed class CWhippedCreamExperiment : MonoBehaviour, IBeginDragHandler, 
         label.alignment = TextAlignmentOptions.Center;
         label.color = new Color32(255, 237, 202, 255);
         label.raycastTarget = false;
-        label.text = "휘핑";
+        label.text = CLocale.Get("ui.tray.whip", "휘핑");
         label.outlineColor = new Color32(54, 36, 23, 230);
         label.outlineWidth = 0.15f;
         _sourceLabel = label;

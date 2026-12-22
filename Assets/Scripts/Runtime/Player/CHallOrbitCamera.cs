@@ -27,11 +27,39 @@ public class CHallOrbitCamera : MonoBehaviour
     [SerializeField, Min(0.01f)] private float _distanceRecoverySpeed = 5f;
 
     private CCafeOtter _otter;
-    private TouchControl _orbitTouch;
-    private int _orbitTouchId;
-    private double _orbitTouchStart;
+    private struct HallTouch
+    {
+        public TouchControl Control;
+        public int Id;
+        public double StartTime;
+        public double BeganAt;
+        public Vector2 Start;
+        public Vector2 Last;
+        public bool CanTap;
+
+        public bool IsSame(Touchscreen screen) => Control != null && Control.device == screen
+            && Control.touchId.ReadValue() == Id && Control.startTime.ReadValue() == StartTime;
+
+        public bool IsHeld(Touchscreen screen, Rect safe) => IsSame(screen) && Control.press.isPressed
+            && safe.Contains(Control.position.ReadValue());
+    }
+
+    private const float TapDuration = 0.25f;
+    private const float DoubleTapInterval = 0.30f;
+    private const float TapTravelFraction = 0.015f;
+    private const float DoubleTapGapFraction = 0.05f;
+
+    private HallTouch _orbitTouch;
+    private HallTouch _pinchTouch;
     private readonly Dictionary<TouchControl, double> _seenTouchStarts = new Dictionary<TouchControl, double>();
-    private Vector2 _lastTouchPosition;
+    private float _lastPinchDistance;
+    private double _lastTapTime = double.NegativeInfinity;
+    private Vector2 _lastTapPosition;
+    private Rect _lastTouchSafeArea;
+    private Vector2Int _lastTouchScreenSize;
+    private ScreenOrientation _lastTouchOrientation;
+    private bool _hasTouchLayout;
+    private float _defaultZoomDistance;
     private EventSystem _touchEventSystem;
     private PointerEventData _touchPointer;
     private readonly List<RaycastResult> _touchHits = new List<RaycastResult>();
@@ -40,6 +68,11 @@ public class CHallOrbitCamera : MonoBehaviour
     private float _maxCameraHeight = float.PositiveInfinity;
     private Vector3 _lastDirection;
     private Vector2 _pendingOrbit;
+
+    private void Awake()
+    {
+        _defaultZoomDistance = Mathf.Clamp(_offset.magnitude, _distanceRange.x, _distanceRange.y);
+    }
 
     private void OnEnable()
     {
@@ -72,7 +105,15 @@ public class CHallOrbitCamera : MonoBehaviour
                 Vector2 drag = mouse.rightButton.isPressed
                     ? mouse.delta.ReadValue() * _orbitSensitivity : Vector2.zero;
 
-                Orbit(drag, mouse.scroll.ReadValue().y, true);
+                float scroll = mouse.scroll.ReadValue().y;
+                bool reset = mouse.middleButton.wasPressedThisFrame;
+                if ((reset || scroll != 0f) && IsOverUI(-1, mouse.position.ReadValue()))
+                {
+                    reset = false;
+                    scroll = 0f;
+                }
+                if (reset) ResetZoom();
+                Orbit(drag, reset ? 0f : scroll, true);
             }
         }
 
@@ -89,28 +130,56 @@ public class CHallOrbitCamera : MonoBehaviour
 
     private Vector2 ReadMobileDrag(Touchscreen screen, bool allowOrbit)
     {
-        Vector2 delta = Vector2.zero;
         if (screen == null)
         {
-            _orbitTouch = null;
+            ClearMobileGesture();
             _seenTouchStarts.Clear();
-            return delta;
+            _hasTouchLayout = false;
+            return Vector2.zero;
         }
 
-        if (_orbitTouch != null)
+        // Same safe-area coordinates as the mask and floating movement zone. Screen
+        // is the actual rendered surface, while Device.Screen may be a simulator.
+        Rect safe = CSafeAreaMask.GetScreenSafeArea();
+        Vector2Int size = new Vector2Int(Screen.width, Screen.height);
+        ScreenOrientation orientation = UnityEngine.Device.Screen.orientation;
+        bool resized = _hasTouchLayout && (safe != _lastTouchSafeArea || size != _lastTouchScreenSize
+            || orientation != _lastTouchOrientation);
+        _lastTouchSafeArea = safe;
+        _lastTouchScreenSize = size;
+        _lastTouchOrientation = orientation;
+        _hasTouchLayout = true;
+
+        allowOrbit &= !resized;
+        if (!allowOrbit) ClearMobileGesture();
+
+        bool wasPinching = _pinchTouch.Control != null;
+        if (_orbitTouch.Control != null && !_orbitTouch.IsHeld(screen, safe))
         {
-            if (allowOrbit && _orbitTouch.device == screen && _orbitTouch.press.isPressed
-                && _orbitTouch.touchId.ReadValue() == _orbitTouchId
-                && _orbitTouch.startTime.ReadValue() == _orbitTouchStart)
-            {
-                Vector2 position = _orbitTouch.position.ReadValue();
-                delta = position - _lastTouchPosition;
-                _lastTouchPosition = position;
-            }
+            if (!wasPinching && _orbitTouch.IsSame(screen)
+                && _orbitTouch.Control.phase.ReadValue() == UnityEngine.InputSystem.TouchPhase.Ended)
+                FinishTap(_orbitTouch, safe);
             else
-            {
-                _orbitTouch = null;
-            }
+                _lastTapTime = double.NegativeInfinity;
+            _orbitTouch = default;
+        }
+
+        if (_pinchTouch.Control != null && !_pinchTouch.IsHeld(screen, safe))
+            _pinchTouch = default;
+
+        // Either finger can lift first. Rebase the remaining finger rather than
+        // rotating by the distance between the two fingers on the handover frame.
+        if (_orbitTouch.Control == null && _pinchTouch.Control != null)
+        {
+            _orbitTouch = _pinchTouch;
+            _pinchTouch = default;
+        }
+
+        if (wasPinching && _pinchTouch.Control == null)
+        {
+            _lastPinchDistance = 0f;
+            if (_orbitTouch.Control != null)
+                _orbitTouch.Last = _orbitTouch.Control.position.ReadValue();
         }
 
         foreach (TouchControl touch in screen.touches)
@@ -125,17 +194,99 @@ public class CHallOrbitCamera : MonoBehaviour
             if (_seenTouchStarts.TryGetValue(touch, out double seen) && seen == began) continue;
             _seenTouchStarts[touch] = began;
 
-            // A touch that starts on UI or while orbit is blocked never takes over mid-gesture.
-            if (!allowOrbit || _orbitTouch != null
-                || IsOverUI(touch.touchId.ReadValue(), touch.startPosition.ReadValue())) continue;
+            // Only right-side empty touches are camera gestures. A left-side
+            // movement touch never becomes a camera finger, even if dragged across.
+            Vector2 start = touch.startPosition.ReadValue();
+            if (!allowOrbit || _pinchTouch.Control != null || !IsCameraArea(start, safe)
+                || !safe.Contains(touch.position.ReadValue()) || IsOverUI(touch.touchId.ReadValue(), start))
+                continue;
 
-            _orbitTouch = touch;
-            _orbitTouchId = touch.touchId.ReadValue();
-            _orbitTouchStart = began;
-            _lastTouchPosition = touch.position.ReadValue();
+            var finger = new HallTouch
+            {
+                Control = touch,
+                Id = touch.touchId.ReadValue(),
+                StartTime = began,
+                BeganAt = Time.unscaledTimeAsDouble,
+                Start = start,
+                Last = touch.position.ReadValue(),
+                CanTap = true
+            };
+
+            if (_orbitTouch.Control == null)
+                _orbitTouch = finger;
+            else
+            {
+                _pinchTouch = finger;
+                _orbitTouch.CanTap = _pinchTouch.CanTap = false;
+                _lastTapTime = double.NegativeInfinity;
+                _lastPinchDistance = 0f;
+            }
         }
 
-        return delta * (_touchOrbitDegreesPerScreen / Mathf.Max(1, Screen.height));
+        if (_orbitTouch.Control == null) return Vector2.zero;
+
+        Vector2 position = _orbitTouch.Control.position.ReadValue();
+        if (_pinchTouch.Control != null)
+        {
+            float separation = Vector2.Distance(position, _pinchTouch.Control.position.ReadValue());
+            float minSeparation = Mathf.Max(1f, safe.height * 0.015f);
+            if (separation >= minSeparation && _lastPinchDistance >= minSeparation)
+                ZoomByRatio(_lastPinchDistance / separation);
+            _lastPinchDistance = separation;
+            _orbitTouch.Last = position;
+            return Vector2.zero;
+        }
+
+        Vector2 delta = position - _orbitTouch.Last;
+        _orbitTouch.Last = position;
+        if (_orbitTouch.CanTap)
+        {
+            float travel = safe.height * TapTravelFraction;
+            if ((position - _orbitTouch.Start).sqrMagnitude <= travel * travel)
+                return Vector2.zero;
+
+            _orbitTouch.CanTap = false;
+            _lastTapTime = double.NegativeInfinity;
+        }
+
+        return delta * (_touchOrbitDegreesPerScreen / Mathf.Max(1f, safe.height));
+    }
+
+    private static bool IsCameraArea(Vector2 position, Rect safe)
+        => safe.Contains(position) && position.x >= safe.center.x;
+
+    private void FinishTap(HallTouch touch, Rect safe)
+    {
+        Vector2 position = touch.Control.position.ReadValue();
+        double now = Time.unscaledTimeAsDouble;
+        float travel = safe.height * TapTravelFraction;
+        if (!touch.CanTap || now - touch.BeganAt > TapDuration
+            || (position - touch.Start).sqrMagnitude > travel * travel
+            || !IsCameraArea(position, safe) || IsOverUI(touch.Id, position))
+        {
+            _lastTapTime = double.NegativeInfinity;
+            return;
+        }
+
+        float gap = safe.height * DoubleTapGapFraction;
+        if (now - _lastTapTime <= DoubleTapInterval
+            && (position - _lastTapPosition).sqrMagnitude <= gap * gap)
+        {
+            ResetZoom();
+            _lastTapTime = double.NegativeInfinity;
+        }
+        else
+        {
+            _lastTapTime = now;
+            _lastTapPosition = position;
+        }
+    }
+
+    private void ClearMobileGesture()
+    {
+        _orbitTouch = _pinchTouch = default;
+        _lastPinchDistance = 0f;
+        _lastTapTime = double.NegativeInfinity;
     }
 
     private bool IsOverUI(int touchId, Vector2 position)
@@ -178,10 +329,18 @@ public class CHallOrbitCamera : MonoBehaviour
         if (_pendingOrbit.sqrMagnitude > 0f) RotateCamera(distance, smooth);
 
         if (scroll != 0f)
-        {
-            distance *= Mathf.Exp(-scroll * _zoomSensitivity);
-            _offset = _offset.normalized * Mathf.Clamp(distance, _distanceRange.x, _distanceRange.y);
-        }
+            ZoomByRatio(Mathf.Exp(-scroll * _zoomSensitivity));
+    }
+
+    private void ZoomByRatio(float ratio)
+    {
+        float distance = Mathf.Clamp(_offset.magnitude * ratio, _distanceRange.x, _distanceRange.y);
+        _offset = _offset.normalized * distance;
+    }
+
+    private void ResetZoom()
+    {
+        _offset = _offset.normalized * _defaultZoomDistance;
     }
 
     private void RotateCamera(float distance, bool smooth)
