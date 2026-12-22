@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ae79911e96e6f304e9b275e712ce450f, type: 3}
+  m_Name: Machine_FruitJuicer
+  m_EditorClassIdentifier: 
+  _id: 11
+  _basicName: "\uACFC\uC77C \uCC29\uC999\uAE30"
+  _basicModeling: {fileID: 5828179099278022176, guid: 179f1ce005f2fa6428918014065ba25f, type: 3}
+  _installationCondition: 1048576
+  _basicDescription: "\uC9E7\uAC8C \uB20C\uB7EC \uB808\uBAAC, \uB538\uAE30, \uBC14\uB098\uB098
+    \uC21C\uC73C\uB85C \uBC14\uAFD4\uC694."
+  _basicOutput: {fileID: 11400000, guid: a342703b50e147c28637813ec131f0bf, type: 2}
+  _alternateOutputs:
+  - {fileID: 11400000, guid: aa1d8031937642359b05ff1bae52bdee, type: 2}
+  - {fileID: 11400000, guid: d15510e9906e45ab899b821c6021a58b, type: 2}
+  _upgradeAvailable: 0
+  _enhancedName: 
+  _enhancedModeling: {fileID: 0}
+  _enhancedCondition: 0
+  _enhancedDescription: 
+  _modeName: 
+  _enhancedOutput: {fileID: 0}

@@ -85,11 +85,11 @@ public class CCupCatchCarrier : MonoBehaviour
     }
 
     /// <summary>완성 음료를 보관대 빈 칸에 등록하고, 복사 컵을 손에 쥐어 그 칸까지 옮기기 시작한다.</summary>
-    public bool TryCatch(CDrinkSO drink, Transform sourceCup, int bounceCount)
+    public bool TryCatch(CDrinkSO drink, Transform sourceCup, int bounceCount, bool pendingHandFinish = false)
     {
         if (IsBusy || !_otter.IsWorking) return false;
 
-        if (!_tray.TryStoreByHand(drink, sourceCup, out _cupModel, out _slotPosition, out _cupBottomOffset, bounceCount))
+        if (!_tray.TryStoreByHand(drink, sourceCup, out _cupModel, out _slotPosition, out _cupBottomOffset, bounceCount, pendingHandFinish))
         {
             return false;
         }

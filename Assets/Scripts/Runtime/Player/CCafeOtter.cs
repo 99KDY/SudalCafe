@@ -162,6 +162,8 @@ public class CCafeOtter : MonoBehaviour
     public bool CanControlHallCamera => (_mode == EMode.Hall || _mode == EMode.BusinessHall)
         && !IsHallModalOpen && !CAudioSettingsUI.BlocksGameplayInput;
 
+    internal bool IsOverHallMoveStick(Vector2 position) => _businessUI?.IsOverMoveStick(position) == true;
+
     public bool IsWalkingDuringBusiness => _mode == EMode.BusinessHall;
     public bool CanStartManufacturing => IsWalkingDuringBusiness && !IsHallModalOpen
         && !CAudioSettingsUI.BlocksGameplayInput && CGameManager.Instance?.CanMakeDrinks == true
@@ -219,7 +221,6 @@ public class CCafeOtter : MonoBehaviour
             {
                 _businessUI = Instantiate(uiPrefab);
                 _businessUI.Bind(this, _shooting, _customerOrders);
-                _hallCamera.GetComponent<CHallOrbitCamera>()?.BindMobileControls(_businessUI);
             }
 
             CAudioSettingsUI settingsPrefab = Resources.Load<CAudioSettingsUI>("Prefabs/UI/AudioSettingsUI");
@@ -650,7 +651,7 @@ public class CCafeOtter : MonoBehaviour
         if (!CanStartDayTenForDebug || !CGameManager.Instance.TrySkipTutorialForDebug()) return;
 
         SetMotion(EMotion.Idle);
-        // 9일차 밤의 해금을 적용한 뒤 일반 개점 흐름으로 10일차를 연다.
+        // 모든 기계를 임시 해금한 채 일반 개점 흐름으로 10일차를 연다.
         StartBusinessTransition(CGameManager.Instance, null);
     }
 #endif

@@ -35,6 +35,8 @@ public class MachineSaveData
     public int machineId;
     public bool upgraded;
     public bool enhancedOutput;
+    [JsonProperty(Required = Required.Default, DefaultValueHandling = DefaultValueHandling.Ignore)]
+    public int outputVariant;
 }
 
 [Serializable, JsonObject(ItemRequired = Required.Always)]
@@ -62,9 +64,12 @@ public class CustomerSaveData
 
 public static class CSaveManager
 {
-    public const int Version = 3;
+    public const int Version = 5;
+    private const int LegacyBlackTeaMachineId = 3;
+    private const int MatchaMachineId = 2;
     private const int LegacySodaMachineId = 6;
     private const int WaterDispenserId = 5;
+    private const int FruitJuicerMachineId = 11;
     public const int SlotCount = 3;
     private const string LastSlotKey = "SudalCafe.LastStartedSaveSlot";
 
@@ -114,6 +119,8 @@ public static class CSaveManager
                 loaded.furniture = new List<CFurnitureSaveData>();
                 loaded.version = 3;
             }
+            if (loaded?.version == 3) UpgradeV3ToV4(loaded);
+            if (loaded?.version == 4) UpgradeV4ToV5(loaded);
             if (loaded == null || loaded.version != Version)
                 throw new InvalidDataException($"지원하지 않는 저장 버전입니다. {loaded?.version}");
             if (loaded.storedMachines == null)
@@ -145,6 +152,42 @@ public static class CSaveManager
             foreach (MachineSaveData machine in data.machines) ConvertLegacySoda(machine);
         foreach (MachineSaveData machine in data.storedMachines) ConvertLegacySoda(machine);
         data.version = 2;
+    }
+
+    private static void UpgradeV3ToV4(CSaveData data)
+    {
+        if (data.machines != null)
+            foreach (MachineSaveData machine in data.machines) ConvertLegacyBlackTea(machine);
+        if (data.storedMachines != null)
+            foreach (MachineSaveData machine in data.storedMachines) ConvertLegacyBlackTea(machine);
+        data.version = 4;
+    }
+
+    private static void UpgradeV4ToV5(CSaveData data)
+    {
+        if (data.machines != null)
+            foreach (MachineSaveData machine in data.machines) ConvertLegacyFruitMode(machine);
+        if (data.storedMachines != null)
+            foreach (MachineSaveData machine in data.storedMachines) ConvertLegacyFruitMode(machine);
+        data.version = 5;
+    }
+
+    private static void ConvertLegacyFruitMode(MachineSaveData machine)
+    {
+        if (machine == null || machine.machineId != FruitJuicerMachineId) return;
+
+        // V4: lemon / peach / strawberry. V5: lemon / strawberry / banana.
+        if (machine.outputVariant == 1) machine.outputVariant = 2;
+        else if (machine.outputVariant == 2) machine.outputVariant = 1;
+    }
+
+    private static void ConvertLegacyBlackTea(MachineSaveData machine)
+    {
+        if (machine == null || machine.machineId != LegacyBlackTeaMachineId) return;
+
+        machine.machineId = MatchaMachineId;
+        machine.upgraded = true;
+        machine.enhancedOutput = true;
     }
 
     private static void ConvertLegacySoda(MachineSaveData machine)

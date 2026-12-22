@@ -146,6 +146,23 @@ public class CDrinkSO : ScriptableObject
         return match;
     }
 
+    internal bool UsesHandTopping(CIngredientSO topping)
+        => topping != null && _finishingIngredients?.Length == 1 && _finishingIngredients[0] == topping;
+
+    internal static CDrinkSO FindHandToppingRecipe(IReadOnlyList<CIngredientSO> ingredients, CIngredientSO topping)
+    {
+        if (ingredients == null || ingredients.Count == 0 || topping == null) return null;
+        Build();
+        CDrinkSO match = null;
+        foreach (CDrinkSO candidate in _drinkDictionary.Values)
+        {
+            if (!candidate.UsesHandTopping(topping) || candidate._ingredients?.Length != ingredients.Count
+                || !candidate.CanMatchRecipe(ingredients)) continue;
+            if (match == null || candidate.Id < match.Id) match = candidate;
+        }
+        return match;
+    }
+
     private bool AvailableMatch(List<CIngredientSO> cupIngredients)
     {
         int basicCount = _ingredients?.Length ?? 0;
@@ -153,7 +170,7 @@ public class CDrinkSO : ScriptableObject
         return cupIngredients.Count == basicCount + finishingCount && CanMatchRecipe(cupIngredients);
     }
 
-    private bool CanMatchRecipe(List<CIngredientSO> cupIngredients, CIngredientSO nextIngredient = null)
+    private bool CanMatchRecipe(IReadOnlyList<CIngredientSO> cupIngredients, CIngredientSO nextIngredient = null)
     {
         int basicCount = _ingredients?.Length ?? 0;
         int finishingCount = _finishingIngredients?.Length ?? 0;

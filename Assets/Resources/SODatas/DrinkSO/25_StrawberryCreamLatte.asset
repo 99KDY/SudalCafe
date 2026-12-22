@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 60510c5be7f13724fb3110f681b4d7a0, type: 3}
+  m_Name: 25_StrawberryCreamLatte
+  m_EditorClassIdentifier:
+  _id: 25
+  _name: "\uB538\uAE30 \uD06C\uB9BC\uB77C\uB5BC"
+  _description: "\uB538\uAE30\uC6B0\uC720\uC5D0 \uD3ED\uC2E0\uD55C \uD718\uD551\uC744 \uC5B9\uC740 \uC74C\uB8CC."
+  _model: {fileID: 0}
+  _finishedColor:
+    _enabled: 1
+    _deep: {r: 0.77, g: 0.34, b: 0.43, a: 1}
+    _shallow: {r: 0.99, g: 0.69, b: 0.75, a: 1}
+    _clarity: 0.18
+    _agitation: 0.25
+  _icon: {fileID: 21300000, guid: d01d37726c7947c19ca5bf7e417bf39d, type: 3}
+  _ingredients:
+  - {fileID: 11400000, guid: 38062c3a19ceb6f47b0280794206150a, type: 2}
+  - {fileID: 11400000, guid: aa1d8031937642359b05ff1bae52bdee, type: 2}
+  _finishingIngredients:
+  - {fileID: 11400000, guid: 492ef703a75b0fe408b3eb92bf2f01d1, type: 2}
+  _sellPrice: 20

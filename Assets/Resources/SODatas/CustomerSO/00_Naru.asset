@@ -33,3 +33,7 @@ MonoBehaviour:
     _customerOrder: {fileID: 11400000, guid: bddd6b769f0441c4870d76671c80848c, type: 2}
   - _customerDialogue:
     _customerOrder: {fileID: 11400000, guid: 4153d109c98544ac9a9849e4a3a957ba, type: 2}
+  - _customerDialogue: ""
+    _customerOrder: {fileID: 11400000, guid: d3b1d0c8a8ac91a469793e2c019a67c1, type: 2}
+  - _customerDialogue: ""
+    _customerOrder: {fileID: 11400000, guid: 3adce39e5e277ec4e9ad7f4a9b1c6d63, type: 2}

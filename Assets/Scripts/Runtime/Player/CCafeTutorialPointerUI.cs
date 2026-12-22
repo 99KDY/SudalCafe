@@ -17,8 +17,6 @@ public sealed class CCafeTutorialPointerUI
     private readonly HallControlHint _moveHint;
     private readonly HallControlHint _cameraHint;
     private readonly HallControlHint _furnitureShopHint;
-    private readonly Image _cameraArrow;
-    private readonly TextMeshProUGUI _cameraArrowFallback;
 
     private sealed class HallControlHint
     {
@@ -57,10 +55,6 @@ public sealed class CCafeTutorialPointerUI
         _cameraHint = CreateHallHint("Hall Camera Guide", "Icon/Tutorial/MouseGuide", font);
         _furnitureShopHint = CreateHallHint("Furniture Shop Unlock Guide", null, font);
         _furnitureShopHint.Icon.enabled = false;
-        _cameraArrow = CreateImage("Camera Stick Arrow", new Vector2(64f, 64f), _arrow.sprite);
-        _cameraArrowFallback = CreateText("Camera Stick Arrow Fallback", font, 38f);
-        _cameraArrowFallback.text = "←";
-        SetCameraArrow(false, Vector2.zero);
         for (int index = 0; index < _dots.Length; index++)
             _dots[index] = CreateImage("Guide Dot", new Vector2(10f, 4f));
 
@@ -69,7 +63,7 @@ public sealed class CCafeTutorialPointerUI
         _root.gameObject.SetActive(false);
     }
 
-    public void ShowHallControls(bool mobile, RectTransform moveStick, RectTransform cameraStick, Vector2 characterScreen)
+    public void ShowHallControls(bool mobile, RectTransform moveStick, Vector2? characterScreen)
     {
         _root.gameObject.SetActive(true);
         if (_root.GetSiblingIndex() != _parent.childCount - 1) _root.SetAsLastSibling();
@@ -79,16 +73,17 @@ public sealed class CCafeTutorialPointerUI
         if (mobile)
         {
             float bounce = 4f * Mathf.Sin(Time.unscaledTime * 7f);
-            bool moveVisible = PlaceStickHint(_moveHint, moveStick, "이동", out Vector2 moveTarget);
-            bool cameraVisible = PlaceStickHint(_cameraHint, cameraStick, "카메라", out Vector2 cameraTarget);
-            SetArrow(moveVisible, moveTarget + Vector2.up * (36f + bounce), Vector2.down);
-            SetCameraArrow(cameraVisible, cameraTarget + Vector2.up * (36f + bounce));
+            Vector2 moveTarget = default;
+            bool hasStickTarget = moveStick != null && moveStick.gameObject.activeInHierarchy
+                && TryLocal(RectTransformUtility.WorldToScreenPoint(null,
+                    moveStick.TransformPoint(new Vector2(moveStick.rect.center.x, moveStick.rect.yMax))), out moveTarget);
+            SetArrow(hasStickTarget, moveTarget + Vector2.up * (36f + bounce), Vector2.down);
+            PlaceMobileHallHints(characterScreen);
             return;
         }
 
         SetArrow(false, Vector2.zero, Vector2.down);
-        SetCameraArrow(false, Vector2.zero);
-        if (!TryLocal(characterScreen, out Vector2 character))
+        if (!characterScreen.HasValue || !TryLocal(characterScreen.Value, out Vector2 character))
         {
             _moveHint.Panel.gameObject.SetActive(false);
             _cameraHint.Panel.gameObject.SetActive(false);
@@ -127,29 +122,31 @@ public sealed class CCafeTutorialPointerUI
         return hint;
     }
 
-    private bool PlaceStickHint(HallControlHint hint, RectTransform stick, string message, out Vector2 target)
+    private void PlaceMobileHallHints(Vector2? characterScreen)
     {
-        target = default;
-        bool valid = stick != null && stick.gameObject.activeInHierarchy
-            && TryLocal(RectTransformUtility.WorldToScreenPoint(null,
-                stick.TransformPoint(new Vector2(stick.rect.center.x, stick.rect.yMax))), out target);
-        if (!valid)
-        {
-            hint.Panel.gameObject.SetActive(false);
-            return false;
-        }
-        float width = Mathf.Max(1f, Mathf.Min(132f, _parent.rect.width * 0.28f));
-        float maxX = Mathf.Max(0f, (_parent.rect.width - width) * 0.5f - 8f);
-        var position = new Vector2(Mathf.Clamp(target.x, -maxX, maxX), target.y + 91f);
-        Vector2 size = new Vector2(width, 46f);
+        float width = Mathf.Max(1f, Mathf.Min(260f, _parent.rect.width * 0.34f));
+        var size = new Vector2(width, 52f);
+        float limitX = Mathf.Max(0f, (_parent.rect.width - width) * 0.5f - 24f);
+        float limitY = Mathf.Max(0f, (_parent.rect.height - size.y) * 0.5f - 18f);
+        Vector2 character = Vector2.zero;
+        if (characterScreen.HasValue) TryLocal(characterScreen.Value, out character);
+
+        float offset = Mathf.Min(width * 0.5f + 142f, limitX);
+        float centerX = Mathf.Clamp(character.x, -limitX + offset, limitX - offset);
+        float y = Mathf.Clamp(character.y + 18f, -limitY, limitY);
+        PlaceMobileHint(_moveHint, new Vector2(centerX - offset, y), size, "스틱으로 이동");
+        PlaceMobileHint(_cameraHint, new Vector2(centerX + offset, y), size, "드래그로 시점 회전");
+    }
+
+    private static void PlaceMobileHint(HallControlHint hint, Vector2 position, Vector2 size, string message)
+    {
         hint.Panel.enabled = true;
         hint.Icon.enabled = false;
         hint.Label.color = CCafeSecondaryButton.Ink;
         hint.Label.outlineWidth = 0f;
-        hint.Label.rectTransform.sizeDelta = size - new Vector2(12f, 6f);
+        hint.Label.rectTransform.sizeDelta = size - new Vector2(16f, 8f);
         hint.Label.rectTransform.anchoredPosition = Vector2.zero;
         PlaceHallHint(hint, position, size, message);
-        return true;
     }
 
     private static void PlacePcHint(HallControlHint hint, Vector2 position, Vector2 size, string message)
@@ -175,9 +172,6 @@ public sealed class CCafeTutorialPointerUI
         hint.Panel.gameObject.SetActive(true);
     }
 
-    private void SetCameraArrow(bool visible, Vector2 position)
-        => SetArrowVisual(_cameraArrow, _cameraArrowFallback, visible, position, Vector2.down);
-
     internal bool TryShowFurnitureShopHint(RectTransform shop)
     {
         if (shop == null || !TryLocal(RectTransformUtility.WorldToScreenPoint(null,
@@ -194,7 +188,6 @@ public sealed class CCafeTutorialPointerUI
         _upperPad.enabled = _lowerPad.enabled = false;
         HideHand();
         HideDots(0);
-        SetCameraArrow(false, Vector2.zero);
         float bounce = 4f * Mathf.Sin(Time.unscaledTime * 7f);
         SetArrow(true, target + Vector2.down * (26f + bounce), Vector2.up);
 
@@ -219,7 +212,6 @@ public sealed class CCafeTutorialPointerUI
         _moveHint.Panel.gameObject.SetActive(false);
         _cameraHint.Panel.gameObject.SetActive(false);
         _upperPad.enabled = _lowerPad.enabled = false;
-        SetCameraArrow(false, Vector2.zero);
         HideHand();
         HideDots(0);
         SetArrow(true, anchor - direction * (29f + 5f * Mathf.Sin(Time.unscaledTime * 7f)), direction);
@@ -230,7 +222,6 @@ public sealed class CCafeTutorialPointerUI
     {
         _moveHint.Panel.gameObject.SetActive(false);
         _cameraHint.Panel.gameObject.SetActive(false);
-        SetCameraArrow(false, Vector2.zero);
         _upperPad.enabled = _lowerPad.enabled = false;
         if (buttonHint != null)
         {

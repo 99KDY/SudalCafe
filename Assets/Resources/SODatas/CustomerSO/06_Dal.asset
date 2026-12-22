@@ -17,7 +17,7 @@ MonoBehaviour:
   _customerPrefab: {fileID: 0}
   _isSpecialCustomer: 0
   _customerLists:
-  - _customerDialogue: "\uc6b0\uc720 \uc11e\uc740 \ucee4\ud53c\uc5d0 \ucd08\ucf5c\ub9bf\ub3c4 \uc870\uae08 \ub123\uc5b4 \uc8fc\uc138\uc694."
+  - _customerDialogue: "\uc6b0\uc720 \uc11e\uc740 \ucee4\ud53c\uc5d0 \ucd08\ucf5c\ub9bf\ub3c4 \uc870\uae08 \ub123\uc5b4 \uc8fc\uc138\uc694. \uC704\uC5D0 \uD718\uD551\uB3C4 \uC62C\uB824 \uC8FC\uC138\uC694."
     _customerOrder: {fileID: 11400000, guid: 2e012efef173fb946953d3d1fd5a91ac, type: 2}
   - _customerDialogue:
     _customerOrder: {fileID: 11400000, guid: 072064bf6ce595f459e17c352c86d24e, type: 2}

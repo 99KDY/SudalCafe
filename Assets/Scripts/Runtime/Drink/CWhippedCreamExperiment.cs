@@ -8,14 +8,6 @@ public sealed class CWhippedCreamExperiment : MonoBehaviour, IBeginDragHandler, 
     [SerializeField] private CFinishedDrinkTray _tray;
     [SerializeField] private CShootingManager _shooting;
     [SerializeField] private CMachineSO _whipMachine;
-    [System.Serializable]
-    private struct WhippedRecipe
-    {
-        public CDrinkSO BaseDrink;
-        public CDrinkSO FinishedDrink;
-    }
-
-    [SerializeField] private WhippedRecipe[] _recipes = System.Array.Empty<WhippedRecipe>();
     private System.Func<CDrinkSO, CDrinkSO> _resolveTopping;
 
     private RawImage _source;
@@ -33,7 +25,7 @@ public sealed class CWhippedCreamExperiment : MonoBehaviour, IBeginDragHandler, 
         get
         {
             CGameManager manager = CGameManager.Instance;
-            return enabled && Whip != null && _recipes.Length > 0
+            return enabled && Whip != null
                 && manager != null && manager.IsWhippedCreamUnlocked;
         }
     }
@@ -42,34 +34,15 @@ public sealed class CWhippedCreamExperiment : MonoBehaviour, IBeginDragHandler, 
     {
         var toppings = drink.FinishingIngredients;
         if (Whip == null || toppings == null || System.Array.IndexOf(toppings, Whip) < 0) return true;
-        if (!CanUseWhip) return false;
-        foreach (WhippedRecipe recipe in _recipes)
-            if (recipe.FinishedDrink == drink && MatchesHandFinish(recipe)) return true;
-        return false;
+        return CanUseWhip && drink.UsesHandTopping(Whip);
     }
+
+    internal CDrinkSO FindPendingDrink(System.Collections.Generic.IReadOnlyList<CIngredientSO> ingredients)
+        => CanUseWhip ? CDrinkSO.FindHandToppingRecipe(ingredients, Whip) : null;
 
     private CDrinkSO FindWhippedDrink(CDrinkSO baseDrink)
-    {
-        if (baseDrink == null) return null;
-        foreach (WhippedRecipe recipe in _recipes)
-            if (recipe.BaseDrink == baseDrink && MatchesHandFinish(recipe)) return recipe.FinishedDrink;
-        return null;
-    }
-
-    private bool MatchesHandFinish(WhippedRecipe pair)
-    {
-        if (pair.BaseDrink == null || pair.FinishedDrink == null
-            || (pair.BaseDrink.FinishingIngredients?.Length ?? 0) != 0) return false;
-
-        var toppings = pair.FinishedDrink.FinishingIngredients;
-        var from = pair.BaseDrink.Ingredients;
-        var to = pair.FinishedDrink.Ingredients;
-        if (toppings == null || toppings.Length != 1 || toppings[0] != Whip
-            || from == null || to == null || from.Length == 0 || from.Length != to.Length) return false;
-        for (int i = 0; i < from.Length; i++)
-            if (from[i] == null || from[i] != to[i]) return false;
-        return true;
-    }
+        => baseDrink != null && (baseDrink.FinishingIngredients?.Length ?? 0) == 0
+            ? CDrinkSO.FindHandToppingRecipe(baseDrink.Ingredients, Whip) : null;
 
     private void Awake()
     {

@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -17,6 +17,7 @@ public class CMachineSO : ScriptableObject
     [SerializeField][TextArea(1, 5)] private string _basicDescription;
     [Tooltip("나오는 재료")]
     [SerializeField] private CIngredientSO _basicOutput;
+    [SerializeField] private CIngredientSO[] _alternateOutputs = System.Array.Empty<CIngredientSO>();
 
     [Tooltip("강화 가능 여부")]
     [SerializeField] private bool _upgradeAvailable;
@@ -41,6 +42,10 @@ public class CMachineSO : ScriptableObject
     public EMachineAvailable InstallationCondition => _installationCondition;
     public string BasicDescription => _basicDescription;
     public CIngredientSO BasicOutput => _basicOutput;
+    public IReadOnlyList<CIngredientSO> AlternateOutputs => _alternateOutputs;
+
+    public bool IsValidOutputVariant(int index) => index == 0 || index > 0
+        && index <= _alternateOutputs.Length && _alternateOutputs[index - 1] != null;
     public bool UpgradeAvailable => _upgradeAvailable;
     public string EnhancedName => _enhancedName;
     public CMachine EnhancedModeling => _enhancedModeling;
@@ -77,6 +82,8 @@ public class CMachineSO : ScriptableObject
             }
 
             if (machine.BasicOutput != null) outputs.Add(machine.BasicOutput);
+            foreach (CIngredientSO alternate in machine.AlternateOutputs)
+                if (alternate != null) outputs.Add(alternate);
 
             // 기본 기계를 설치할 수 있고 강화 조건도 열렸을 때 강화 재료를 포함
             if (machine.UpgradeAvailable && machine.EnhancedOutput != null

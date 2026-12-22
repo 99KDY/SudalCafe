@@ -15,7 +15,6 @@ public class CCafeBusinessUI : MonoBehaviour
     [SerializeField] private RectTransform _mobileSafeArea;
     [SerializeField] private GameObject _hallSticks;
     [SerializeField] private OnScreenStick _moveStick;
-    [SerializeField] private OnScreenStick _cameraStick;
     [SerializeField] private Button _resetCupButton;
     [SerializeField] private Button _debugCloseButton;
 
@@ -78,7 +77,11 @@ public class CCafeBusinessUI : MonoBehaviour
     private bool _displayedMobile;
 
     public Vector2 MoveStick => ReadStick(_moveStick);
-    public Vector2 CameraStick => ReadStick(_cameraStick);
+
+    internal bool IsOverMoveStick(Vector2 position)
+        => _moveStick != null && _moveStick.isActiveAndEnabled
+           && _moveStick.transform is RectTransform stick
+           && RectTransformUtility.RectangleContainsScreenPoint(stick, position);
     public bool IsStoryUnlockPending => _openingTutorial?.IsStoryUnlockPending == true;
 
     public void Bind(CCafeOtter otter, CShootingManager shooting, CCustomerOrderManager orders)
@@ -262,11 +265,11 @@ public class CCafeBusinessUI : MonoBehaviour
         if (clear && manager?.IsOpeningNight == true && _otter.CanControlHallCamera)
         {
             bool mobile = UnityEngine.Device.Application.isMobilePlatform;
-            Vector2 characterScreen = default;
-            if (mobile || _otter.TryGetHallCharacterScreenPoint(out characterScreen))
+            bool hasCharacter = _otter.TryGetHallCharacterScreenPoint(out Vector2 characterScreen);
+            if (mobile || hasCharacter)
             {
                 _tutorialPointer.ShowHallControls(mobile, _moveStick?.transform.parent as RectTransform,
-                    _cameraStick?.transform.parent as RectTransform, characterScreen);
+                    hasCharacter ? characterScreen : (Vector2?)null);
                 return;
             }
         }
@@ -832,7 +835,6 @@ public class CCafeBusinessUI : MonoBehaviour
     {
         // 스틱을 잡은 채 작업대로 들어가거나 앱을 나가면 가운데로 되돌림
         if (_moveStick != null && _moveStick.gameObject.activeSelf) _moveStick.OnPointerUp(null);
-        if (_cameraStick != null && _cameraStick.gameObject.activeSelf) _cameraStick.OnPointerUp(null);
     }
 
     private void FitMobileSafeArea(Rect safe, Vector2 size)

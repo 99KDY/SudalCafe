@@ -18,10 +18,10 @@ MonoBehaviour:
   _installationCondition: 32
   _basicDescription: 
   _basicOutput: {fileID: 11400000, guid: 383335bb904b87d4c89c272496ab18c8, type: 2}
-  _upgradeAvailable: 0
-  _enhancedName: 
-  _enhancedModeling: {fileID: 0}
-  _enhancedCondition: 0
-  _enhancedDescription: 
-  _modeName: 
-  _enhancedOutput: {fileID: 0}
+  _upgradeAvailable: 1
+  _enhancedName: "\uD64D\uCC28 \uAE30\uACC4"
+  _enhancedModeling: {fileID: 4702061102298885083, guid: d4d6e2d0ac7273640829e9bd01e74119, type: 3}
+  _enhancedCondition: 64
+  _enhancedDescription: "\uC9E7\uAC8C \uB20C\uB7EC \uB9D0\uCC28\uC640 \uD64D\uCC28\uB97C \uC804\uD658\uD574\uC694."
+  _modeName: "\uD64D\uCC28"
+  _enhancedOutput: {fileID: 11400000, guid: 338f6e4218df4e1a8965e39a7516ffcd, type: 2}

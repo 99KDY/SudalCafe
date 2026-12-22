@@ -48,6 +48,9 @@ public class CMachinePlacementUI : MonoBehaviour
     {
         if (_previewName != null) _previewName.enabled = false;
 
+        foreach (CMachinePlacementCard card in _panel.GetComponentsInChildren<CMachinePlacementCard>(true))
+            card.Bind(this);
+
         _panelGroup = _panel.GetComponent<CanvasGroup>();
         if (_panelGroup == null) _panelGroup = _panel.gameObject.AddComponent<CanvasGroup>();
         _panelAlpha = _panelGroup.alpha;

@@ -59,7 +59,7 @@ public class CCustomerOrderManager : MonoBehaviour
     {
         if (manager?.UsesStoryProgression == true && _shooting != null)
         {
-            _shooting.CollectInstalledIngredients(_availableIngredients);
+            _shooting.CollectInstalledIngredientOptions(_availableIngredients);
             return;
         }
         

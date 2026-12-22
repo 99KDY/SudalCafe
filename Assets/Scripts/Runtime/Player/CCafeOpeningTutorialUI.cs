@@ -181,25 +181,35 @@ public sealed class CCafeOpeningTutorialUI
                 _unlockDescription.text = "완성된 에스프레소에 휘핑을 끌어다 얹어 콘파냐를 만들 수 있어요.";
                 icon = "Icon/WhippedCreamMachine";
                 break;
-            case CGameManager.TeaAndShopUnlockNight:
+            case CGameManager.ShopUnlockNight:
                 _unlockTitle.text = "가게 업그레이드";
                 _unlockDescription.text = "이제 가게를 업그레이드하거나 기계를 추가로 구매할 수 있어요.";
                 icon = "Icon/MachineUpgrade";
                 break;
             case CGameManager.ChocolateUnlockNight:
                 _unlockTitle.text = "초코 기계";
-                _unlockDescription.text = "초코 기계를 설치하면 초코라떼와 카페 모카를 만들 수 있어요.";
+                _unlockDescription.text = "초코 기계로 초코라떼를 만들고, 우유와 초코를 넣은 커피에 휘핑을 얹어 카페 모카를 완성해요.";
                 icon = "Icon/ChocolateMachine";
                 break;
             case CGameManager.MatchaAndSteamUnlockNight:
-                _unlockTitle.text = "말차 기계와 우유 스팀";
-                _unlockDescription.text = "말차 기계를 설치하거나 우유 기계를 강화할 수 있어요.";
+                _unlockTitle.text = "말차 기계와 스팀밀크";
+                _unlockDescription.text = "말차 기계를 설치할 수 있어요. 우유 기계를 업그레이드하면 스팀밀크를 만들 수 있어요.";
                 icon = "Icon/MatchaMachine";
                 break;
             case CGameManager.SparklingModeUnlockNight:
-                _unlockTitle.text = "정수기 탄산 모드";
-                _unlockDescription.text = "정수기를 강화하면 탄산수를 만들 수 있어요.";
+                _unlockTitle.text = "홍차와 탄산수 모드";
+                _unlockDescription.text = "말차 기계와 정수기를 업그레이드하면 홍차와 탄산수를 만들 수 있어요. 업그레이드한 기계를 짧게 눌러 모드를 바꿔요.";
                 icon = "Icon/SparklingWater";
+                break;
+            case CGameManager.IcedTeaUnlockNight:
+                _unlockTitle.text = "아이스티 기계";
+                _unlockDescription.text = "아이스티 기계를 설치할 수 있어요. 에스프레소를 더하면 아샷추도 만들 수 있어요.";
+                icon = "Icon/IcedTeaMachine";
+                break;
+            case CGameManager.FruitJuicerUnlockNight:
+                _unlockTitle.text = "과일 착즙기";
+                _unlockDescription.text = "과일 착즙기를 설치할 수 있어요. 짧게 누르면 레몬, 딸기, 바나나 모드로 바뀌어요.";
+                icon = "Icon/FruitJuicer";
                 break;
             default:
                 _unlockTitle.text = "스토리 안내";
@@ -208,7 +218,8 @@ public sealed class CCafeOpeningTutorialUI
                 break;
         }
 
-        _unlockIcon.texture = Resources.Load<Texture2D>(icon) ?? Resources.Load<Sprite>(icon)?.texture;
+        _unlockIcon.texture = Resources.Load<Texture2D>(icon) ?? Resources.Load<Sprite>(icon)?.texture
+            ?? Resources.Load<Texture2D>("Icon/MachineUpgrade");
         _unlockIcon.enabled = _unlockIcon.texture != null;
         if (!_unlockIcon.enabled) return;
         float longestSide = Mathf.Max(_unlockIcon.texture.width, _unlockIcon.texture.height);

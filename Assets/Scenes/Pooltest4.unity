@@ -6151,7 +6151,7 @@ MonoBehaviour:
   _deadZone: 0.32
   _followRate: 7
   _orbitSensitivity: 0.22
-  _stickOrbitSpeed: 120
+  _touchOrbitDegreesPerScreen: 170
   _orbitRate: 24
   _distanceRange: {x: 1.35, y: 6.5}
   _pitchRange: {x: 12, y: 65}
