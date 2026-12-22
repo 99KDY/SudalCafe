@@ -15,7 +15,7 @@ MonoBehaviour:
   _customerID: 58
   _customerName: "\ubc24\ud1a8"
   _species: "\uACF0"
-  _actorPrefab: {fileID: 3824165001757642831, guid: 80a6ec2e9c66b0f4d8910c01514a18b6, type: 3}
+  _actorPrefab: {fileID: 9100993771087073348, guid: acb830b839e3809419e23e6a2921a9c5, type: 3}
   _isSpecialCustomer: 1
   _requiredAffinity: 30
   _customerLists:
