@@ -16,7 +16,7 @@ MonoBehaviour:
   _customerName: "\uD638\uB450"
   _species: "\uAC15\uC544\uC9C0"
   _mainColor: {r: 0.93333334, g: 0.8509804, b: 0.70980394, a: 1}
-  _actorPrefab: {fileID: 7322685561777634574, guid: 039cd14d9fd5fbe4e9b2132b17cfd724, type: 3}
+  _actorPrefab: {fileID: 4853310656565840313, guid: 16eeaaf99babccb409835f0dce9a0573, type: 3}
   _isSpecialCustomer: 1
   _customerLists:
   - _customerDialogue: "\uc0b0\ucc45\ud558\ub2e4 \ub4e4\ub800\uc5b4! \ucee4\ud53c\uc5d0 \ubb3c\uc744 \uc11e\uc5b4\uc11c \ud55c \uc794 \uc918!"
