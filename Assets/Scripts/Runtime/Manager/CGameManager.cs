@@ -35,11 +35,16 @@ public class CGameManager : MonoBehaviour
     public const int WhippedCreamUnlockNight = 4;
     public const int OpeningTutorialLastDay = 5;
     internal const int FurnitureUnlockNight = OpeningTutorialLastDay;
-    public const int TeaAndShopUnlockNight = 5;
+    public const int ShopUnlockNight = 5;
     public const int ChocolateUnlockNight = 6;
     public const int MatchaAndSteamUnlockNight = 7;
     public const int SparklingModeUnlockNight = 8;
-    public const int StoryEndNight = 9;
+    public const int IcedTeaUnlockNight = 9;
+    public const int FruitJuicerUnlockNight = 11;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+    private const int DebugDayTenPreviousNight = 9;
+    private bool _debugUnlockAllMachines;
+#endif
     public const EMachineAvailable OpeningMachines = EMachineAvailable.Coffee | EMachineAvailable.Water;
     public const int ExtraMachinePrice = 100;
     public const int MachineUpgradePrice = 50;
@@ -104,20 +109,25 @@ public class CGameManager : MonoBehaviour
     public bool IsWaitingForTutorialServe => TutorialDrinkId >= 0;
     public bool UsesStoryProgression => _useOpeningTutorial;
     public int CompletedStoryDays => Mathf.Max(0, CurrentDay - (BusinessState == EBusinessState.Closed ? 0 : 1));
-    public bool AreUpgradesUnlocked => !_useOpeningTutorial || CompletedStoryDays >= TeaAndShopUnlockNight;
+    public bool AreUpgradesUnlocked => !_useOpeningTutorial || CompletedStoryDays >= ShopUnlockNight;
     public bool IsWhippedCreamUnlocked => !_useOpeningTutorial || CompletedStoryDays >= WhippedCreamUnlockNight;
     public EMachineAvailable AvailableMachines => GetAvailableMachines(CompletedStoryDays);
     private EMachineAvailable GetAvailableMachines(int days)
     {
         if (!_useOpeningTutorial) return _availableMachine & ~EMachineAvailable.WhippedCream;
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (_debugUnlockAllMachines) days = Mathf.Max(days, FruitJuicerUnlockNight);
+#endif
         EMachineAvailable available = EMachineAvailable.Coffee;
         if (days >= 1) available |= EMachineAvailable.Water;
         if (days >= 2) available |= EMachineAvailable.Milk;
-        if (days >= TeaAndShopUnlockNight) available |= EMachineAvailable.Tea;
         if (days >= ChocolateUnlockNight) available |= EMachineAvailable.Chocolate;
-        if (days >= MatchaAndSteamUnlockNight) available |= EMachineAvailable.Matcha | EMachineAvailable.SteamedMilk;
-        if (days >= SparklingModeUnlockNight) available |= EMachineAvailable.SparklingWater;
+        if (days >= MatchaAndSteamUnlockNight)
+            available |= EMachineAvailable.Matcha | EMachineAvailable.SteamedMilk;
+        if (days >= SparklingModeUnlockNight) available |= EMachineAvailable.SparklingWater | EMachineAvailable.Tea;
+        if (days >= IcedTeaUnlockNight) available |= EMachineAvailable.IcedTea;
+        if (days >= FruitJuicerUnlockNight) available |= EMachineAvailable.FruitJuicer;
         return available;
     }
     private float ActiveBusinessDuration => Mathf.Max(1f, CurrentDay switch
@@ -186,7 +196,8 @@ public class CGameManager : MonoBehaviour
         _availableMachine = EMachineAvailable.Coffee | EMachineAvailable.Water | EMachineAvailable.Milk
             | EMachineAvailable.Chocolate | EMachineAvailable.Matcha
             | EMachineAvailable.Tea | EMachineAvailable.Syrup
-            | EMachineAvailable.SparklingWater | EMachineAvailable.SteamedMilk | EMachineAvailable.SparklingWaterMachine;
+            | EMachineAvailable.SparklingWater | EMachineAvailable.SteamedMilk | EMachineAvailable.SparklingWaterMachine
+            | EMachineAvailable.IcedTea | EMachineAvailable.FruitJuicer;
     }
 
     public bool TryReadSlot(int slot, IReadOnlyList<CMachineSlot> slots, out CSaveData data)
@@ -244,6 +255,9 @@ public class CGameManager : MonoBehaviour
         }
 
         _canSave = false;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        _debugUnlockAllMachines = false;
+#endif
         BusinessState = EBusinessState.Closed;
         _dailyMenu = null;
         ServedOrders = 0;
@@ -264,7 +278,7 @@ public class CGameManager : MonoBehaviour
     {
         bySlot = null;
         if (data.completedDays < 0 || data.completedDays == int.MaxValue || data.balance < 0
-            || data.acknowledgedUnlockDay < 0 || data.acknowledgedUnlockDay > Mathf.Min(StoryEndNight, data.completedDays)
+            || data.acknowledgedUnlockDay < 0 || data.acknowledgedUnlockDay > Mathf.Min(FruitJuicerUnlockNight, data.completedDays)
             || data.upgrades == null || data.machines == null || data.customers == null
             || data.upgrades.Count != _upgradeLevels.Length || data.machines.Count != slots.Count
             || !CCafeFurnitureRules.Validate(data.furniture))
@@ -316,6 +330,7 @@ public class CGameManager : MonoBehaviour
                 if (machine == null || machine.Id <= 0 || machine.BasicModeling == null || machine.BasicOutput == null
                     || machine.InstallationCondition == EMachineAvailable.WhippedCream
                     || !available.HasFlag(machine.InstallationCondition)
+                    || !machine.IsValidOutputVariant(saved.outputVariant)
                     || (saved.enhancedOutput && !saved.upgraded)
                     || (saved.upgraded && (!machine.UpgradeAvailable || machine.EnhancedOutput == null))) return false;
             }
@@ -465,7 +480,7 @@ public class CGameManager : MonoBehaviour
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
     internal bool CanSkipTutorialForDebug =>
-        UsesStoryProgression && BusinessState == EBusinessState.Closed && CurrentDay < StoryEndNight;
+        UsesStoryProgression && BusinessState == EBusinessState.Closed && CurrentDay < DebugDayTenPreviousNight;
 
     internal bool TrySkipTutorialForDebug()
     {
@@ -474,7 +489,8 @@ public class CGameManager : MonoBehaviour
         // 건너뛴 진행은 이번 실행에서만 사용한다.
         _canSave = false;
         CheckpointSaveFailed = false;
-        CurrentDay = StoryEndNight;
+        _debugUnlockAllMachines = true;
+        CurrentDay = DebugDayTenPreviousNight;
         AcknowledgedUnlockDay = CurrentDay;
         _openingWaterPlaced = true;
         _openingMilkPlaced = true;
@@ -484,8 +500,9 @@ public class CGameManager : MonoBehaviour
 
     public static bool IsTutorialUnlockNight(int day)
         => day == 1 || day == 2 || day == WhippedCreamUnlockNight
-            || day == TeaAndShopUnlockNight || day == ChocolateUnlockNight || day == MatchaAndSteamUnlockNight
-            || day == SparklingModeUnlockNight || day == StoryEndNight || day == FurnitureUnlockNight;
+            || day == ShopUnlockNight || day == ChocolateUnlockNight || day == MatchaAndSteamUnlockNight
+            || day == SparklingModeUnlockNight || day == IcedTeaUnlockNight
+            || day == FruitJuicerUnlockNight || day == FurnitureUnlockNight;
 
     public void AcknowledgeUnlock(int day)
     {

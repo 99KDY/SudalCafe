@@ -268,6 +268,8 @@ public sealed class CCafeUpgradeUI
             case EMachineAvailable.Milk: return "Icon/MilkMachine";
             case EMachineAvailable.Chocolate: return "Icon/ChocolateMachine";
             case EMachineAvailable.Matcha: return "Icon/MatchaMachine";
+            case EMachineAvailable.IcedTea: return "Icon/IcedTeaMachine";
+            case EMachineAvailable.FruitJuicer: return "Icon/FruitJuicer";
             default: return "Icon/MachineUpgrade";
         }
     }

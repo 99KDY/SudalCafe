@@ -1,4 +1,4 @@
-﻿using UnityEditor;
+using UnityEditor;
 
 [CustomEditor(typeof(CMachineSO))]
 public class CMachineSOEditor : Editor
@@ -22,6 +22,7 @@ public class CMachineSOEditor : Editor
         EditorGUILayout.PropertyField(data.FindProperty("_installationCondition"));
         EditorGUILayout.PropertyField(data.FindProperty("_basicDescription"));
         EditorGUILayout.PropertyField(data.FindProperty("_basicOutput"));
+        EditorGUILayout.PropertyField(data.FindProperty("_alternateOutputs"));
 
         var upgradeAvailable = data.FindProperty("_upgradeAvailable");
         EditorGUILayout.PropertyField(upgradeAvailable);

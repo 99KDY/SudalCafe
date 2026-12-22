@@ -636,7 +636,7 @@ public class CCafeOtter : MonoBehaviour
         if (!CanStartDayTenForDebug || !CGameManager.Instance.TrySkipTutorialForDebug()) return;
 
         SetMotion(EMotion.Idle);
-        // 9일차 밤의 해금을 적용한 뒤 일반 개점 흐름으로 10일차를 연다.
+        // 모든 기계를 임시 해금한 채 일반 개점 흐름으로 10일차를 연다.
         StartBusinessTransition(CGameManager.Instance, null);
     }
 #endif

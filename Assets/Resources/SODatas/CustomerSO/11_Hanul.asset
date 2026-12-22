@@ -27,6 +27,10 @@ MonoBehaviour:
   - _customerDialogue: "\uC9C4\uD55C \uCEE4\uD53C \uBE7C\uC8FC\uC2DC\uACE0 \uCD08\uCF54\uC5D0
       \uC6B0\uC720 \uB123\uC5B4\uC8FC\uC138\uC694."
     _customerOrder: {fileID: 11400000, guid: 3132e06352284e0783a47c3dc2d8351b, type: 2}
+  - _customerDialogue: ""
+    _customerOrder: {fileID: 11400000, guid: e5fc11f179cb1bf449d2ed36a5c9e87b, type: 2}
+  - _customerDialogue: ""
+    _customerOrder: {fileID: 11400000, guid: 0af1020d1e16e044e907aa403919f593, type: 2}
   _firstAfterHoursDialogue: 
   _repeatAfterHoursDialogue: 
   _regularCustomerReward: 0

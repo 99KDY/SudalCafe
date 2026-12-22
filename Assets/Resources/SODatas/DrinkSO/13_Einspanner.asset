@@ -24,7 +24,7 @@ MonoBehaviour:
     _shallow: {r: 1, g: 0.94117647, b: 0.8627451, a: 1}
     _clarity: 0.23
     _agitation: 0.55
-  _icon: {fileID: 21300000, guid: 0dbc0dfb6f4b42738c7123f9be7a9263, type: 3}
+  _icon: {fileID: 21300000, guid: f3cd226fafe34278965b25c3284dfeb4, type: 3}
   _ingredients:
   - {fileID: 11400000, guid: e121a023c4076984aae8f664130336b3, type: 2}
   - {fileID: 11400000, guid: b456214b0b90075428cede52d9b02c35, type: 2}

@@ -15,6 +15,7 @@ public class CMachineSlot : MonoBehaviour
     private bool _isUpgraded;
     private bool _useEnhancedOutput;
     private bool _shownEnhancedOutput;
+    private int _outputVariant;
 
     public string SlotId => _slotId;
     public CMachine InstalledMachine => _installedMachine;
@@ -40,8 +41,19 @@ public class CMachineSlot : MonoBehaviour
     {
         get
         {
-            if (!HasMachine || _machineData == null) return null;
             if (UsesEnhancedOutput) return _machineData.EnhancedOutput;
+
+            CIngredientSO basic = BasicOutputIngredient;
+            return basic != null && _outputVariant > 0
+                ? _machineData.AlternateOutputs[_outputVariant - 1] : basic;
+        }
+    }
+
+    internal CIngredientSO BasicOutputIngredient
+    {
+        get
+        {
+            if (!HasMachine || _machineData == null) return null;
             CGameManager manager = CGameManager.Instance;
             return manager == null || manager.IsMachineAvailable(_machineData.InstallationCondition)
                 ? _machineData.BasicOutput : null;
@@ -127,17 +139,19 @@ public class CMachineSlot : MonoBehaviour
             slotId = _slotId,
             machineId = HasMachine ? _machineData.Id : 0,
             upgraded = _isUpgraded,
-            enhancedOutput = _useEnhancedOutput
+            enhancedOutput = _useEnhancedOutput,
+            outputVariant = _outputVariant
         };
     }
 
     public bool CanRestore(MachineSaveData saved, EMachineAvailable available)
     {
         if (_machineAnchor == null || saved.slotId != _slotId) return false;
-        if (saved.machineId == 0) return !saved.upgraded && !saved.enhancedOutput;
+        if (saved.machineId == 0) return !saved.upgraded && !saved.enhancedOutput && saved.outputVariant == 0;
 
         CMachineSO data = CMachineSO.FindById(saved.machineId);
-        if (data == null || data.BasicModeling == null || data.BasicOutput == null) return false;
+        if (data == null || data.BasicModeling == null || data.BasicOutput == null
+            || !data.IsValidOutputVariant(saved.outputVariant)) return false;
         if (!available.HasFlag(data.InstallationCondition)) return false;
         if (!saved.upgraded) return !saved.enhancedOutput;
         return data.UpgradeAvailable && data.EnhancedOutput != null;
@@ -154,6 +168,8 @@ public class CMachineSlot : MonoBehaviour
             ? _machineData.EnhancedModeling : _machineData.BasicModeling;
         _installedMachine = SpawnMachine(prefab);
         _isUpgraded = saved.upgraded;
+        _outputVariant = saved.outputVariant;
+        _installedMachine.SetOutputVisual(_outputVariant);
         SetOutputMode(saved.enhancedOutput);
     }
 
@@ -167,6 +183,8 @@ public class CMachineSlot : MonoBehaviour
         _installedMachine = SpawnMachine(machinePrefab);
         _machineData = machineData;
         _isUpgraded = false;
+        _outputVariant = 0;
+        _installedMachine.SetOutputVisual(_outputVariant);
         SetOutputMode(false);
         return true;
     }
@@ -193,6 +211,14 @@ public class CMachineSlot : MonoBehaviour
 
     public bool TryToggleOutputMode()
     {
+        if (BasicOutputIngredient != null && _machineData.AlternateOutputs.Count > 0)
+        {
+            _outputVariant = (_outputVariant + 1) % (_machineData.AlternateOutputs.Count + 1);
+            if (!_machineData.IsValidOutputVariant(_outputVariant)) _outputVariant = 0;
+            _installedMachine.SetOutputVisual(_outputVariant);
+            return true;
+        }
+
         if (!CanUseEnhancedOutput)
         {
             return false;
@@ -236,6 +262,7 @@ public class CMachineSlot : MonoBehaviour
         _machineData = null;
         _isUpgraded = false;
         _useEnhancedOutput = false;
+        _outputVariant = 0;
         return true;
     }
 }

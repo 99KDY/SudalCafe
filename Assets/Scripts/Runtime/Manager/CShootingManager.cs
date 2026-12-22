@@ -181,16 +181,22 @@ public class CShootingManager : MonoBehaviour
     public IReadOnlyList<CMachineSlot> MachineSlots => _machineSlots;
     public bool HasMachinePlacement => _machinePlacementUI != null;
 
-    public void CollectInstalledIngredients(HashSet<CIngredientSO> ingredients)
+    public void CollectInstalledIngredientOptions(HashSet<CIngredientSO> ingredients)
     {
         ingredients.Clear();
         foreach (CMachineSlot slot in _machineSlots)
         {
-            if (slot == null || !slot.HasMachine || slot.MachineData == null) continue;
+            if (slot == null || !slot.HasMachine || slot.MachineData == null
+                || slot.MachineData.InstallationCondition == EMachineAvailable.WhippedCream) continue;
 
-            if (slot.MachineData.InstallationCondition != EMachineAvailable.WhippedCream
-                && slot.OutputIngredient != null)
-                ingredients.Add(slot.OutputIngredient);
+            CIngredientSO basic = slot.BasicOutputIngredient;
+            if (basic != null)
+            {
+                ingredients.Add(basic);
+                foreach (CIngredientSO alternate in slot.MachineData.AlternateOutputs)
+                    if (alternate != null) ingredients.Add(alternate);
+            }
+            if (slot.CanUseEnhancedOutput) ingredients.Add(slot.MachineData.EnhancedOutput);
         }
 
         if (_whippedCreamExperiment != null && _whippedCreamExperiment.CanUseHandWhip)
@@ -1133,9 +1139,12 @@ public class CShootingManager : MonoBehaviour
             if (returnedToRail && _catchCarrier != null && !_catchCarrier.CanCatchAt(_cup.position)) return;
 
             // 레일에 돌아온 완성 음료만 보관하고, 다음 빈 잔은 발사 자리에서 준비한다.
+            CDrinkSO drink = returnedToRail ? _drinkMaker.CurrentDrink : null;
+            CDrinkSO pending = returnedToRail && drink == null
+                ? _whippedCreamExperiment?.FindPendingDrink(_drinkMaker.Ingredients) : null;
             bool stored = returnedToRail && (_catchCarrier != null
-                ? _catchCarrier.TryCatch(_drinkMaker.CurrentDrink, _cup, _shotBounceCount)
-                : _finishedDrinks.TryStore(_drinkMaker.CurrentDrink, _cup, _shotBounceCount));
+                ? _catchCarrier.TryCatch(drink ?? pending, _cup, _shotBounceCount, pending != null)
+                : _finishedDrinks.TryStore(drink ?? pending, _cup, _shotBounceCount, pending != null));
             if (!stored) CSoundManager.Instance?.PlaySE(EEffectSound.ShotFailed);
 
             if (_drinkMaker != null) _drinkMaker.ClearIngredients();

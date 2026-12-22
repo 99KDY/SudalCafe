@@ -168,9 +168,9 @@ public class CMachineManageUI : MonoBehaviour
     {
         if (_shooting == null || _shooting.InFlight) return;
 
-        if (_state == HoldState.Waiting && _slot.IsUpgraded)
+        if (_state == HoldState.Waiting && _slot.TryToggleOutputMode())
         {
-            if (_slot.TryToggleOutputMode()) CGameManager.Instance?.SaveCheckpoint();
+            CGameManager.Instance?.SaveCheckpoint();
             ShowFeedback();
         }
         else if (_state == HoldState.Choosing)

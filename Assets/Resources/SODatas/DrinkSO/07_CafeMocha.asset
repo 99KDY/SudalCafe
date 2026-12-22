@@ -17,9 +17,10 @@ MonoBehaviour:
   _sellPrice: 24
   _description: 
   _model: {fileID: 0}
-  _icon: {fileID: 21300000, guid: 35e863fd2ced4d5aa5905b18dc73aa6b, type: 3}
+  _icon: {fileID: 21300000, guid: ed34ca2c26c642ac86807bcd5deb39f5, type: 3}
   _ingredients:
   - {fileID: 11400000, guid: e121a023c4076984aae8f664130336b3, type: 2}
   - {fileID: 11400000, guid: 38062c3a19ceb6f47b0280794206150a, type: 2}
   - {fileID: 11400000, guid: a16db69e34ca29b41a7444435b647fd6, type: 2}
-  _finishingIngredients: []
+  _finishingIngredients:
+  - {fileID: 11400000, guid: 492ef703a75b0fe408b3eb92bf2f01d1, type: 2}

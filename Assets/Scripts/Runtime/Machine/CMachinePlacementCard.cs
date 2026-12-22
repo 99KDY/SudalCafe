@@ -16,6 +16,8 @@ public class CMachinePlacementCard : MonoBehaviour, IBeginDragHandler, IDragHand
     private TextMeshProUGUI _stock;
     private int _lastCount = -1;
 
+    internal void Bind(CMachinePlacementUI placement) => _placement = placement;
+
     private void Awake()
     {
         if (_icon == null) return;
