@@ -20,6 +20,7 @@ public sealed class CCustomerFloor : MonoBehaviour
     [SerializeField, Min(1f)] private float _reorderSeconds = 24f;
     [SerializeField, Range(0f, 1f)] private float _leaveImmediatelyChance = 0.5f;
 
+    private const float ScaleTransitionSeconds = 0.4f;
     private enum VisitState { ToOrder, Ordering, Lingering, Staying, Leaving }
 
     private sealed class Visit
@@ -32,6 +33,10 @@ public sealed class CCustomerFloor : MonoBehaviour
         public float NextAction;
         public Vector3 OrderSpot;
         public Vector3 RoamSpot;
+        public Vector3 QueueScale;
+        public Vector3 ScaleFrom;
+        public Vector3 ScaleTo;
+        public float ScaleElapsed = ScaleTransitionSeconds;
         public bool TowardsCounter;
         public readonly Queue<Vector3> Route = new Queue<Vector3>();
     }
@@ -56,8 +61,7 @@ public sealed class CCustomerFloor : MonoBehaviour
             if (prefab == null) return false;
 
             CCustomerActor actor = Instantiate(prefab, _outside.position, _outside.rotation, transform);
-            actor.transform.localScale *= capacity > 3 ? 0.62f : 0.78f;
-            visit = new Visit { Actor = actor, Prefab = prefab, Renderers = actor.GetComponentsInChildren<Renderer>() };
+            visit = new Visit { Actor = actor, Prefab = prefab, Renderers = actor.GetComponentsInChildren<Renderer>(), ScaleTo = actor.transform.localScale };
             _visits.Add(customer, visit);
             visit.Route.Enqueue(_door.position);
             visit.Route.Enqueue(_aisle.position);
@@ -69,6 +73,8 @@ public sealed class CCustomerFloor : MonoBehaviour
             visit.Route.Enqueue(new Vector3(_aisle.position.x, visit.Actor.transform.position.y, visit.Actor.transform.position.z));
         }
 
+        visit.QueueScale = visit.Prefab.transform.localScale * (capacity > 3 ? 0.62f : 0.78f);
+        SetScaleTarget(visit, visit.Prefab.transform.localScale);
         visit.OrderSpot = Vector3.Lerp(_firstOrderSpot.position, _lastOrderSpot.position,
             (index + 0.5f) / capacity);
         visit.RoamSpot = new Vector3(_aisle.position.x, visit.OrderSpot.y, visit.OrderSpot.z);
@@ -186,6 +192,7 @@ public sealed class CCustomerFloor : MonoBehaviour
     {
         if (!_visits.TryGetValue(customer, out Visit visit)) return;
         visit.Actor.CarryCup(drink != null && drink.Model != null ? drink.Model.gameObject : _cupVisual);
+        SetScaleTarget(visit, visit.Prefab.transform.localScale);
         if (customer.CanStayAfterClosing())
         {
             visit.State = VisitState.Staying;
@@ -218,11 +225,28 @@ public sealed class CCustomerFloor : MonoBehaviour
         if (visit.State == VisitState.Leaving) return;
         Vector3 position = visit.Actor.transform.position;
         visit.State = VisitState.Leaving;
+        SetScaleTarget(visit, visit.Prefab.transform.localScale);
         visit.Route.Clear();
         visit.Route.Enqueue(new Vector3(_aisle.position.x, position.y, position.z));
         visit.Route.Enqueue(_aisle.position);
         visit.Route.Enqueue(_door.position);
         visit.Route.Enqueue(_outside.position);
+    }
+
+    private static void SetScaleTarget(Visit visit, Vector3 target)
+    {
+        if (visit.ScaleTo == target) return;
+        visit.ScaleFrom = visit.Actor.transform.localScale;
+        visit.ScaleTo = target;
+        visit.ScaleElapsed = 0f;
+    }
+
+    private static void UpdateScale(Visit visit, float deltaTime)
+    {
+        if (visit.ScaleElapsed >= ScaleTransitionSeconds) return;
+        visit.ScaleElapsed = Mathf.Min(ScaleTransitionSeconds, visit.ScaleElapsed + deltaTime);
+        float t = Mathf.SmoothStep(0f, 1f, visit.ScaleElapsed / ScaleTransitionSeconds);
+        visit.Actor.transform.localScale = Vector3.Lerp(visit.ScaleFrom, visit.ScaleTo, t);
     }
 
     private void Update()
@@ -231,6 +255,9 @@ public sealed class CCustomerFloor : MonoBehaviour
         foreach (var entry in _visits)
         {
             Visit visit = entry.Value;
+            if (visit.State == VisitState.ToOrder && visit.Route.Count <= 2)
+                SetScaleTarget(visit, visit.QueueScale);
+            UpdateScale(visit, Time.deltaTime);
             if (visit.State == VisitState.Lingering && !entry.Key.IsTalking && Time.time >= visit.NextAction)
                 StartLeaving(visit);
 
@@ -244,6 +271,8 @@ public sealed class CCustomerFloor : MonoBehaviour
             visit.Actor.SetWalking(false);
             if (visit.State == VisitState.ToOrder)
             {
+                // Finish scaling before measuring the order hit area.
+                if (visit.ScaleElapsed < ScaleTransitionSeconds || visit.ScaleTo != visit.QueueScale) continue;
                 visit.State = VisitState.Ordering;
                 visit.Actor.transform.rotation = _firstOrderSpot.rotation;
                 visit.OrderBounds = MeasureOrderPose(visit);
@@ -285,13 +314,13 @@ public sealed class CCustomerFloor : MonoBehaviour
         if (original != null && original != visit.Prefab)
         {
             CCustomerActor actor = Instantiate(original, visit.Actor.transform.position, visit.Actor.transform.rotation);
-            actor.transform.localScale = visit.Actor.transform.lossyScale;
             visit.Actor.gameObject.SetActive(false);
             Destroy(visit.Actor.gameObject);
             return actor;
         }
 
         visit.Actor.transform.SetParent(null, true);
+        visit.Actor.transform.localScale = visit.Prefab.transform.localScale;
         visit.Actor.SetWalking(false);
         visit.Actor.ClearCarriedCup();
         return visit.Actor;
