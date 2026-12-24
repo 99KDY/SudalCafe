@@ -30,7 +30,12 @@ internal sealed class CCafeGuestDialogueUI : MonoBehaviour
     public void ShowPrompt(bool visible)
     {
         if (_prompt == null) return;
-        _prompt.gameObject.SetActive(visible && !IsOpen);
+        bool show = visible && !IsOpen;
+        if (_prompt.gameObject.activeSelf != show)
+        {
+            if (show) transform.SetAsLastSibling();
+            _prompt.gameObject.SetActive(show);
+        }
         _notice.SetActive(Time.unscaledTime < _noticeUntil);
     }
 

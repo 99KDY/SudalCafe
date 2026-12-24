@@ -517,7 +517,7 @@ public class CCafeBusinessUI : MonoBehaviour
         bool showDayButton = (open || preparing) && !hallModal && !CAudioSettingsUI.BlocksGameplayInput
             && (canManufacture || (_otter != null && _otter.ShowWalkDuringBusiness));
         bool showNightButton = closed && !installing && !hallModal && !CAudioSettingsUI.BlocksGameplayInput;
-        bool showStart = showNightButton || showDayButton;
+        bool showStart = (showNightButton || showDayButton) && GuestDialogue?.IsPromptVisible != true && GuestDialogue?.IsOpen != true;
         if (_startButton.gameObject.activeSelf != showStart) _startButton.gameObject.SetActive(showStart);
         if (showDayButton) _startButton.interactable = !working || _otter.CanWalkDuringBusiness;
         SetWalkButtonStyle(working);
