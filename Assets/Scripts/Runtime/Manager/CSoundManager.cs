@@ -470,6 +470,20 @@ public class CSoundManager : MonoBehaviour
                 _businessBand?.SetEnabled(instrument, unlocked);
             _bandUnlocked[i] = unlocked;
         }
+        // A reset may run before the save's achievement data has been restored.
+        if (!reset) TryRecordBandEnsemble();
+    }
+
+    internal void TryRecordBandEnsemble()
+    {
+        if (_businessBand == null) return;
+        CGameManager manager = CGameManager.Instance;
+        if (manager == null || manager.Achievements.EnsembleComplete) return;
+
+        for (int i = 0; i < _bandUnlocked.Length; i++)
+            if (!IsBandInstrumentEnabled((EBandInstrument)i)) return;
+
+        manager.RecordBandEnsemble();
     }
 
     public bool IsBandInstrumentUnlocked(EBandInstrument instrument)
@@ -480,7 +494,9 @@ public class CSoundManager : MonoBehaviour
 
     public void SetBandInstrumentEnabled(EBandInstrument instrument, bool enabled)
     {
-        if (IsBandInstrumentUnlocked(instrument)) _businessBand?.SetEnabled(instrument, enabled);
+        if (!IsBandInstrumentUnlocked(instrument)) return;
+        _businessBand?.SetEnabled(instrument, enabled);
+        TryRecordBandEnsemble();
     }
 
     public void StopBGM()

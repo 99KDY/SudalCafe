@@ -341,6 +341,7 @@ public class CGameManager : MonoBehaviour
         _startedSceneHandle = sceneHandle;
         _canSave = true;
         CheckpointSaveFailed = false;
+        CSoundManager.Instance?.TryRecordBandEnsemble();
         return SlotStartResult.Started;
     }
 
@@ -556,9 +557,10 @@ public class CGameManager : MonoBehaviour
 
     internal void RecordBandEnsemble()
     {
-        if (!CanMakeDrinks || Achievements.EnsembleComplete) return;
+        if (Achievements.EnsembleComplete) return;
         Achievements.RecordEnsemble();
         GrantAchievementRewards();
+        SaveCheckpoint();
     }
 
     private void SaveFurnitureChange()
