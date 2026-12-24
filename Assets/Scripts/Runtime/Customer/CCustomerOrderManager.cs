@@ -7,6 +7,9 @@ public class CCustomerOrderManager : MonoBehaviour
 {
     internal const int MaxOrders = 6;
     private const int NormalOrdersPerCycle = 3;
+    private const int FriendWeightMultiplier = 3;
+    // Bori, Monggeul, Hodu, Bamtol: unlock progression priority.
+    private static readonly int[] PriorityFriendIds = { 52, 56, 53, 58 };
     private const float CardGap = 12f;
     private const float FaceSize = 82f;
     private const float FaceGap = 8f;
@@ -30,8 +33,8 @@ public class CCustomerOrderManager : MonoBehaviour
     private readonly TextMeshProUGUI[] _customerNames = new TextMeshProUGUI[MaxOrders];
     private readonly TextMeshProUGUI[] _orderLabels = new TextMeshProUGUI[MaxOrders];
     private readonly HashSet<CIngredientSO> _availableIngredients = new HashSet<CIngredientSO>();
-    private readonly List<(CCustomer Customer, int MenuStart, int MenuCount)> _eligibleCustomers =
-        new List<(CCustomer Customer, int MenuStart, int MenuCount)>();
+    private readonly List<(CCustomer Customer, int MenuStart, int MenuCount, int Weight)> _eligibleCustomers =
+        new List<(CCustomer Customer, int MenuStart, int MenuCount, int Weight)>();
     private readonly List<int> _eligibleMenuIndices = new List<int>();
     private Color _normalColor;
     private int _highlightedIndex = -1;
@@ -379,6 +382,8 @@ public class CCustomerOrderManager : MonoBehaviour
 
         _eligibleCustomers.Clear();
         _eligibleMenuIndices.Clear();
+        int priorityFriendId = special ? FindPriorityFriendId() : -1;
+        int totalWeight = 0;
         foreach (CCustomer candidate in _customers)
         {
             if (candidate.CustomerData.IsSpecialCustomer != special) continue;
@@ -402,17 +407,47 @@ public class CCustomerOrderManager : MonoBehaviour
             }
 
             int menuCount = _eligibleMenuIndices.Count - menuStart;
-            if (menuCount > 0) _eligibleCustomers.Add((candidate, menuStart, menuCount));
+            if (menuCount > 0)
+            {
+                int weight = GetCustomerWeight(candidate, priorityFriendId);
+                _eligibleCustomers.Add((candidate, menuStart, menuCount, weight));
+                totalWeight += weight;
+            }
         }
 
         if (_eligibleCustomers.Count == 0) return false;
 
-        // 손님부터 뽑고 그 손님의 메뉴 범위에서 하나를 골라야 메뉴가 많은 손님도 확률이 같음
-        var selected = _eligibleCustomers[Random.Range(0, _eligibleCustomers.Count)];
+        // Weight the customer first, then choose one of their orderable drinks.
+        int draw = Random.Range(0, totalWeight);
+        int selectedIndex = 0;
+        while (draw >= _eligibleCustomers[selectedIndex].Weight)
+            draw -= _eligibleCustomers[selectedIndex++].Weight;
+        var selected = _eligibleCustomers[selectedIndex];
         customer = selected.Customer;
         int menu = Random.Range(selected.MenuStart, selected.MenuStart + selected.MenuCount);
         orderIndex = _eligibleMenuIndices[menu];
         return true;
+    }
+
+    // Priority remains on the first unfinished friend; if they cannot order now,
+    // their weight is not transferred to a later friend.
+    private int FindPriorityFriendId()
+    {
+        foreach (int id in PriorityFriendIds)
+            foreach (CCustomer friend in _customers)
+                if (friend.CustomerData.CustomerID == id
+                    && friend.CustomerData.IsSpecialCustomer && !friend.HasMaxAffinity)
+                    return id;
+        return -1;
+    }
+
+    private static int GetCustomerWeight(CCustomer customer, int priorityFriendId)
+    {
+        if (!customer.CustomerData.IsSpecialCustomer || customer.HasMaxAffinity) return 1;
+        int weight = customer.HasInstalledFurniture ? FriendWeightMultiplier : 1;
+        if (customer.CustomerData.CustomerID == priorityFriendId)
+            weight *= FriendWeightMultiplier;
+        return weight;
     }
 
     private bool CanMakeDrink(CDrinkSO drink)
