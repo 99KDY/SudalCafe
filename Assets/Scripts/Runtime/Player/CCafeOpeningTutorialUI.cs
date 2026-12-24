@@ -44,6 +44,7 @@ public sealed class CCafeOpeningTutorialUI
     private RectTransform _unlockPanel;
     private int _visibleUnlockDay;
     private RawImage _unlockIcon;
+    private TextMeshProUGUI _unlockCategory;
     private TextMeshProUGUI _unlockTitle;
     private TextMeshProUGUI _unlockDescription;
     private int _shownStep = -1;
@@ -127,8 +128,8 @@ public sealed class CCafeOpeningTutorialUI
         Image panel = UnlockImage("Story Unlock Panel", _unlockOverlay, "Images/Settings/Panel",
             Vector2.zero, new Vector2(UnlockWidth, UnlockHeight), new Color32(255, 239, 207, 255));
         _unlockPanel = panel.rectTransform;
-        UnlockLabel("Category", _unlockPanel, font, CLocale.Get("ui.openingtutorial.new_machine_unlocked", "새 기계 해금"), 18f, new Vector2(0f, 113f), new Vector2(260f, 28f))
-            .color = new Color32(70, 105, 96, 255);
+        _unlockCategory = UnlockLabel("Category", _unlockPanel, font, "", 18f, new Vector2(0f, 113f), new Vector2(260f, 28f));
+        _unlockCategory.color = new Color32(70, 105, 96, 255);
         _unlockTitle = UnlockLabel("Title", _unlockPanel, font, "", 27f,
             new Vector2(0f, 78f), new Vector2(312f, 42f));
         _unlockIcon = new GameObject("Unlocked Machine Icon", typeof(RawImage)).GetComponent<RawImage>();
@@ -163,6 +164,9 @@ public sealed class CCafeOpeningTutorialUI
     private void SetUnlockContent(int day)
     {
         _visibleUnlockDay = day;
+        _unlockCategory.text = day == CGameManager.FurnitureUnlockNight
+            ? CLocale.Get("ui.openingtutorial.new_feature_unlocked", "새 기능 해금")
+            : CLocale.Get("ui.openingtutorial.new_machine_unlocked", "새 기계 해금");
         string icon;
         switch (day)
         {
@@ -175,6 +179,11 @@ public sealed class CCafeOpeningTutorialUI
                 _unlockTitle.text = CLocale.Get("ui.openingtutorial.milk_dispenser", "우유 기계");
                 _unlockDescription.text = CLocale.Get("ui.openingtutorial.you_can_now_install_a_milk_dispenser", "이제 가게에 우유 기계를 설치할 수 있어요.");
                 icon = "Icon/MilkMachine";
+                break;
+            case CGameManager.FurnitureUnlockNight:
+                _unlockTitle.text = CLocale.Get("ui.openingtutorial.cafe_decoration", "카페 꾸미기");
+                _unlockDescription.text = CLocale.Get("ui.openingtutorial.cafe_decoration_description", "가구 상점에서 가구를 구매하고\n가구 배치에서 카페를 꾸며 보세요.");
+                icon = "Furniture/Thumbnails/Bookshelf";
                 break;
             case CGameManager.WhippedCreamUnlockNight:
                 _unlockTitle.text = CLocale.Get("ui.openingtutorial.whipped_cream", "휘핑 크림");
@@ -339,7 +348,8 @@ public sealed class CCafeOpeningTutorialUI
         if (!_hallDialogue)
         {
             float x = side ? 18f + width * scale * 0.5f : 0f;
-            float y = step == FirstPool ? Mathf.Min(176f, Mathf.Max(18f, rootHeight - height * scale - 16f))
+            float y = step == FirstPool || step == MoveCupStart
+                ? Mathf.Min(176f, Mathf.Max(18f, rootHeight - height * scale - 16f))
                 : top ? -height * scale - 20f : (mobile ? 28f : 18f);
             _panel.anchoredPosition = new Vector2(x, y);
         }

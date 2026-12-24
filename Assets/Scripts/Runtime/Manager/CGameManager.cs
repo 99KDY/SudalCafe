@@ -34,7 +34,7 @@ public class CGameManager : MonoBehaviour
     public const int OpeningConPannaId = 8;
     public const int WhippedCreamUnlockNight = 4;
     public const int OpeningTutorialLastDay = 5;
-    internal const int FurnitureUnlockNight = OpeningTutorialLastDay;
+    internal const int FurnitureUnlockNight = 3;
     public const int ShopUnlockNight = 5;
     public const int ChocolateUnlockNight = 6;
     public const int MatchaAndSteamUnlockNight = 7;

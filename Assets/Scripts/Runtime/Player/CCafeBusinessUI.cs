@@ -67,7 +67,7 @@ public class CCafeBusinessUI : MonoBehaviour
     [SerializeField] private CClockGauge _feverClock;
     private readonly Image[] _feverSparks = new Image[6];
     private const float FeverBurstDuration = 0.55f;
-    private const float FurnitureShopHintDuration = 3f;
+    private const float FurnitureShopHintDuration = 6f;
     private float _furnitureShopHintUntil;
     private bool? _displayedClosing;
     private Button _feverButton;
