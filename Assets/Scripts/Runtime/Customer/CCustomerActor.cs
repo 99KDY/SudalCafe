@@ -9,6 +9,8 @@ public class CCustomerActor : MonoBehaviour
 
     private static readonly int IsWalking = Animator.StringToHash("IsWalking");
     private bool? _hasWalkParameter;
+    private bool? _hasDrinkParameter;
+    internal float DrinkTime => _drinkTime;
     private GameObject _carriedCup;
     private Transform _cupGrip;
     private bool _showCupGrip;
@@ -36,6 +38,17 @@ public class CCustomerActor : MonoBehaviour
                 p => p.nameHash == IsWalking && p.type == AnimatorControllerParameterType.Bool);
         }
         if (_hasWalkParameter.Value) _animator.SetBool(IsWalking, walking);
+    }
+
+    internal void SetDrinking(bool drinking)
+    {
+        if (_animator == null) return;
+        if (!_hasDrinkParameter.HasValue)
+        {
+            _hasDrinkParameter = System.Array.Exists(_animator.parameters,
+                p => p.nameHash == IsDrinking && p.type == AnimatorControllerParameterType.Bool);
+        }
+        if (_hasDrinkParameter.Value) _animator.SetBool(IsDrinking, drinking);
     }
 
     public void CarryCup(GameObject prefab)
@@ -80,7 +93,7 @@ public class CCustomerActor : MonoBehaviour
 
     public void DrinkAndLeave()
     {
-        if (_animator != null) _animator.SetBool(IsDrinking, true);
+        SetDrinking(true);
         Destroy(gameObject, _drinkTime);
     }
 }

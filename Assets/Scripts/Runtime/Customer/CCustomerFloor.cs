@@ -21,7 +21,12 @@ public sealed class CCustomerFloor : MonoBehaviour
     [SerializeField, Range(0f, 1f)] private float _leaveImmediatelyChance = 0.5f;
 
     private const float ScaleTransitionSeconds = 0.4f;
-    private enum VisitState { ToOrder, Ordering, Lingering, Staying, Leaving }
+    private enum VisitState { ToOrder, Ordering, Drinking, Lingering, Staying, Leaving }
+    private static readonly float[] DrinkDepthOffsets = { 0f, -0.9f, 0.9f, -1.8f, 1.8f };
+    private static readonly float[] DrinkSideOffsets = { 0.55f, 1f, 1.45f };
+    private const float DrinkClearance = 0.3f;
+    // 실제 음용 자세를 기준으로 큰 손님의 몸과 꼬리까지 겹치지 않도록 간격 확보.
+    private const float DrinkSpotSeparation = 2.1f;
 
     private sealed class Visit
     {
@@ -37,17 +42,53 @@ public sealed class CCustomerFloor : MonoBehaviour
         public Vector3 ScaleFrom;
         public Vector3 ScaleTo;
         public float ScaleElapsed = ScaleTransitionSeconds;
-        public bool TowardsCounter;
+        public VisitState AfterDrink;
+        public Pose DrinkPose;
+        public bool HasDrinkPose;
+        public bool DrinkStarted;
         public readonly Queue<Vector3> Route = new Queue<Vector3>();
     }
 
     private readonly Dictionary<CCustomer, Visit> _visits = new Dictionary<CCustomer, Visit>();
     private readonly List<CCustomer> _departed = new List<CCustomer>();
     private Mesh _orderPoseMesh;
+    private BoxCollider[] _hallFurniture;
 
     public bool CanOrder(CCustomer customer)
         => !_visits.TryGetValue(customer, out Visit visit)
             || (visit.State == VisitState.Staying && !customer.IsTalking && Time.time >= visit.NextAction);
+
+    // Regular guests can visit without occupying an order slot.
+    internal bool TryStartResidentVisit(CCustomer customer)
+    {
+        if (_visits.ContainsKey(customer)) return true;
+        if (_aisle == null || _firstOrderSpot == null || _lastOrderSpot == null) return false;
+        CCustomerActor prefab = customer.CustomerData.ActorPrefab ?? _specialPrefab;
+        if (prefab == null) return false;
+
+        var visit = new Visit
+        {
+            Prefab = prefab,
+            State = VisitState.Staying,
+            OrderSpot = (_firstOrderSpot.position + _lastOrderSpot.position) * 0.5f,
+            RoamSpot = _aisle.position,
+            NextAction = Time.time + _reorderSeconds
+        };
+        // Prefer an unoccupied furniture position; otherwise reserve a table or aisle spot.
+        if (customer.TryGetPreferredFurniturePose(out Pose home, requireRegular: false) && IsGuestSpotFree(visit, home.position))
+            visit.DrinkPose = home;
+        else if (!TryFindDrinkPose(visit, out visit.DrinkPose)
+            && !TryFindFallbackDrinkPose(visit, out visit.DrinkPose))
+            return false;
+
+        visit.HasDrinkPose = true;
+        visit.Actor = Instantiate(prefab, visit.DrinkPose.position, visit.DrinkPose.rotation, transform);
+        visit.Renderers = visit.Actor.GetComponentsInChildren<Renderer>();
+        visit.ScaleTo = visit.Actor.transform.localScale;
+        _visits.Add(customer, visit);
+        customer.BeginResidentVisit();
+        return true;
+    }
 
     public bool StartOrder(CCustomer customer, int index, int capacity)
     {
@@ -68,6 +109,7 @@ public sealed class CCustomerFloor : MonoBehaviour
         }
         else
         {
+            visit.Actor.SetDrinking(false);
             visit.Actor.ClearCarriedCup();
             visit.Route.Clear();
             visit.Route.Enqueue(new Vector3(_aisle.position.x, visit.Actor.transform.position.y, visit.Actor.transform.position.z));
@@ -193,38 +235,166 @@ public sealed class CCustomerFloor : MonoBehaviour
         if (!_visits.TryGetValue(customer, out Visit visit)) return;
         visit.Actor.CarryCup(drink != null && drink.Model != null ? drink.Model.gameObject : _cupVisual);
         SetScaleTarget(visit, visit.Prefab.transform.localScale);
-        if (customer.CanStayAfterClosing())
-        {
-            visit.State = VisitState.Staying;
-            visit.NextAction = Time.time + _reorderSeconds;
-        }
-        else if (!customer.CustomerData.IsSpecialCustomer
-            || (!customer.NeedsPreferredFurniture && Random.value < _leaveImmediatelyChance))
+        if (!customer.CustomerData.IsSpecialCustomer)
         {
             StartLeaving(visit);
             return;
         }
-        else
+
+        // The existing departure chance applies after a special guest has finished drinking.
+        visit.AfterDrink = customer.CanStayAfterClosing() ? VisitState.Staying
+            : (!customer.NeedsPreferredFurniture && Random.value < _leaveImmediatelyChance)
+                ? VisitState.Leaving : VisitState.Lingering;
+        visit.State = VisitState.Drinking;
+        visit.DrinkStarted = false;
+        visit.Route.Clear();
+        visit.Route.Enqueue(visit.RoamSpot);
+        bool hadReservedPose = visit.HasDrinkPose;
+        Pose reservedPose = visit.DrinkPose;
+        visit.HasDrinkPose = TryFindDrinkPose(visit, out visit.DrinkPose)
+            || TryFindFallbackDrinkPose(visit, out visit.DrinkPose);
+        if (!visit.HasDrinkPose && hadReservedPose)
         {
-            visit.State = VisitState.Lingering;
-            visit.NextAction = Time.time + _lingerSeconds;
+            visit.DrinkPose = reservedPose;
+            visit.HasDrinkPose = true;
+        }
+        if (!visit.HasDrinkPose)
+        {
+            // 모든 자리가 막혀 있으면 기존 대기열 위에 겹쳐 서지 않고 퇴장한다.
+            StartLeaving(visit);
+            return;
         }
 
-        visit.Route.Enqueue(visit.RoamSpot);
-        if (customer.TryGetPreferredFurniturePose(out Pose standing) || TryGetHallWaitingPose(customer, out standing))
+        Vector3 target = visit.DrinkPose.position;
+        visit.Route.Enqueue(new Vector3(visit.RoamSpot.x, target.y, target.z));
+        visit.Route.Enqueue(target);
+    }
+
+    private bool TryFindDrinkPose(Visit visit, out Pose pose)
+    {
+        pose = default;
+        if (_hallFurniture == null)
         {
-            Vector3 target = standing.position;
-            visit.Route.Enqueue(new Vector3(visit.RoamSpot.x, target.y, target.z));
-            visit.Route.Enqueue(target);
+            GameObject hall = GameObject.Find("Hall Collision");
+            _hallFurniture = hall != null ? hall.GetComponentsInChildren<BoxCollider>() : System.Array.Empty<BoxCollider>();
         }
-        visit.TowardsCounter = false;
+
+        float nearest = float.PositiveInfinity;
+        foreach (BoxCollider collider in _hallFurniture)
+        {
+            if (collider == null || !collider.enabled || collider.name != "Furniture") continue;
+            Bounds table = collider.bounds;
+            // The hall collision contains table tops as well as chairs, benches and shelves.
+            if (table.center.x >= _aisle.position.x - 1f || table.size.x < 0.8f || table.size.z < 0.8f
+                || table.size.x > 2f || table.size.z > 2f || table.size.y > 0.95f) continue;
+
+            foreach (float depth in DrinkDepthOffsets)
+            foreach (float side in DrinkSideOffsets)
+            {
+                // Approach from the open guest aisle so the path does not cross the table or its chairs.
+                Vector3 target = new Vector3(table.max.x + side, visit.OrderSpot.y, table.center.z + depth);
+                if (target.x >= _aisle.position.x) continue;
+                float distance = (target - table.center).sqrMagnitude
+                    + (target - visit.RoamSpot).sqrMagnitude * 0.1f;
+                if (distance >= nearest || !IsDrinkSpotFree(visit, target)) continue;
+
+                Vector3 forward = table.center - target;
+                forward.y = 0f;
+                pose = new Pose(target, Quaternion.LookRotation(forward));
+                nearest = distance;
+            }
+        }
+        return !float.IsPositiveInfinity(nearest);
+    }
+
+    // 가구로 테이블 주변이 가득 찼거나 테이블이 없는 테스트 씬에서는 통로 쪽 빈 자리를 예약한다.
+    private bool TryFindFallbackDrinkPose(Visit visit, out Pose pose)
+    {
+        pose = default;
+        float minZ = Mathf.Min(_firstOrderSpot.position.z, _lastOrderSpot.position.z) - DrinkSpotSeparation;
+        float maxZ = Mathf.Max(_firstOrderSpot.position.z, _lastOrderSpot.position.z) + DrinkSpotSeparation;
+        for (int i = 0; i <= 6; i++)
+        {
+            float z = visit.RoamSpot.z + ((i + 1) / 2) * DrinkSpotSeparation * (i % 2 == 0 ? 1f : -1f);
+            if (z < minZ || z > maxZ) continue;
+            Vector3 target = new Vector3(_aisle.position.x - 0.65f, visit.OrderSpot.y, z);
+            if (!IsDrinkSpotFree(visit, target)) continue;
+            pose = new Pose(target, _firstOrderSpot.rotation);
+            return true;
+        }
+        return false;
+    }
+
+    private bool IsGuestSpotFree(Visit visit, Vector3 target)
+    {
+        foreach (Visit other in _visits.Values)
+        {
+            if (other == visit) continue;
+            if (other.HasDrinkPose && (other.DrinkPose.position - target).sqrMagnitude < DrinkSpotSeparation * DrinkSpotSeparation)
+                return false;
+            if (!other.HasDrinkPose && other.Actor != null
+                && (other.State == VisitState.Staying || other.State == VisitState.Lingering)
+                && (other.Actor.transform.position - target).sqrMagnitude < DrinkSpotSeparation * DrinkSpotSeparation)
+                return false;
+        }
+
+        return true;
+    }
+
+    private bool IsDrinkSpotFree(Visit visit, Vector3 target)
+    {
+        if (!IsGuestSpotFree(visit, target)) return false;
+        Vector3 end = target + Vector3.up * 0.45f;
+        if (Physics.CheckSphere(end, DrinkClearance, ~0, QueryTriggerInteraction.Ignore)) return false;
+        Vector3 approach = new Vector3(_aisle.position.x, end.y, end.z);
+        Vector3 path = end - approach;
+        return !Physics.SphereCast(approach, DrinkClearance, path.normalized, out _, path.magnitude,
+            ~0, QueryTriggerInteraction.Ignore);
+    }
+
+    private void UpdateDrinking(CCustomer customer, Visit visit)
+    {
+        if (!visit.DrinkStarted)
+        {
+            visit.DrinkStarted = true;
+            visit.Actor.transform.rotation = visit.DrinkPose.rotation;
+            visit.Actor.SetDrinking(true);
+            visit.NextAction = Time.time + Mathf.Max(0.1f, visit.Actor.DrinkTime);
+            return;
+        }
+        if (Time.time < visit.NextAction) return;
+
+        visit.Actor.SetDrinking(false);
+        visit.Actor.ClearCarriedCup();
+        if (visit.AfterDrink == VisitState.Leaving)
+        {
+            StartLeaving(visit);
+            return;
+        }
+
+        visit.State = visit.AfterDrink;
+        visit.NextAction = Time.time + (visit.State == VisitState.Staying ? _reorderSeconds : _lingerSeconds);
+        // 비단골은 마신 자리에서 대기하고, 단골만 선호 가구로 이동한다.
+        if (customer.TryGetPreferredFurniturePose(out Pose standing) && IsGuestSpotFree(visit, standing.position))
+        {
+            visit.HasDrinkPose = true;
+            visit.DrinkPose = standing;
+            Vector3 position = visit.Actor.transform.position;
+            visit.Route.Enqueue(new Vector3(_aisle.position.x, position.y, position.z));
+            visit.Route.Enqueue(new Vector3(_aisle.position.x, standing.position.y, standing.position.z));
+            visit.Route.Enqueue(standing.position);
+        }
     }
 
     private void StartLeaving(Visit visit)
     {
         if (visit.State == VisitState.Leaving) return;
         Vector3 position = visit.Actor.transform.position;
+        if (visit.State == VisitState.Drinking)
+            visit.Actor.ClearCarriedCup();
         visit.State = VisitState.Leaving;
+        visit.Actor.SetDrinking(false);
+        visit.HasDrinkPose = false;
         SetScaleTarget(visit, visit.Prefab.transform.localScale);
         visit.Route.Clear();
         visit.Route.Enqueue(new Vector3(_aisle.position.x, position.y, position.z));
@@ -277,22 +447,13 @@ public sealed class CCustomerFloor : MonoBehaviour
                 visit.Actor.transform.rotation = _firstOrderSpot.rotation;
                 visit.OrderBounds = MeasureOrderPose(visit);
             }
-            else if ((visit.State == VisitState.Lingering || visit.State == VisitState.Staying)
-                && TryGetHallWaitingPose(entry.Key, out Pose waiting))
+            else if (visit.State == VisitState.Drinking)
             {
-                visit.Actor.transform.rotation = waiting.rotation;
+                UpdateDrinking(entry.Key, visit);
             }
-            else if (visit.State == VisitState.Staying && !entry.Key.IsTalking)
+            else if (visit.State == VisitState.Staying && visit.HasDrinkPose && !entry.Key.IsTalking)
             {
-                if (entry.Key.TryGetPreferredFurniturePose(out Pose furniture))
-                {
-                    visit.Actor.transform.rotation = furniture.rotation;
-                    continue;
-                }
-
-                visit.TowardsCounter = !visit.TowardsCounter;
-                Vector3 stroll = Vector3.Lerp(visit.RoamSpot, visit.OrderSpot, 0.55f);
-                visit.Route.Enqueue(visit.TowardsCounter ? stroll : visit.RoamSpot);
+                visit.Actor.transform.rotation = visit.DrinkPose.rotation;
             }
             else if (visit.State == VisitState.Leaving)
             {
@@ -322,6 +483,7 @@ public sealed class CCustomerFloor : MonoBehaviour
         visit.Actor.transform.SetParent(null, true);
         visit.Actor.transform.localScale = visit.Prefab.transform.localScale;
         visit.Actor.SetWalking(false);
+        visit.Actor.SetDrinking(false);
         visit.Actor.ClearCarriedCup();
         return visit.Actor;
     }

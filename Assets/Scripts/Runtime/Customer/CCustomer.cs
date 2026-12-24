@@ -29,13 +29,15 @@ public class CCustomer : MonoBehaviour
         && CCustomerProgressStore.HasSeenFirstAfterHoursDialogue(_customerData.CustomerID);
     private int CustomerId => _customerData != null ? _customerData.CustomerID : 0;
     private bool HasPreferredFurniture => _customerData != null && !string.IsNullOrWhiteSpace(_customerData.PreferredFurnitureId);
-    private bool HasInstalledFurniture => HasPreferredFurniture
+    internal bool HasInstalledFurniture => HasPreferredFurniture
         && CGameManager.Instance?.FindFurniture(_customerData.PreferredFurnitureId)?.placed == true;
-    private bool HasMaxAffinity => _customerData != null && Affinity >= _customerData.RequiredAffinity;
+    internal bool HasMaxAffinity => _customerData != null && Affinity >= _customerData.RequiredAffinity;
+    internal bool CanVisitAsResident => _customerData != null && _customerData.IsSpecialCustomer
+        && (HasMaxAffinity || IsRegular);
     internal bool NeedsPreferredFurniture => HasPreferredFurniture && HasMaxAffinity && !IsRegular;
     internal bool IsMissingPreferredFurniture => HasPreferredFurniture && !HasInstalledFurniture;
     internal bool CanTalkDuringVisit => _customerData != null && _customerData.IsSpecialCustomer
-        && HasPreferredFurniture && _currentOrder == null && _servedDrink != null;
+        && HasPreferredFurniture && _currentOrder == null && (_servedDrink != null || HasMaxAffinity);
     internal bool CanTalkAfterClosing => CanStayAfterClosing() && (HasPreferredFurniture
         || !string.IsNullOrWhiteSpace(HasSeenFirstAfterHoursDialogue
             ? _customerData.RepeatAfterHoursDialogue : _customerData.FirstAfterHoursDialogue));
@@ -46,10 +48,10 @@ public class CCustomer : MonoBehaviour
                 && (HasMaxAffinity || CCustomerProgressStore.HasSeenRegularFirstDialogue(CustomerId))
             : HasMaxAffinity);
 
-    internal bool TryGetPreferredFurniturePose(out Pose pose)
+    internal bool TryGetPreferredFurniturePose(out Pose pose, bool requireRegular = true)
     {
         pose = default;
-        if (!HasPreferredFurniture || !IsRegular) return false;
+        if (!HasPreferredFurniture || (requireRegular && !IsRegular)) return false;
 
         CFurnitureSaveData placement = CGameManager.Instance?.FindFurniture(_customerData.PreferredFurnitureId);
         CCafeFurnitureItem item = CCafeFurnitureRules.Find(_customerData.PreferredFurnitureId);
@@ -71,6 +73,13 @@ public class CCustomer : MonoBehaviour
         _visitedToday = false;
         BeginVisit();
         CancelOrder();
+    }
+
+    internal void BeginResidentVisit()
+    {
+        BeginVisit();
+        _visitedToday = true;
+        RefreshRegularStatus();
     }
 
     internal void BeginVisit()
@@ -139,7 +148,7 @@ public class CCustomer : MonoBehaviour
     /// <summary>영업이 끝난 직후 홀에 남을 손님인지 판단합니다.</summary>
     public bool CanStayAfterClosing()
     {
-        return _visitedToday && IsRegular;
+        return _visitedToday && CanVisitAsResident;
     }
 
     internal bool TryGetDialogue(bool afterHours, List<string> lines, out EGuestDialogueCompletion completion)

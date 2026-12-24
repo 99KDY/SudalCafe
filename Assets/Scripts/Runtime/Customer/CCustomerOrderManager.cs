@@ -210,6 +210,23 @@ public class CCustomerOrderManager : MonoBehaviour
         foreach (CCustomer customer in _customers) customer.BeginBusinessDay();
     }
 
+    internal void SpawnResidentGuests()
+    {
+        if (_customerFloor == null) return;
+#if UNITY_EDITOR
+        CGameManager manager = CGameManager.Instance;
+        foreach (CCustomer customer in _customers)
+        {
+            int id = customer.CustomerData.CustomerID;
+            if (manager != null && manager.IsDebugVisitPending(id)
+                && _customerFloor.TryStartResidentVisit(customer))
+                manager.CompleteDebugVisit(id);
+        }
+#endif
+        foreach (CCustomer customer in _customers)
+            if (customer.CanVisitAsResident) _customerFloor.TryStartResidentVisit(customer);
+    }
+
     private void Update()
     {
         if (_customerFloor != null)

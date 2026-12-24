@@ -314,6 +314,9 @@ public class CGameManager : MonoBehaviour
         }
 
         _canSave = false;
+#if UNITY_EDITOR
+        _debugNextDayVisitors.Clear();
+#endif
         EndTrickCafeDay();
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         _debugUnlockAllMachines = false;
@@ -590,6 +593,10 @@ public class CGameManager : MonoBehaviour
     }
 
 #if UNITY_EDITOR
+    private readonly HashSet<int> _debugNextDayVisitors = new HashSet<int>();
+    internal bool IsDebugVisitPending(int customerId) => _debugNextDayVisitors.Contains(customerId);
+    internal void CompleteDebugVisit(int customerId) => _debugNextDayVisitors.Remove(customerId);
+
     public bool CanAdjustFriendAffinityForDebug => Application.isPlaying
         && (!SupportsSaveSlots || _startedSceneHandle.HasValue);
 
@@ -602,7 +609,7 @@ public class CGameManager : MonoBehaviour
             return false;
 
         double current = CCustomerProgressStore.GetAffinity(friend.CustomerID);
-        if (current >= friend.RequiredAffinity) return false;
+        _debugNextDayVisitors.Add(friend.CustomerID);
 
         // A modified test run must not overwrite the player's saved progress.
         _canSave = false;
