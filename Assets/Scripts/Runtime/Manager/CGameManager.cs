@@ -34,7 +34,7 @@ public class CGameManager : MonoBehaviour
     public const int OpeningConPannaId = 8;
     public const int WhippedCreamUnlockNight = 4;
     public const int OpeningTutorialLastDay = 5;
-    internal const int FurnitureUnlockNight = OpeningTutorialLastDay;
+    internal const int FurnitureUnlockNight = 3;
     public const int ShopUnlockNight = 5;
     public const int ChocolateUnlockNight = 6;
     public const int MatchaAndSteamUnlockNight = 7;
@@ -42,7 +42,7 @@ public class CGameManager : MonoBehaviour
     public const int IcedTeaUnlockNight = 9;
     public const int FruitJuicerUnlockNight = 11;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-    private const int DebugDayTenPreviousNight = 9;
+    private const int DebugDayTwelvePreviousNight = 11;
     private bool _debugUnlockAllMachines;
 #endif
     public const EMachineAvailable OpeningMachines = EMachineAvailable.Coffee | EMachineAvailable.Water;
@@ -55,10 +55,14 @@ public class CGameManager : MonoBehaviour
     [SerializeField] private bool _useOpeningTutorial;
     [Header("영업 시간")]
     [SerializeField, Min(1f)] private float _firstDayDuration = 30f;
-    [SerializeField, Min(1f)] private float _secondDayDuration = 45f;
-    [SerializeField, Min(1f)] private float _thirdDayDuration = 60f;
-    [SerializeField, Min(1f)] private float _fourthDayDuration = 90f;
-    [SerializeField, Min(1f)] private float _fifthDayDuration = 120f;
+    [SerializeField, Min(1f)] private float _secondDayDuration = 40f;
+    [SerializeField, Min(1f)] private float _thirdDayDuration = 50f;
+    [SerializeField, Min(1f)] private float _fourthDayDuration = 60f;
+    [SerializeField, Min(1f)] private float _fifthDayDuration = 75f;
+    [SerializeField, Min(1f)] private float _sixthDayDuration = 90f;
+    [SerializeField, Min(1f)] private float _seventhDayDuration = 105f;
+    [SerializeField, Min(1f)] private float _eighthDayDuration = 120f;
+    [SerializeField, Min(1f)] private float _ninthDayDuration = 150f;
     [SerializeField, Min(1f)] private float _businessDuration = 180f;
     [SerializeField, Min(0f)] private float _closingDuration = 15f;
 
@@ -195,6 +199,10 @@ public class CGameManager : MonoBehaviour
         3 => _thirdDayDuration,
         4 => _fourthDayDuration,
         5 => _fifthDayDuration,
+        6 => _sixthDayDuration,
+        7 => _seventhDayDuration,
+        8 => _eighthDayDuration,
+        9 => _ninthDayDuration,
         _ => _businessDuration
     });
     public int ServedOrders { get; private set; }
@@ -314,6 +322,9 @@ public class CGameManager : MonoBehaviour
         }
 
         _canSave = false;
+#if UNITY_EDITOR
+        _debugNextDayVisitors.Clear();
+#endif
         EndTrickCafeDay();
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         _debugUnlockAllMachines = false;
@@ -330,6 +341,7 @@ public class CGameManager : MonoBehaviour
         _startedSceneHandle = sceneHandle;
         _canSave = true;
         CheckpointSaveFailed = false;
+        CSoundManager.Instance?.TryRecordBandEnsemble();
         return SlotStartResult.Started;
     }
 
@@ -545,9 +557,10 @@ public class CGameManager : MonoBehaviour
 
     internal void RecordBandEnsemble()
     {
-        if (!CanMakeDrinks || Achievements.EnsembleComplete) return;
+        if (Achievements.EnsembleComplete) return;
         Achievements.RecordEnsemble();
         GrantAchievementRewards();
+        SaveCheckpoint();
     }
 
     private void SaveFurnitureChange()
@@ -590,6 +603,10 @@ public class CGameManager : MonoBehaviour
     }
 
 #if UNITY_EDITOR
+    private readonly HashSet<int> _debugNextDayVisitors = new HashSet<int>();
+    internal bool IsDebugVisitPending(int customerId) => _debugNextDayVisitors.Contains(customerId);
+    internal void CompleteDebugVisit(int customerId) => _debugNextDayVisitors.Remove(customerId);
+
     public bool CanAdjustFriendAffinityForDebug => Application.isPlaying
         && (!SupportsSaveSlots || _startedSceneHandle.HasValue);
 
@@ -602,7 +619,7 @@ public class CGameManager : MonoBehaviour
             return false;
 
         double current = CCustomerProgressStore.GetAffinity(friend.CustomerID);
-        if (current >= friend.RequiredAffinity) return false;
+        _debugNextDayVisitors.Add(friend.CustomerID);
 
         // A modified test run must not overwrite the player's saved progress.
         _canSave = false;
@@ -615,7 +632,7 @@ public class CGameManager : MonoBehaviour
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
     internal bool CanSkipTutorialForDebug =>
-        UsesStoryProgression && BusinessState == EBusinessState.Closed && CurrentDay < DebugDayTenPreviousNight;
+        UsesStoryProgression && BusinessState == EBusinessState.Closed && CurrentDay < DebugDayTwelvePreviousNight;
 
     internal bool TrySkipTutorialForDebug()
     {
@@ -625,7 +642,7 @@ public class CGameManager : MonoBehaviour
         _canSave = false;
         CheckpointSaveFailed = false;
         _debugUnlockAllMachines = true;
-        CurrentDay = DebugDayTenPreviousNight;
+        CurrentDay = DebugDayTwelvePreviousNight;
         AcknowledgedUnlockDay = CurrentDay;
         _openingWaterPlaced = true;
         _openingMilkPlaced = true;

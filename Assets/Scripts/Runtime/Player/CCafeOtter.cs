@@ -282,7 +282,7 @@ public class CCafeOtter : MonoBehaviour
         foreach (var (guest, actor, fallback) in _afterHoursActors)
         {
             if (actor == null) continue;
-            if (!guest.TryGetPreferredFurniturePose(out Pose standing)
+            if (!guest.TryGetPreferredFurniturePose(out Pose standing, requireRegular: false)
                 && _customerOrders?.TryGetHallWaitingPose(guest, out standing) != true)
                 standing = fallback;
             actor.transform.SetPositionAndRotation(standing.position, standing.rotation);
@@ -681,13 +681,13 @@ public class CCafeOtter : MonoBehaviour
     }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-    internal bool CanStartDayTenForDebug =>
+    internal bool CanStartDayTwelveForDebug =>
         !IsHallModalOpen && CanStartBusiness(CGameManager.Instance)
         && CGameManager.Instance.CanSkipTutorialForDebug;
 
-    internal void StartDayTenForDebug()
+    internal void StartDayTwelveForDebug()
     {
-        if (!CanStartDayTenForDebug || !CGameManager.Instance.TrySkipTutorialForDebug()) return;
+        if (!CanStartDayTwelveForDebug || !CGameManager.Instance.TrySkipTutorialForDebug()) return;
 
         SetMotion(EMotion.Idle);
         // 모든 기계를 임시 해금한 채 일반 개점 흐름으로 10일차를 연다.
@@ -900,6 +900,7 @@ public class CCafeOtter : MonoBehaviour
         if (manager != null && manager.StartBusinessPreparation(menu, stageId))
         {
             _mode = EMode.BusinessHall;
+            _customerOrders?.SpawnResidentGuests();
             _workUI.SetActive(true);
             _shooting.ResetOpeningLaunchPosition();
             if (manager.CurrentDay == 2) _shooting.SetTutorialLaunchPosition(_americanoLaunchPosition);

@@ -105,15 +105,7 @@ internal sealed class CBusinessBand
             stem.volume = _baseVolume * _gains[i] * _levels[i];
         }
 
-        // The achievement refers to a real simultaneous stem mix, not enabled settings alone.
-        CGameManager manager = CGameManager.Instance;
-        if (manager != null && !manager.Achievements.EnsembleComplete && manager.CanMakeDrinks && now >= _start)
-        {
-            bool ensemble = _stems.Length == 4;
-            for (int i = 0; i < _stems.Length && ensemble; i++)
-                ensemble = _enabled[i] && _stems[i].clip != null && _stems[i].isPlaying && _levels[i] > .99f;
-            if (ensemble) manager.RecordBandEnsemble();
-        }
+
     }
 
     public void Stop()

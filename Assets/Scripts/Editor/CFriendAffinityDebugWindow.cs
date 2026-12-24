@@ -54,12 +54,12 @@ public sealed class CFriendAffinityDebugWindow : EditorWindow
                 float ratio = friend.RequiredAffinity <= 0 ? 1f : Mathf.Clamp01((float)(affinity / friend.RequiredAffinity));
                 EditorGUI.ProgressBar(bar, ready ? ratio : 0f,
                     ready ? $"{affinity:0.#} / {friend.RequiredAffinity}" : $"- / {friend.RequiredAffinity}");
-                using (new EditorGUI.DisabledScope(!ready || maxed))
-                    if (GUILayout.Button(maxed ? "\ucd5c\ub300" : "\ucd5c\ub300\ub85c", GUILayout.Width(74f), GUILayout.Height(20f)))
+                using (new EditorGUI.DisabledScope(!ready))
+                    if (GUILayout.Button(maxed ? "\ubc29\ubb38 \uc608\uc57d" : "\ucd5c\ub300\ub85c", GUILayout.Width(74f), GUILayout.Height(20f)))
                         manager.TryMaxFriendAffinityForDebug(friend);
             }
         }
         EditorGUILayout.EndScrollView();
-        EditorGUILayout.LabelField("\ub2e8\uace8\u00b7\ud574\uae08\uc740 \uae30\uc874 \uac00\uad6c\uc640 \ub300\ud654 \uc870\uac74\uc744 \ub530\ub985\ub2c8\ub2e4.", EditorStyles.wordWrappedMiniLabel);
+        EditorGUILayout.LabelField("\ubc84\ud2bc\uc744 \ub204\ub974\uba74 \ub2e4\uc74c \uc601\uc5c5\uc5d0 \ubc14\ub85c \ubc29\ubb38\ud569\ub2c8\ub2e4. \ub2e8\uace8\u00b7\ud574\uae08\uc740 \uae30\uc874 \uac00\uad6c\uc640 \ub300\ud654 \uc870\uac74\uc744 \ub530\ub985\ub2c8\ub2e4.", EditorStyles.wordWrappedMiniLabel);
     }
 }

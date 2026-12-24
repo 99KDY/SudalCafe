@@ -331,7 +331,7 @@ public sealed partial class CCafeTheme
                 DrawHud(image, "Upgrades", _mobileScale > 1f ? 338 : 350, 627, TextAnchor.LowerCenter);
                 break;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            case "Debug Day Ten":
+            case "Debug Day Twelve":
                 int unlockedBooks = (manager?.IsFriendNotebookUnlocked == true ? 1 : 0)
                     + (manager?.IsAchievementBoardUnlocked == true ? 1 : 0);
                 Fit(image.rectTransform, 1094, 176 + unlockedBooks * 62, 172, 74, TextAnchor.UpperRight);

@@ -8129,10 +8129,14 @@ MonoBehaviour:
   _availableMachine: 0
   _useOpeningTutorial: 1
   _firstDayDuration: 30
-  _secondDayDuration: 45
-  _thirdDayDuration: 60
-  _fourthDayDuration: 90
-  _fifthDayDuration: 120
+  _secondDayDuration: 40
+  _thirdDayDuration: 50
+  _fourthDayDuration: 60
+  _fifthDayDuration: 75
+  _sixthDayDuration: 90
+  _seventhDayDuration: 105
+  _eighthDayDuration: 120
+  _ninthDayDuration: 150
   _businessDuration: 180
   _closingDuration: 15
 --- !u!1001 &249882222452151826

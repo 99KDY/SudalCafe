@@ -363,7 +363,11 @@ public class CAudioSettingsUI : MonoBehaviour
 
         _soundManager?.SaveVolumePreferences();
         PlayerPrefs.Save();
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.isPlaying = false;
+#else
         Application.Quit();
+#endif
     }
 
     private void SetBloom(bool enabled)

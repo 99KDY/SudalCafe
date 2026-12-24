@@ -57,7 +57,7 @@ public sealed class CBusinessTrack
                 if (MatchesBacking(stem)) Load(stem.Clip);
     }
 
-    internal bool TryReleaseExcept(CBusinessTrack selected, CBusinessTrack playing, AudioClip closedBacking)
+    internal bool TryReleaseExcept(CBusinessTrack selected, CBusinessTrack playing, CBusinessTrack closed)
     {
         bool finished = Release(_backing);
         foreach (CBandStem stem in _stems) finished &= Release(stem?.Clip);
@@ -65,8 +65,8 @@ public sealed class CBusinessTrack
 
         bool Release(AudioClip clip)
         {
-            if (clip == null || clip == closedBacking || clip.preloadAudioData
-                || (selected?.Uses(clip) ?? false) || (playing?.Uses(clip) ?? false))
+            if (clip == null || clip.preloadAudioData
+                || (selected?.Uses(clip) ?? false) || (playing?.Uses(clip) ?? false) || (closed?.Uses(clip) ?? false))
                 return true;
             if (clip.loadState == AudioDataLoadState.Loading) return false;
             if (clip.loadState == AudioDataLoadState.Loaded) clip.UnloadAudioData();
