@@ -55,10 +55,14 @@ public class CGameManager : MonoBehaviour
     [SerializeField] private bool _useOpeningTutorial;
     [Header("영업 시간")]
     [SerializeField, Min(1f)] private float _firstDayDuration = 30f;
-    [SerializeField, Min(1f)] private float _secondDayDuration = 45f;
-    [SerializeField, Min(1f)] private float _thirdDayDuration = 60f;
-    [SerializeField, Min(1f)] private float _fourthDayDuration = 90f;
-    [SerializeField, Min(1f)] private float _fifthDayDuration = 120f;
+    [SerializeField, Min(1f)] private float _secondDayDuration = 40f;
+    [SerializeField, Min(1f)] private float _thirdDayDuration = 50f;
+    [SerializeField, Min(1f)] private float _fourthDayDuration = 60f;
+    [SerializeField, Min(1f)] private float _fifthDayDuration = 75f;
+    [SerializeField, Min(1f)] private float _sixthDayDuration = 90f;
+    [SerializeField, Min(1f)] private float _seventhDayDuration = 105f;
+    [SerializeField, Min(1f)] private float _eighthDayDuration = 120f;
+    [SerializeField, Min(1f)] private float _ninthDayDuration = 150f;
     [SerializeField, Min(1f)] private float _businessDuration = 180f;
     [SerializeField, Min(0f)] private float _closingDuration = 15f;
 
@@ -195,6 +199,10 @@ public class CGameManager : MonoBehaviour
         3 => _thirdDayDuration,
         4 => _fourthDayDuration,
         5 => _fifthDayDuration,
+        6 => _sixthDayDuration,
+        7 => _seventhDayDuration,
+        8 => _eighthDayDuration,
+        9 => _ninthDayDuration,
         _ => _businessDuration
     });
     public int ServedOrders { get; private set; }
