@@ -517,7 +517,7 @@
   "ui.business.closing_up": "마감 정리",
   "ui.business.day": "낮",
   "ui.business.day_0_1": "{0}일차 {1}",
-  "ui.business.debug_day_ten": "10일차 테스트\n저장 안 함",
+  "ui.business.debug_day_twelve": "12일차 테스트\n저장 안 함",
   "ui.business.explore_caf": "카페 둘러보기",
   "ui.business.fever_0_0": "피버 {0:0.##}%",
   "ui.business.fever_0_s_n_1_g_per_drink": "피버 {0}초\n잔당 +{1} G",

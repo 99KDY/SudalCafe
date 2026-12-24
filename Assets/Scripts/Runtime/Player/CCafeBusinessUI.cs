@@ -128,7 +128,7 @@ public class CCafeBusinessUI : MonoBehaviour
         CreateInstallationButton(overlayRoot, otter);
         CreateSaveRetryButton(overlayRoot);
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        CreateDebugDayTenButton(overlayRoot);
+        CreateDebugDayTwelveButton(overlayRoot);
 #endif
         if (_mobileSafeArea != null)
         {
@@ -307,11 +307,11 @@ public class CCafeBusinessUI : MonoBehaviour
     }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-    private Button _debugDayTenButton;
+    private Button _debugDayTwelveButton;
 
-    private void CreateDebugDayTenButton(RectTransform parent)
+    private void CreateDebugDayTwelveButton(RectTransform parent)
     {
-        var image = new GameObject("Debug Day Ten", typeof(Image)).GetComponent<Image>();
+        var image = new GameObject("Debug Day Twelve", typeof(Image)).GetComponent<Image>();
         image.gameObject.layer = parent.gameObject.layer;
         RectTransform rect = image.rectTransform;
         rect.SetParent(parent, false);
@@ -319,10 +319,10 @@ public class CCafeBusinessUI : MonoBehaviour
         rect.sizeDelta = new Vector2(228f, 62f);
         CCafeSecondaryButton.ApplySurface(image);
 
-        _debugDayTenButton = image.gameObject.AddComponent<Button>();
-        _debugDayTenButton.targetGraphic = image;
-        _debugDayTenButton.onClick.AddListener(PlayClick);
-        _debugDayTenButton.onClick.AddListener(_otter.StartDayTenForDebug);
+        _debugDayTwelveButton = image.gameObject.AddComponent<Button>();
+        _debugDayTwelveButton.targetGraphic = image;
+        _debugDayTwelveButton.onClick.AddListener(PlayClick);
+        _debugDayTwelveButton.onClick.AddListener(_otter.StartDayTwelveForDebug);
 
         var label = new GameObject("Label", typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
         label.rectTransform.SetParent(rect, false);
@@ -333,7 +333,7 @@ public class CCafeBusinessUI : MonoBehaviour
         CCafeSecondaryButton.ApplyLabel(label);
         label.fontSize = 21f;
         label.alignment = TextAlignmentOptions.Center;
-        label.text = CLocale.Get("ui.business.debug_day_ten", "10일차 테스트\n저장 안 함");
+        label.text = CLocale.Get("ui.business.debug_day_twelve", "12일차 테스트\n저장 안 함");
         label.raycastTarget = false;
         image.gameObject.SetActive(false);
     }
@@ -457,11 +457,11 @@ public class CCafeBusinessUI : MonoBehaviour
             _achievementBoardButton.interactable = show && _otter.CanOpenAchievementBoard;
         }
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        if (_debugDayTenButton != null)
+        if (_debugDayTwelveButton != null)
         {
-            bool showDayTen = _otter != null && _otter.CanStartDayTenForDebug;
-            if (_debugDayTenButton.gameObject.activeSelf != showDayTen)
-                _debugDayTenButton.gameObject.SetActive(showDayTen);
+            bool showDayTwelve = _otter != null && _otter.CanStartDayTwelveForDebug;
+            if (_debugDayTwelveButton.gameObject.activeSelf != showDayTwelve)
+                _debugDayTwelveButton.gameObject.SetActive(showDayTwelve);
         }
 #endif
         bool installing = _otter != null && _otter.IsInstallingMachines;
@@ -747,9 +747,9 @@ public class CCafeBusinessUI : MonoBehaviour
         board.anchoredPosition = aboveBoard.anchoredPosition - Vector2.up * (aboveBoard.rect.height * badgeScale + 12f);
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        if (_debugDayTenButton != null)
+        if (_debugDayTwelveButton != null)
         {
-            RectTransform skip = (RectTransform)_debugDayTenButton.transform;
+            RectTransform skip = (RectTransform)_debugDayTwelveButton.transform;
             skip.localScale = Vector3.one * badgeScale;
             RectTransform above = _achievementBoardButton.gameObject.activeSelf ? board : aboveBoard;
             skip.anchoredPosition = above.anchoredPosition - Vector2.up * (above.rect.height * badgeScale + 12f);

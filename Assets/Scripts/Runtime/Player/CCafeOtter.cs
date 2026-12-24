@@ -681,13 +681,13 @@ public class CCafeOtter : MonoBehaviour
     }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-    internal bool CanStartDayTenForDebug =>
+    internal bool CanStartDayTwelveForDebug =>
         !IsHallModalOpen && CanStartBusiness(CGameManager.Instance)
         && CGameManager.Instance.CanSkipTutorialForDebug;
 
-    internal void StartDayTenForDebug()
+    internal void StartDayTwelveForDebug()
     {
-        if (!CanStartDayTenForDebug || !CGameManager.Instance.TrySkipTutorialForDebug()) return;
+        if (!CanStartDayTwelveForDebug || !CGameManager.Instance.TrySkipTutorialForDebug()) return;
 
         SetMotion(EMotion.Idle);
         // 모든 기계를 임시 해금한 채 일반 개점 흐름으로 10일차를 연다.

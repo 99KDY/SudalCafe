@@ -405,7 +405,7 @@ public sealed partial class CCafeTheme : MonoBehaviour
 
                 return;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            case "Debug Day Ten":
+            case "Debug Day Twelve":
                 ApplySprite(image, "Button");
                 rect.sizeDelta = new Vector2(172, 74);
                 LayoutLabel(rect, "Label", 0, 0, 148, 48, 16, _COFFEE);
