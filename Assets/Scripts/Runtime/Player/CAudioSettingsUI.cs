@@ -52,7 +52,7 @@ public class CAudioSettingsUI : MonoBehaviour
     private GameObject _selectionBeforeQuit;
     private bool IsQuitConfirmationOpen => _quitConfirmation != null && _quitConfirmation.activeInHierarchy;
 
-    public static bool BlocksGameplayInput => _current != null
+    public static bool BlocksGameplayInput => CFeverIntro.IsPlaying || _current != null
         && (_current._modal.activeInHierarchy || _current.IsQuitConfirmationOpen
             || _current._closedFrame == Time.frameCount);
 
@@ -252,6 +252,8 @@ public class CAudioSettingsUI : MonoBehaviour
 
     private void Update()
     {
+        if (CFeverIntro.IsPlaying) return;
+
         bool escapePressed = Keyboard.current?.escapeKey.wasPressedThisFrame == true;
 #if UNITY_ANDROID && !UNITY_EDITOR
 #if ENABLE_LEGACY_INPUT_MANAGER

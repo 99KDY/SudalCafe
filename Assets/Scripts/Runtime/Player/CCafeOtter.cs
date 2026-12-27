@@ -1137,7 +1137,7 @@ public class CCafeOtter : MonoBehaviour
             return;
         }
 
-        if (_catchCarrier != null && _catchCarrier.IsBusy) return;
+        if (_catchCarrier != null && _catchCarrier.ControlsMovement) return;
 
         Vector3 catchPoint = default;
         float secondsLeft = 0f;
@@ -1194,6 +1194,8 @@ public class CCafeOtter : MonoBehaviour
 
     private void OnLaunch()
     {
+        if (_catchCarrier != null && _catchCarrier.TryLaunch()) return;
+
         SetMotion(EMotion.CupThrow);
         float skip = _handContactTime * _throwSkipRatio * (1f - _shooting.Charge);
         _animator.CrossFadeInFixedTime(_THROW_STATE_HASH, _throwBlendTime, 0, skip);

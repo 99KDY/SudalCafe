@@ -26,11 +26,16 @@ Shader "SudalCafe/RoastHouse/Bench Water"
             #pragma target 3.5
             #pragma vertex vert
             #pragma fragment frag
+            #pragma multi_compile __ SUDAL_CREMA_WAVE
             #pragma shader_feature_local _FACE_SURFACE _FACE_SIDE
             #include "UnityCG.cginc"
             #include "RoomLight.cginc"
 
             #define WAVE_COUNT 24
+
+            #if defined(SUDAL_CREMA_WAVE)
+            #include "../../HeyseongOtter/Fever/CremaSurface.cginc"
+            #endif
 
             static const float RIM_WIDTH = .03;
             static const float RIM_WAVE_SCALE = 2.5;
@@ -72,6 +77,10 @@ Shader "SudalCafe/RoastHouse/Bench Water"
 
             float2 WaveSlope(float2 p, float t)
             {
+            #if defined(SUDAL_CREMA_WAVE)
+                p.y = -p.y;
+            #endif
+
                 float2 g = 0;
 
                 for (int k = 0; k < WAVE_COUNT; k++)
@@ -79,6 +88,10 @@ Shader "SudalCafe/RoastHouse/Bench Water"
                     float4 w = _Waves[k];
                     g += w.xy * (w.w * w.z * cos(dot(w.xy, p) * w.z - t * sqrt(9.8 * w.z) * _WaveSpeed + k * 1.7));
                 }
+
+            #if defined(SUDAL_CREMA_WAVE)
+                g.y = -g.y;
+            #endif
 
                 return g * _WaveAmp;
             }
@@ -233,6 +246,9 @@ Shader "SudalCafe/RoastHouse/Bench Water"
                 float3 sunIn = SunInWater(sunLocal);
                 float3 surface = hit - sunIn * (hit.y / sunIn.y);
                 float vis = SunVisibility(ToWorld(float3(surface.x, 0, surface.z)));
+            #if defined(SUDAL_CREMA_WAVE)
+                vis *= LightTransmission(surface.xz, sunLocal);
+            #endif
                 float3 trans = exp(-Absorption() * length(hit - surface));
                 float ndl = max(dot(nrm, -sunIn), 0);
                 float3 caustic = max(lerp(1, CausticAt(hit.xz), causticAmount * _CausticGain), 0);
@@ -315,6 +331,10 @@ Shader "SudalCafe/RoastHouse/Bench Water"
 
                 float dt = t0 / steps;
                 float jitter = frac(52.9829189 * frac(dot(pixel, float2(.06711056, .00583715))));
+            #if defined(SUDAL_CREMA_WAVE)
+                float shade = LightTransmission(o.xz - sunIn.xz * (_WaterHalf.y / -sunIn.y), sunLocal);
+                vis *= lerp(0.19, 0.91, shade);
+            #endif
                 float3 extinction = k + .8 * _Scatter;
                 float3 stepTransmit = exp(-extinction * dt);
                 float3 transmit = 1;
@@ -447,6 +467,13 @@ Shader "SudalCafe/RoastHouse/Bench Water"
             #else
                 float t = _WaterTime;
                 float2 g = WaveSlope(p.xz, t);
+
+            #if defined(SUDAL_CREMA_WAVE)
+                float2 uv = p.xz / (2.0 * _WaterHalf.xz) * float2(1, -1) + 0.5;
+                float4 swell = tex2D(_CremaField, uv);
+                g += swell.xy * float2(1, -1);
+            #endif
+
                 float2 gs = float2(ValueNoise(p.xz * 90 + t * 1.7) - ValueNoise(p.xz * 90 + float2(.13, 0) + t * 1.7),
                                    ValueNoise(p.xz * 90 - t * 1.5 + 7) -
                                    ValueNoise(p.xz * 90 + float2(0, .13) - t * 1.5 + 7));
@@ -472,6 +499,10 @@ Shader "SudalCafe/RoastHouse/Bench Water"
                     float vis = SunVisibility(i.world);
                     col += _RoomSunColor.rgb * vis * (highlight + spark) * (f * 3 + .3);
                 }
+
+            #if defined(SUDAL_CREMA_WAVE)
+                col = CremaSurface(col, p.xz, g, r, swell.zw);
+            #endif
 
                 float e = min(_WaterHalf.x - abs(p.x), _WaterHalf.z - abs(p.z));
                 col = lerp(col, col * 1.35 + _CausticColor.rgb * .08, 1 - smoothstep(.006, .02, e));

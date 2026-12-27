@@ -25,6 +25,8 @@ public class CCupCatchCarrier : MonoBehaviour
     [SerializeField] private CCafeOtter _otter;
     [SerializeField] private Animator _animator;
     [SerializeField] private CFinishedDrinkTray _tray;
+    [Tooltip("연결 시 받기·들고 걷기·내려놓기에 모션 세트 사용")]
+    [SerializeField] private CCupRoutine _routine;
     [Tooltip("오른손에 붙은 컵 바닥 자리")]
     [SerializeField] private Transform _cupGrip;
     [Tooltip("카운터 앞에서 컵을 내려놓는 동작. 손 떼는 시점은 클립의 ReleaseCup 이벤트")]
@@ -69,18 +71,39 @@ public class CCupCatchCarrier : MonoBehaviour
     private Vector3 _placeReach;
 
     /// <summary>컵을 받아 내려놓고 작업 자리로 돌아올 때까지 수달을 움직이는 중인지.</summary>
-    public bool IsBusy => _phase != EPhase.None;
+    public bool IsBusy => _routine != null ? _routine.IsBusy : _phase != EPhase.None;
+
+    internal bool ControlsMovement => IsBusy || (_routine != null && _routine.IsInFlight);
 
     private void Start()
     {
+        if (_routine != null)
+        {
+            _routine.Bind(_otter, _tray);
+
+            return;
+        }
+
         _body = _otter.transform;
         _releaseTime = FindReleaseTime();
         _placeReach = MeasurePlaceReach();
     }
 
-    /// <summary>수달이 도착 지점에 서 있어 레일에 온 컵을 바로 받을 수 있는지 확인한다.</summary>
+    internal bool TryLaunch()
+    {
+        if (_routine == null || !_otter.IsWorking) return false;
+
+        SetMotion(EMotion.WorkIdle);
+        _routine.Launch();
+
+        return true;
+    }
+
+    /// <summary>레일에 도착한 컵을 지금 받을 수 있는지 확인한다.</summary>
     public bool CanCatchAt(Vector3 cupPosition)
     {
+        if (_routine != null) return _routine.IsInFlight && _otter.IsWorking;
+
         return !IsBusy && _otter.IsStandingFor(cupPosition);
     }
 
@@ -89,9 +112,17 @@ public class CCupCatchCarrier : MonoBehaviour
     {
         if (IsBusy || !_otter.IsWorking) return false;
 
-        if (!_tray.TryStoreByHand(drink, sourceCup, out _cupModel, out _slotPosition, out _cupBottomOffset, bounceCount, pendingHandFinish))
+        if (!_tray.TryStoreByHand(drink, sourceCup, out _cupModel, out _slotPosition,
+            out _cupBottomOffset, bounceCount, pendingHandFinish))
         {
             return false;
+        }
+
+        if (_routine != null)
+        {
+            _routine.Catch(_cupModel, _slotPosition, _cupBottomOffset);
+
+            return true;
         }
 
         _grabStart = new Pose(_cupModel.position, _cupModel.rotation);
@@ -120,7 +151,7 @@ public class CCupCatchCarrier : MonoBehaviour
 
     private void Update()
     {
-        if (!IsBusy) return;
+        if (_phase == EPhase.None) return;
 
         if (!_otter.IsWorking || !_tray.isActiveAndEnabled)
         {
@@ -166,7 +197,7 @@ public class CCupCatchCarrier : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (!IsBusy || _placed) return;
+        if (_phase == EPhase.None || _placed) return;
 
         // 손 자세는 애니메이터가 이번 프레임 자세를 만든 뒤에 읽어야 한다.
         if (_phase == EPhase.Grab)

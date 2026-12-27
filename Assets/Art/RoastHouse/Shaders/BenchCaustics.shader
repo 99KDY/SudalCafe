@@ -16,9 +16,14 @@ Shader "Hidden/SudalCafe/RoastHouse/Bench Caustics"
             #pragma target 3.5
             #pragma vertex vert
             #pragma fragment frag
+            #pragma multi_compile __ SUDAL_CREMA_WAVE
             #include "UnityCG.cginc"
 
             #define WAVE_COUNT 24
+
+            #if defined(SUDAL_CREMA_WAVE)
+            sampler2D _CremaField;
+            #endif
 
             float4 _Waves[WAVE_COUNT];
             float _WaveAmp;
@@ -37,6 +42,10 @@ Shader "Hidden/SudalCafe/RoastHouse/Bench Caustics"
 
             float2 WaveSlope(float2 p, float t)
             {
+            #if defined(SUDAL_CREMA_WAVE)
+                p.y = -p.y;
+            #endif
+
                 float2 g = 0;
 
                 for (int k = 0; k < WAVE_COUNT; k++)
@@ -44,6 +53,10 @@ Shader "Hidden/SudalCafe/RoastHouse/Bench Caustics"
                     float4 w = _Waves[k];
                     g += w.xy * (w.w * w.z * cos(dot(w.xy, p) * w.z - t * sqrt(9.8 * w.z) * _WaveSpeed + k * 1.7));
                 }
+
+            #if defined(SUDAL_CREMA_WAVE)
+                g.y = -g.y;
+            #endif
 
                 return g * _WaveAmp;
             }
@@ -53,6 +66,11 @@ Shader "Hidden/SudalCafe/RoastHouse/Bench Caustics"
                 v2f o;
                 float3 position = vertex.xyz;
                 float2 g = WaveSlope(position.xz, _WaterTime);
+            #if defined(SUDAL_CREMA_WAVE)
+                float2 uv = position.xz / (2.0 * _TankHalf) * float2(1, -1) + 0.5;
+                g += tex2Dlod(_CremaField, float4(uv, 0, 0)).xy * float2(1, -1);
+            #endif
+
                 float3 n = normalize(float3(-g.x, 1, -g.y));
                 float3 incoming = -_SunLocal.xyz;
 

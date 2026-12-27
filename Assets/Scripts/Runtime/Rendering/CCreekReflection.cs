@@ -13,6 +13,7 @@ public class CCreekReflection : MonoBehaviour
     [SerializeField] private Transform _exterior;
     [SerializeField] private Material _glass;
     [SerializeField] private Material _entranceGlass;
+    [SerializeField] private Renderer _entranceFrame;
 
     private CWindowCulling _windows;
     private Camera _source;
@@ -44,7 +45,7 @@ public class CCreekReflection : MonoBehaviour
         }
 
         _source = source;
-        _windows ??= new CWindowCulling(_exterior, room.transform, _glass, _entranceGlass);
+        _windows ??= new CWindowCulling(_exterior, room.transform, _glass, _entranceGlass, _entranceFrame);
         _windows.Cull(source, _surface);
     }
 
