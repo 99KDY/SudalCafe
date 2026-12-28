@@ -10,6 +10,9 @@ public sealed class CCustomerFloor : MonoBehaviour
     [SerializeField] private Camera _viewCamera;
     [SerializeField] private Transform _outside;
     [SerializeField] private Transform _door;
+    [SerializeField] private Transform _entranceDoor;
+    [SerializeField] private float _doorOpenAngle = -90f;
+    [SerializeField, Min(1f)] private float _doorTurnSpeed = 200f;
     [SerializeField] private Transform _aisle;
     [SerializeField] private Transform _firstOrderSpot;
     [SerializeField] private Transform _lastOrderSpot;
@@ -53,6 +56,40 @@ public sealed class CCustomerFloor : MonoBehaviour
     private readonly List<CCustomer> _departed = new List<CCustomer>();
     private Mesh _orderPoseMesh;
     private BoxCollider[] _hallFurniture;
+    private Quaternion _closedDoorRotation;
+
+    private void Awake()
+    {
+        // The split entrance exists in both the release scene and the art test scene.
+        if (_entranceDoor == null)
+        {
+            foreach (GameObject root in gameObject.scene.GetRootGameObjects())
+            {
+                if (root.name != "EntranceDoor") continue;
+                _entranceDoor = root.transform;
+                break;
+            }
+        }
+
+        if (_entranceDoor != null) _closedDoorRotation = _entranceDoor.localRotation;
+    }
+
+    private void LateUpdate()
+    {
+        if (_entranceDoor == null) return;
+
+        CGameManager manager = CGameManager.Instance;
+        bool open = manager != null && (manager.BusinessState == EBusinessState.Open
+            || (manager.BusinessState == EBusinessState.Closed && _visits.Count > 0));
+
+        // After-hours guests are removed from _visits when their actors are transferred.
+        // Departing guests stay in _visits until their outside route has finished.
+        Quaternion target = open
+            ? _closedDoorRotation * Quaternion.Euler(0f, _doorOpenAngle, 0f)
+            : _closedDoorRotation;
+        _entranceDoor.localRotation = Quaternion.RotateTowards(
+            _entranceDoor.localRotation, target, _doorTurnSpeed * Time.deltaTime);
+    }
 
     public bool CanOrder(CCustomer customer)
         => !_visits.TryGetValue(customer, out Visit visit)
