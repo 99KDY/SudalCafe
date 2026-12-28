@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 216f341a929d7d24bb22d66f3118ae3d, type: 3}
+  m_Name: Stage01_CafeEssentials
+  m_EditorClassIdentifier: 
+  _stageId: cafe_core_01
+  _nameKey: ui.trickcafe.stage.core.name
+  _descriptionKey: ui.trickcafe.stage.core.description
+  _gimmickDescription: "\uD2B9\uBCC4\uC190\uB2D8 \uBBF8\uBC29\uBB38"
+  _allowedDrinks:
+  - {fileID: 11400000, guid: 6b3d39b6d7bd01844b872c7d752bd581, type: 2}
+  - {fileID: 11400000, guid: 772fc9978b57c5d4981a492af9559f3d, type: 2}
+  - {fileID: 11400000, guid: fdaf54d7d7e2d1c4e9e0115e787f78bb, type: 2}
+  _excludeSpecialGuests: 1
+  _fallbackName: "\uCE74\uD398\uC758 \uD575\uC2EC!"
+  _fallbackDescription: "\uCCAB \uBB18\uAE30\uCE74\uD398\uB294 \uC26C\uC6CC\uC694.
+    \uC624\uB298\uC740 \uAC04\uB2E8\uD558\uAC8C \uC11C\uBE59\uD574\uBCF4\uC544\uC694."
+  _icon: {fileID: 21300000, guid: 22051194b92d485c92bb95344137f987, type: 3}
+  _preview: {fileID: 21300000, guid: a196a3022f3c4fada74e313361d8245b, type: 3}
+  _requiredServings: 10
+  _requiredStageIds: []
+  _placements: []
+  _isReady: 1

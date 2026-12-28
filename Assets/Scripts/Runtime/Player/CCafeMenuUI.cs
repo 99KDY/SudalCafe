@@ -24,11 +24,12 @@ public sealed class CCafeMenuUI
     private readonly Action _confirm, _cancel;
     private readonly RectTransform _overlay, _modePanel, _stagePanel, _rows;
     private readonly Sprite _paper, _gold, _button, _card, _cross, _lock, _normalPreview;
+    private readonly Texture2D _stampAtlas;
     private readonly Button _normalButton, _trickButton, _startButton, _chooseButton;
     private readonly Image _normalSurface, _trickSurface, _trickPreview, _chooseSurface, _preview, _conditionSurface;
     private readonly TMP_Text _modeTitle, _normalTitle, _normalStatus, _trickTitle, _trickStatus, _modeMessage;
-    private readonly TMP_Text _startLabel, _cancelLabel, _stageTitle, _listTitle, _stageCount, _previewHeading,
-        _stageName, _stageDescription, _previewStatus, _stageCondition, _stageHint, _backLabel, _chooseLabel, _emptyLabel;
+    private readonly TMP_Text _startLabel, _cancelLabel, _stageTitle, _listTitle, _previewHeading,
+        _stageDescription, _stageRules, _stageGimmicks, _stageCondition, _backLabel, _chooseLabel, _emptyLabel;
     private readonly ScrollRect _scroll;
     private readonly List<CTrickCafeStageView> _stages = new();
     private readonly List<StageRow> _stageRows = new();
@@ -38,8 +39,9 @@ public sealed class CCafeMenuUI
 
     private sealed class StageRow
     {
-        public Image Surface, Icon;
-        public TMP_Text Name, Status;
+        public Image Surface, Icon, Lock;
+        public RawImage ClearStamp;
+        public TMP_Text Name;
     }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -70,6 +72,7 @@ public sealed class CCafeMenuUI
         _card = Load("Card");
         _cross = Load("Cross");
         _lock = Resources.Load<Sprite>("Images/TrickCafe/Lock");
+        _stampAtlas = Resources.Load<Texture2D>("Images/AchievementBoard/StampAtlas");
         _normalPreview = Resources.Load<Sprite>("Images/TrickCafe/NormalPreview");
 
         _overlay = Rect("Business Mode Overlay", parent, 0, 0, 0, 0);
@@ -106,9 +109,7 @@ public sealed class CCafeMenuUI
         _stagePanel = Panel("Trick Stage Panel", StageWidth, StageHeight);
         _stageTitle = Header(_stagePanel, StageWidth, "Trick Stage Heading", () => BackToBusinessMode());
         _listTitle = Label(_stagePanel, "Stage List Title", 48, 79, 170, 34, 23, Ink, TextAlignmentOptions.MidlineLeft);
-        _stageCount = Label(_stagePanel, "Stage Count", 215, 79, 142, 34, 18, Muted, TextAlignmentOptions.MidlineRight);
-        _previewHeading = Label(_stagePanel, "Challenge Heading", 392, 79, 290, 34, 23, Ink, TextAlignmentOptions.MidlineLeft);
-        _previewStatus = Label(_stagePanel, "Preview Status", 686, 79, 135, 34, 18, Green, TextAlignmentOptions.MidlineRight);
+        _previewHeading = Label(_stagePanel, "Challenge Heading", 392, 79, 429, 34, 23, Ink, TextAlignmentOptions.MidlineLeft);
 
         RectTransform viewport = Rect("Trick Stage Viewport", _stagePanel, 48, 120, RowWidth, ListHeight);
         viewport.gameObject.AddComponent<RectMask2D>();
@@ -139,25 +140,27 @@ public sealed class CCafeMenuUI
         _emptyLabel = Label(viewport, "No Trick Stages", 9, 60, 290, 112, 23, Muted);
         _emptyLabel.enableWordWrapping = true;
 
-        Image frame = Surface(Rect("Stage Preview Frame", _stagePanel, 389, 120, 432, 224), _button, Color.white);
-        RectTransform previewArea = Rect("Stage Preview Area", frame.rectTransform, 6, 6, 420, 212);
+        Image frame = Surface(Rect("Stage Preview Frame", _stagePanel, 389, 120, 216, 216), _button, Color.white);
+        RectTransform previewArea = Rect("Stage Preview Area", frame.rectTransform, 6, 6, 204, 204);
         Surface(previewArea, null, new Color32(220, 204, 174, 255));
-        _preview = Surface(Rect("Stage Preview Artwork", previewArea, 0, 0, 420, 212), null, Color.white);
-        _preview.preserveAspect = true;
+        previewArea.gameObject.AddComponent<RectMask2D>();
+        _preview = Surface(Rect("Stage Preview Artwork", previewArea, 0, 0, 204, 204), null, Color.white);
+        _preview.preserveAspect = false;
         _preview.rectTransform.anchorMin = _preview.rectTransform.anchorMax = Vector2.one * .5f;
         _preview.rectTransform.pivot = Vector2.one * .5f;
         _preview.rectTransform.anchoredPosition = Vector2.zero;
-        _stageName = Label(_stagePanel, "Selected Stage Name", 390, 350, 432, 35, 25, Ink, TextAlignmentOptions.MidlineLeft);
-        _stageDescription = Label(_stagePanel, "Selected Stage Description", 390, 389, 432, 47, 20, Muted, TextAlignmentOptions.TopLeft);
+        _stageDescription = Label(_stagePanel, "Selected Stage Description", 620, 126, 200, 75, 19, Ink, TextAlignmentOptions.TopLeft);
         _stageDescription.enableWordWrapping = true;
-        _conditionSurface = Surface(Rect("Stage Condition Frame", _stagePanel, 390, 439, 432, 32),
+        _stageRules = Label(_stagePanel, "Stage Menu Rules", 620, 204, 200, 138, 17, Muted, TextAlignmentOptions.TopLeft);
+        _stageRules.enableWordWrapping = true;
+        _stageGimmicks = Label(_stagePanel, "Stage Gimmicks", 390, 344, 432, 77, 20, Muted, TextAlignmentOptions.TopLeft);
+        _stageGimmicks.enableWordWrapping = true;
+        _conditionSurface = Surface(Rect("Stage Condition Frame", _stagePanel, 390, 429, 432, 32),
             _card, new Color32(255, 237, 192, 255));
-        _stageCondition = Label(_conditionSurface.rectTransform, "Stage Condition", 10, 0, 412, 32, 18, Ink, TextAlignmentOptions.MidlineLeft);
-        _stageHint = Label(_stagePanel, "Day Condition Hint", 220, 484, 386, 38, 17, Muted);
-        _stageHint.enableWordWrapping = true;
-        Button backButton = MakeButton(_stagePanel, "Back to Business Mode", 48, 479, 167, 53, _button, () => BackToBusinessMode(), out _);
+        _stageCondition = Label(_conditionSurface.rectTransform, "Stage Condition", 26, 0, 380, 32, 18, Ink, TextAlignmentOptions.MidlineLeft);
+        Button backButton = MakeButton(_stagePanel, "Back to Business Mode", 48, 468, 167, 53, _button, () => BackToBusinessMode(), out _);
         _backLabel = Label((RectTransform)backButton.transform, "Return Caption", 5, 0, 157, 53, 23, Ink);
-        _chooseButton = MakeButton(_stagePanel, "Finish Stage Selection", 612, 479, 209, 53, _gold, ChooseStage, out _chooseSurface);
+        _chooseButton = MakeButton(_stagePanel, "Finish Stage Selection", 612, 468, 209, 53, _gold, ChooseStage, out _chooseSurface);
         _chooseLabel = Label((RectTransform)_chooseButton.transform, "Choose Caption", 6, 0, 197, 53, 23, Ink);
 
         _stagePanel.gameObject.SetActive(false);
@@ -332,11 +335,6 @@ public sealed class CCafeMenuUI
                     _stages.Add(stage);
         }
 
-        int available = 0;
-        foreach (CTrickCafeStageView stage in _stages)
-            if (IsSelectable(stage)) available++;
-
-        _stageCount.text = string.Format(L("unlocked_count", "{0} / {1} 해금"), available, _stages.Count);
         _emptyLabel.gameObject.SetActive(_stages.Count == 0);
         if (_stages.Find(x => x.Id == _previewStageId) == null)
         {
@@ -353,10 +351,20 @@ public sealed class CCafeMenuUI
             RectTransform rect = (RectTransform)button.transform;
             Image icon = Surface(Rect("Stage Artwork", rect, 8, 5, 34, 34), null, Color.white);
             icon.preserveAspect = true;
-            TMP_Text name = Label(rect, "Stage Display Name", 47, 2, 168, 40, 19, Ink, TextAlignmentOptions.MidlineLeft);
-            TMP_Text status = Label(rect, "Stage Availability", 210, 2, 70, 40, 14, Muted, TextAlignmentOptions.MidlineRight);
+            TMP_Text name = Label(rect, "Stage Display Name", 47, 2, 198, 40, 19, Ink, TextAlignmentOptions.MidlineLeft);
+            Image lockImage = Surface(Rect("Stage Lock", rect, 259, 10, 24, 24), _lock, Locked);
+            lockImage.preserveAspect = true;
+            var stamp = Rect("Stage Clear Stamp", rect, 253, 4, 36, 36).gameObject.AddComponent<RawImage>();
+            stamp.texture = _stampAtlas;
+            stamp.uvRect = new Rect(5f / 6f, 2f / 3f, 1f / 6f, 1f / 3f);
+            stamp.color = new Color32(173, 88, 59, 255);
+            stamp.raycastTarget = false;
+            stamp.rectTransform.anchorMin = stamp.rectTransform.anchorMax = new Vector2(0f, .5f);
+            stamp.rectTransform.pivot = Vector2.one * .5f;
+            stamp.rectTransform.anchoredPosition = new Vector2(271f, 0f);
+            stamp.rectTransform.localEulerAngles = new Vector3(0, 0, -9f);
             name.text = (i + 1).ToString("00") + "  " + stage.Name;
-            _stageRows.Add(new StageRow { Surface = background, Icon = icon, Name = name, Status = status });
+            _stageRows.Add(new StageRow { Surface = background, Icon = icon, Name = name, Lock = lockImage, ClearStamp = stamp });
         }
 
         _rows.sizeDelta = new Vector2(RowWidth, Mathf.Max(0f, _stages.Count * RowHeight + Mathf.Max(0, _stages.Count - 1) * RowGap));
@@ -406,10 +414,8 @@ public sealed class CCafeMenuUI
             if (active) selected = stage;
             row.Surface.color = !ready ? active ? new Color32(236, 217, 183, 255) : LockedPaper : active ? SelectedPaper : Color.white;
             row.Name.color = ready ? Ink : Locked;
-            row.Status.color = !ready ? Locked : stage.IsCleared || active ? Green : Muted;
-            row.Status.text = !ready ? L("unlock_required", "Locked") :
-                stage.IsCleared ? L("cleared", "Cleared") :
-                active ? L("selected", "Selected") : L("available", "Available");
+            row.Lock.enabled = !ready && _lock != null;
+            row.ClearStamp.enabled = stage.IsCleared && _stampAtlas != null;
             row.Icon.sprite = stage.Icon ?? stage.Preview ?? (!ready ? _lock : null);
             row.Icon.enabled = row.Icon.sprite != null;
             row.Icon.color = !ready ? new Color32(173, 163, 149, 255) : Color.white;
@@ -418,19 +424,29 @@ public sealed class CCafeMenuUI
         bool canChoose = IsTrickUnlocked && IsSelectable(selected);
         _preview.sprite = selected?.Preview ?? selected?.Icon;
         _preview.enabled = _preview.sprite != null;
-        _previewStatus.text = selected == null ? string.Empty :
-            canChoose ? L("available", "Available") : L("unlock_required", "Locked");
-        _previewStatus.color = canChoose ? Green : Locked;
+        if (_preview.sprite != null)
+        {
+            Vector2 available = ((RectTransform)_preview.transform.parent).rect.size;
+            Vector2 artwork = _preview.sprite.rect.size;
+            float scale = Mathf.Max(available.x / artwork.x, available.y / artwork.y);
+            _preview.rectTransform.sizeDelta = artwork * scale;
+        }
         string condition = canChoose ? selected?.GoalDescription : selected?.UnlockDescription;
         _conditionSurface.gameObject.SetActive(!string.IsNullOrWhiteSpace(condition));
         _stageCondition.text = string.IsNullOrWhiteSpace(condition) ? string.Empty :
             (canChoose ? L("goal", "Goal") : L("unlock_condition", "Unlock condition")) + "  " + condition;
-        _stageName.text = selected?.Name ?? string.Empty;
+        _previewHeading.text = selected?.Name ?? L("stage_preview", "Stage Preview");
         _stageDescription.text = selected?.Description ?? string.Empty;
+        _stageRules.text = selected == null ? string.Empty :
+            "<b>" + L("allowed_menu", "Menu") + "</b>\n" +
+            (string.IsNullOrWhiteSpace(selected.MenuDescription) ? L("unrestricted_menu", "No restriction") : selected.MenuDescription) +
+            (selected.ExcludeSpecialGuests ? "\n" + L("no_special_guests", "No special guests") : string.Empty);
+        _stageGimmicks.text = string.IsNullOrWhiteSpace(selected?.GimmickDescription) ? string.Empty :
+            "<b>" + L("gimmicks", "Gimmicks") + "</b>\n" + selected.GimmickDescription;
         _chooseButton.interactable = canChoose;
         _chooseSurface.sprite = canChoose ? _gold : _button;
         _chooseSurface.color = canChoose ? Color.white : LockedPaper;
-        _chooseLabel.text = canChoose ? L("finish_selection", "선택 완료") : L("unlock_required", "해금 필요");
+        _chooseLabel.text = L("finish_selection", "선택 완료");
         _chooseLabel.color = canChoose ? Ink : Locked;
     }
 
@@ -444,7 +460,6 @@ public sealed class CCafeMenuUI
         _stageTitle.text = L("trick_cafe", "묘기카페");
         _listTitle.text = L("select_stage", "스테이지 선택");
         _previewHeading.text = L("stage_preview", "Stage Preview");
-        _stageHint.text = L("day_only", "조건은 이번 영업에만 적용돼요.");
         _backLabel.text = L("back", "뒤로");
         _emptyLabel.text = L("no_stages", "준비된 스테이지가 없어요.");
     }

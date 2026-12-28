@@ -285,7 +285,7 @@ public class CCustomerOrderManager : MonoBehaviour
 
     internal void SpawnResidentGuests()
     {
-        if (_customerFloor == null) return;
+        if (_customerFloor == null || CGameManager.Instance?.AllowsSpecialGuests == false) return;
 #if UNITY_EDITOR
         CGameManager manager = CGameManager.Instance;
         foreach (CCustomer customer in _customers)
@@ -334,7 +334,7 @@ public class CCustomerOrderManager : MonoBehaviour
         }
 
         _orderTimer = 0f;
-        bool specialTurn = _ordersIssuedInCycle == NormalOrdersPerCycle;
+        bool specialTurn = _ordersIssuedInCycle == NormalOrdersPerCycle && manager?.AllowsSpecialGuests != false;
         CCustomer customer;
         int orderIndex;
         bool tutorialOrder = tutorialDrinkId >= 0;
@@ -502,6 +502,7 @@ public class CCustomerOrderManager : MonoBehaviour
         orderIndex = -1;
         hasCraftableOrder = false;
         CGameManager manager = CGameManager.Instance;
+        if (special && manager?.AllowsSpecialGuests == false) return false;
         RefreshAvailableIngredients(manager);
 
         _eligibleCustomers.Clear();

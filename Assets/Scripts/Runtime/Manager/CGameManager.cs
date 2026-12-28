@@ -136,6 +136,21 @@ public class CGameManager : MonoBehaviour
     }
 
     // null은 일반 영업입니다. 상세 해금 규칙 및 유효한 ID 판단은 등록된 시스템이 담당합니다.
+    public bool AllowsSpecialGuests => _activeTrickCafe == null
+        || _activeTrickCafe.AllowsSpecialGuests(ActiveTrickCafeStageId);
+
+    internal HashSet<CDrinkSO> RestrictTrickCafeMenu(string stageId, HashSet<CDrinkSO> menu)
+    {
+        if (string.IsNullOrEmpty(stageId)) return menu;
+        IReadOnlyList<CDrinkSO> allowed = TrickCafe?.GetAllowedStageDrinks(stageId);
+        if (allowed == null || allowed.Count == 0) return menu;
+        // Keep the day/unlock filtering already performed by the order manager.
+        var restricted = menu != null ? new HashSet<CDrinkSO>(menu) : new HashSet<CDrinkSO>(allowed);
+        restricted.IntersectWith(allowed);
+        restricted.RemoveWhere(drink => drink == null || drink.SellPrice <= 0);
+        return restricted;
+    }
+
     public bool CanSelectTrickCafeStage(string stageId) => stageId == null
         || (!string.IsNullOrEmpty(stageId) && IsTrickCafeUnlocked && TrickCafe.CanSelectStage(stageId));
 
@@ -912,6 +927,8 @@ public class CGameManager : MonoBehaviour
     {
         if (BusinessState != EBusinessState.Closed || !CanSelectTrickCafeStage(stageId)) return false;
 
+        nextMenu = RestrictTrickCafeMenu(stageId, nextMenu);
+        if (nextMenu != null && nextMenu.Count == 0) return false;
         HashSet<CDrinkSO> previousMenu = _dailyMenu;
         int previousOrders = ServedOrders;
         int previousRevenue = DailyRevenue;

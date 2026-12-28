@@ -25,7 +25,9 @@ public sealed class TrickCafePlacement
     public float RotationY => _rotationY;
     public Vector2 ExitLocalXZ => _exitLocalXZ;                 // [추가] 다른 스크립트가 출구 좌표를 읽도록 허용
     public string CurtainSlotId => _curtainSlotId;              // [추가] 장막 대상 기계 ID
+    [SerializeField] private bool _infiniteDurability;
     public int Durability => _durability;
+    public bool InfiniteDurability => _infiniteDurability;
 
     /// <summary>
     /// Inspector에서 설정한 값이 유효한지 검사
@@ -45,6 +47,9 @@ public sealed class TrickCafePlacement
         }
 
         // [기존 유지] 반사거울은 기존 설정을 사용합니다.
+        // Unlimited durability is a solid-wall option only.
+        if (_infiniteDurability)
+            return _prefab is CTrickCafeObstacle solid && solid.Kind == CTrickCafeObstacle.Mode.Solid;
         if (_prefab is CTrickCafeMirror) return true;
 
         // [25일 추가] 새 프리팹은 자체 규칙으로 검사합니다.

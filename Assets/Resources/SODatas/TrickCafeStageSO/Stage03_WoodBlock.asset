@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 216f341a929d7d24bb22d66f3118ae3d, type: 3}
+  m_Name: Stage03_WoodBlock
+  m_EditorClassIdentifier: 
+  _stageId: reflection_block_01
+  _nameKey: ui.trickcafe.stage.wood.name
+  _descriptionKey: ui.trickcafe.stage.wood.description
+  _gimmickDescription: "\uBC18\uC0AC\uBCBD - \uBCBD\uCC98\uB7FC \uCEF5\uC744 \uBC18\uC0AC\uD574\uC694."
+  _allowedDrinks: []
+  _excludeSpecialGuests: 0
+  _fallbackName: "\uB098\uBB34\uD1A0\uB9C9\uACFC \uD568\uAED8"
+  _fallbackDescription: "\uAC00\uC6B4\uB370\uB85C \uBC14\uB85C \uBCF4\uB0BC \uC218\uB294
+    \uC5C6\uC744 \uAC70\uC5D0\uC694. \uC5B4\uB5BB\uAC8C \uBC30\uCE58\uD574\uBCFC\uB798\uC694?"
+  _icon: {fileID: 21300000, guid: 2aa4f877353b45cca01944f5cae6d7f0, type: 3}
+  _preview: {fileID: 21300000, guid: 2d5f305692194cf892e59052b51d5420, type: 3}
+  _requiredServings: 10
+  _requiredStageIds:
+  - cafe_core_01
+  _placements:
+  - _placementId: center_wall
+    _prefab: {fileID: 6457565281923729748, guid: e701f4693db3024479322f4eceb6da72, type: 3}
+    _localXZ: {x: 0, y: 0}
+    _rotationY: 0
+    _exitLocalXZ: {x: 0, y: 0}
+    _curtainSlotId: 
+    _durability: 3
+    _infiniteDurability: 1
+  _isReady: 1
