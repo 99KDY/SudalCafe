@@ -292,6 +292,11 @@ public sealed class CCustomerFloor : MonoBehaviour
         return customer;
     }
 
+    internal void OrderTimedOut(CCustomer customer)
+    {
+        if (_visits.TryGetValue(customer, out Visit visit)) StartLeaving(visit);
+    }
+
     public void Served(CCustomer customer, CDrinkSO drink)
     {
         if (!_visits.TryGetValue(customer, out Visit visit)) return;

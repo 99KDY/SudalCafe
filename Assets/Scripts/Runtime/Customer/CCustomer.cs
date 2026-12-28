@@ -175,6 +175,13 @@ public class CCustomer : MonoBehaviour
     }
 
     /// <summary>영업이 끝난 직후 홀에 남을 손님인지 판단합니다.</summary>
+    internal void CancelTimedOutOrder()
+    {
+        CancelOrder();
+        // This visit ended without service; the guest does not remain after closing.
+        _visitedToday = false;
+    }
+
     public bool CanStayAfterClosing()
     {
         return _visitedToday && CanVisitAsResident;

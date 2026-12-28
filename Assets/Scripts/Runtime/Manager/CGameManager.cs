@@ -229,6 +229,15 @@ public class CGameManager : MonoBehaviour
 
     public float CustomerOrderInterval => VisitInterval(GetUpgradeLevel(ECafeUpgrade.Advertising),
         IsFeverActive ? GetUpgradeLevel(ECafeUpgrade.Fever) : 0);
+    // Only the portion of an order's elapsed time inside the fever interval is halved.
+    internal double GetOrderPatienceDelta(double from, double to)
+    {
+        double elapsed = System.Math.Max(0d, to - from);
+        double feverOverlap = System.Math.Max(0d,
+            System.Math.Min(to, _feverDeadline) - System.Math.Max(from, FeverStartedAt));
+        return elapsed - feverOverlap * 0.5d;
+    }
+
     public float CupLaunchSpeedMultiplier => IsFeverActive ? 1f + FeverSettings.CupSpeedBonusPercent / 100f : 1f;
 
     public float PreparationTimeLeft => BusinessState == EBusinessState.Preparing ? TimeLeft(_preparationDeadline) : 0f;
@@ -937,11 +946,16 @@ public class CGameManager : MonoBehaviour
     }
 
     public void RecordServedOrder(int sellPrice, int drinkId, bool minimumBounce = false)
+        => RecordServedOrder(sellPrice, drinkId, minimumBounce, 100);
+
+    internal void RecordServedOrder(int sellPrice, int drinkId, bool minimumBounce, int rewardPercent)
     {
         if (!CanServeOrders || (IsWaitingForTutorialServe && drinkId != TutorialDrinkId)) return;
         bool tutorialServe = IsWaitingForTutorialServe;
         bool feverActive = IsFeverActive;
-        int reward = GetEffectiveSellPrice(sellPrice) + (feverActive ? FeverTip : 0);
+        // Apply patience to the upgraded sell price. Fever tips remain independent.
+        long adjustedPrice = ((long)GetEffectiveSellPrice(sellPrice) * (tutorialServe ? 100 : rewardPercent) + 99L) / 100L;
+        int reward = (int)System.Math.Min(int.MaxValue, adjustedPrice + (feverActive ? FeverTip : 0));
         DailyRevenue += reward;
         Balance += reward;
         ServedOrders++;

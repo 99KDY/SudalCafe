@@ -30,6 +30,10 @@ public class CCustomerOrderManager : MonoBehaviour
     private readonly List<CCustomer> _customers = new List<CCustomer>();
     private readonly Image[] _orderCards = new Image[MaxOrders];
     private readonly Image[] _customerFaces = new Image[MaxOrders];
+    private readonly COrderPatienceGauge[] _patienceGauges = new COrderPatienceGauge[MaxOrders];
+    private readonly double[] _orderPatienceUpdatedAt = new double[MaxOrders];
+    private readonly double[] _orderPatienceElapsed = new double[MaxOrders];
+    private readonly bool[] _tutorialOrders = new bool[MaxOrders];
     private readonly TextMeshProUGUI[] _customerNames = new TextMeshProUGUI[MaxOrders];
     private readonly TextMeshProUGUI[] _orderLabels = new TextMeshProUGUI[MaxOrders];
     private readonly HashSet<CIngredientSO> _availableIngredients = new HashSet<CIngredientSO>();
@@ -162,8 +166,17 @@ public class CCustomerOrderManager : MonoBehaviour
             _orderLabels[i] = card.transform.GetChild(labelIndex).GetComponent<TextMeshProUGUI>();
         }
 
+        Sprite ring = Resources.Load<Sprite>("Icon/Patience/Ring");
+        Sprite[] expressions =
+        {
+            Resources.Load<Sprite>("Icon/Patience/Happy"),
+            Resources.Load<Sprite>("Icon/Patience/Neutral"),
+            Resources.Load<Sprite>("Icon/Patience/Upset")
+        };
         for (int i = 0; i < MaxOrders; i++)
         {
+            _patienceGauges[i] = new COrderPatienceGauge(_orderCards[i].rectTransform, ring, expressions);
+            _orderPatienceUpdatedAt[i] = -1d;
             Image face = new GameObject("Customer Face", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
             face.transform.SetParent(_orderCards[i].transform, false);
             face.preserveAspect = true;
@@ -299,6 +312,7 @@ public class CCustomerOrderManager : MonoBehaviour
         }
 
         CGameManager manager = CGameManager.Instance;
+        if (manager == null || manager.CanServeOrders) UpdatePatience();
         if (manager != null && !manager.IsTakingOrders)
         {
             if (manager.IsClosing && System.Array.TrueForAll(_orders, order => order == null))
@@ -337,6 +351,9 @@ public class CCustomerOrderManager : MonoBehaviour
             _ordersIssuedInCycle = (_ordersIssuedInCycle + 1) % (NormalOrdersPerCycle + 1);
 
         _orders[emptyIndex] = customer;
+        _tutorialOrders[emptyIndex] = tutorialOrder;
+        _orderPatienceUpdatedAt[emptyIndex] = -1d;
+        _orderPatienceElapsed[emptyIndex] = 0d;
         string customerName = customer.CustomerData.CustomerName;
         string speech = customer.CustomerData.GetOrderSpeech(order);
         TextMeshProUGUI nameLabel = _customerNames[emptyIndex];
@@ -404,6 +421,7 @@ public class CCustomerOrderManager : MonoBehaviour
             rect.localScale = new Vector3(-1f, 1f, 1f);
             if (_customerNames[i] != null) _customerNames[i].rectTransform.localScale = rect.localScale;
             _orderLabels[i].rectTransform.localScale = rect.localScale;
+            _patienceGauges[i].SetMirrored(true);
             if (_customerFaces[i].rectTransform.localScale.x > 0f)
                 LayoutFace(_customerFaces[i], true);
         }
@@ -425,7 +443,56 @@ public class CCustomerOrderManager : MonoBehaviour
         face.sprite = _orders[index]?.CustomerData.FaceIcon;
         face.gameObject.SetActive(face.sprite != null);
         _orderCards[index].gameObject.SetActive(true);
+        _orderPatienceUpdatedAt[index] = Time.timeAsDouble;
+        _orderPatienceElapsed[index] = 0d;
+        if (_tutorialOrders[index]) _patienceGauges[index].Hide();
+        else _patienceGauges[index].Show();
         CSoundManager.Instance?.PlaySE(EEffectSound.OrderAppear);
+    }
+
+    private void UpdatePatience()
+    {
+        double now = Time.timeAsDouble;
+        for (int i = 0; i < MaxOrders; i++)
+        {
+            if (_orders[i] == null || _tutorialOrders[i] || _orderPatienceUpdatedAt[i] < 0d) continue;
+            double elapsed = AccumulatePatience(i, now);
+            if (elapsed >= COrderPatienceGauge.TimeoutSeconds) ExpireOrder(i);
+            else _patienceGauges[i].Update(elapsed);
+        }
+    }
+
+    private double AccumulatePatience(int index, double now)
+    {
+        double previous = _orderPatienceUpdatedAt[index];
+        if (!_tutorialOrders[index] && previous >= 0d)
+        {
+            CGameManager manager = CGameManager.Instance;
+            _orderPatienceElapsed[index] += manager != null
+                ? manager.GetOrderPatienceDelta(previous, now) : System.Math.Max(0d, now - previous);
+        }
+        _orderPatienceUpdatedAt[index] = now;
+        return _orderPatienceElapsed[index];
+    }
+
+    private void ExpireOrder(int index)
+    {
+        CCustomer customer = _orders[index];
+        if (customer == null) return;
+        customer.CancelTimedOutOrder();
+        if (_highlightedIndex == index) ClearHighlight();
+        ClearOrderSlot(index);
+        _customerFloor?.OrderTimedOut(customer);
+    }
+
+    private void ClearOrderSlot(int index)
+    {
+        _orders[index] = null;
+        _orderPatienceUpdatedAt[index] = -1d;
+        _orderPatienceElapsed[index] = 0d;
+        _tutorialOrders[index] = false;
+        _patienceGauges[index]?.Hide();
+        if (_orderCards[index] != null) _orderCards[index].gameObject.SetActive(false);
     }
 
     private bool TryPickOrder(bool special, out CCustomer customer, out int orderIndex,
@@ -585,7 +652,15 @@ public class CCustomerOrderManager : MonoBehaviour
 
         int servedIndex = _highlightedIndex;
         CCustomer customer = _orders[servedIndex];
-        if (customer == null || customer.CurrentOrder == null || drink == null) return false;
+        if (customer == null || customer.CurrentOrder == null || drink == null
+            || _orderPatienceUpdatedAt[servedIndex] < 0d) return false;
+        double elapsed = AccumulatePatience(servedIndex, Time.timeAsDouble);
+        if (!_tutorialOrders[servedIndex] && elapsed >= COrderPatienceGauge.TimeoutSeconds)
+        {
+            ExpireOrder(servedIndex);
+            return false;
+        }
+        int rewardPercent = _tutorialOrders[servedIndex] ? 100 : COrderPatienceGauge.RewardPercent(elapsed);
         if (!customer.TryServe(drink))
         {
             CSoundManager.Instance?.PlaySE(EEffectSound.ServeRejected);
@@ -593,10 +668,9 @@ public class CCustomerOrderManager : MonoBehaviour
         }
 
         ClearHighlight();
-        _orders[servedIndex] = null;
-        _orderCards[servedIndex].gameObject.SetActive(false);
+        ClearOrderSlot(servedIndex);
         CSoundManager.Instance?.PlaySE(EEffectSound.ServeSuccess);
-        manager?.RecordServedOrder(drink.SellPrice, drink.Id, drink.IsMinimumBounce(bounceCount));
+        manager?.RecordServedOrder(drink.SellPrice, drink.Id, drink.IsMinimumBounce(bounceCount), rewardPercent);
         _customerFloor?.Served(customer, drink);
         return true;
     }
@@ -609,8 +683,7 @@ public class CCustomerOrderManager : MonoBehaviour
         for (int i = 0; i < MaxOrders; i++)
         {
             if (_orders[i] != null) _orders[i].CancelOrder();
-            _orders[i] = null;
-            if (_orderCards[i] != null) _orderCards[i].gameObject.SetActive(false);
+            ClearOrderSlot(i);
         }
     }
 
