@@ -11,9 +11,11 @@ internal class CWindowCulling
     private readonly Plane[] _planes = new Plane[6];
     private Vector3 _eye;
 
-    internal CWindowCulling(Transform exterior, Transform room, Material glass, Material entrance)
+    internal CWindowCulling(Transform exterior, Transform room, Material glass,
+        Material entrance, Renderer entranceFrame)
     {
         _exterior = exterior.GetComponentsInChildren<Renderer>(true);
+        _entrance = entranceFrame;
         var materials = new List<Material>();
 
         foreach (MeshRenderer target in room.GetComponentsInChildren<MeshRenderer>(true))
@@ -22,7 +24,7 @@ internal class CWindowCulling
 
             if (materials.Contains(glass)) _windows.Add(target);
 
-            if (entrance != null && materials.Contains(entrance)) _entrance = target;
+            if (entranceFrame == null && entrance != null && materials.Contains(entrance)) _entrance = target;
         }
     }
 
