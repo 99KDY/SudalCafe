@@ -93,6 +93,32 @@ public class CCustomerActor : MonoBehaviour
     private void Awake() => CMobileGuestShadow.Install(transform);
 #endif
 
+    internal void SetDrinkChairPose(Pose pose, float floorY, bool seated)
+    {
+        // The position and pose must change together, without an airborne seated blend.
+        SetDrinking(seated);
+        if (_animator != null)
+        {
+            int state = Animator.StringToHash(_animator.GetLayerName(0) + (seated ? ".DrinkIdle" : ".Idle"));
+            if (_animator.HasState(0, state))
+            {
+                _animator.Play(state, 0, 0f);
+                _animator.Update(0f);
+            }
+        }
+        transform.SetPositionAndRotation(pose.position, pose.rotation);
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+        // The blob shadow represents the floor, not the elevated seated actor.
+        Transform shadow = transform.Find("Mobile Foot Shadow");
+        if (shadow != null)
+        {
+            Vector3 position = shadow.position;
+            position.y = floorY + 0.016f * transform.lossyScale.y;
+            shadow.position = position;
+        }
+#endif
+    }
+
     public bool WalkTo(Vector3 target, float distance)
     {
         StopPerformance();

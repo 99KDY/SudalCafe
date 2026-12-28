@@ -64,6 +64,8 @@ public class CCustomerSO : ScriptableObject
     [SerializeField] private Color _mainColor = new Color32(238, 217, 181, 255);
     [FormerlySerializedAs("_customerPrefab")]
     [SerializeField] private CCustomerActor _actorPrefab;
+    [Tooltip("Local position correction when playing the seated drink animation on a dining chair.")]
+    [SerializeField] private Vector3 _drinkSeatOffset;
     [SerializeField] private Sprite _faceIcon;
     [Tooltip("호감도를 채워 단골이 될 수 있는 특별 손님입니다.")]
     [SerializeField] private bool _isSpecialCustomer;
@@ -107,6 +109,7 @@ public class CCustomerSO : ScriptableObject
     public string Species => CLocale.Get($"customer.{Math.Abs(_customerID)}.species", _species);
     public Color MainColor => _mainColor;
     public CCustomerActor ActorPrefab => _actorPrefab;
+    public Vector3 DrinkSeatOffset => _drinkSeatOffset;
     public CCustomerActor PerformancePrefab => _performancePrefab;
     public Sprite FaceIcon => _faceIcon;
     public bool IsSpecialCustomer => _isSpecialCustomer;
