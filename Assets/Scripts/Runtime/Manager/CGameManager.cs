@@ -49,7 +49,7 @@ public class CGameManager : MonoBehaviour
     public const EMachineAvailable OpeningMachines = EMachineAvailable.Coffee | EMachineAvailable.Water;
     public const int ExtraMachinePrice = 100;
     public const int MachineUpgradePrice = 50;
-    public const int MachinePurchaseLimit = 5;
+    public const int MachinePurchaseLimit = 2;
     public const int StartingBalance = 10_000; // 테스트용 시작 자금
 
     [SerializeField] private EMachineAvailable _availableMachine = EMachineAvailable.None;

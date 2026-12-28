@@ -76,9 +76,9 @@ MonoBehaviour:
     - _price: 40
       _effectValue: 2
     - _price: 90
-      _effectValue: 4
+      _effectValue: 3
     - _price: 180
-      _effectValue: 10
+      _effectValue: 4
   - _kind: 4
     _displayName: "\uD310\uB9E4\uAC00 \uC99D\uAC00"
     _description: "\uBAA8\uB4E0 \uC74C\uB8CC\uC758 \uAE30\uBCF8 \uD310\uB9E4\uAC00\uAC00
