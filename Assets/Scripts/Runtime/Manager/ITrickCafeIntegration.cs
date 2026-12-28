@@ -12,6 +12,8 @@ public interface ITrickCafeIntegration
 
     // A locked, unknown, or currently unavailable stage must return false.
     bool CanSelectStage(string stageId);
+    IReadOnlyList<CDrinkSO> GetAllowedStageDrinks(string stageId);
+    bool AllowsSpecialGuests(string stageId);
 
     // One call per confirmed challenge day; never called for ordinary business.
     void BeginDay(string stageId);
@@ -26,6 +28,9 @@ public sealed class CTrickCafeStageView
     public string Id { get; }
     public string Name { get; }
     public string Description { get; }
+    public string GimmickDescription { get; }
+    public string MenuDescription { get; }
+    public bool ExcludeSpecialGuests { get; }
     public bool IsUnlocked { get; }
     public Sprite Icon { get; }
     public Sprite Preview { get; }
@@ -35,11 +40,15 @@ public sealed class CTrickCafeStageView
 
     public CTrickCafeStageView(string id, string name, string description, bool isUnlocked,
         Sprite icon = null, Sprite preview = null, bool isCleared = false,
-        string goalDescription = null, string unlockDescription = null)
+        string goalDescription = null, string unlockDescription = null, string gimmickDescription = null,
+        string menuDescription = null, bool excludeSpecialGuests = false)
     {
         Id = id;
         Name = name;
         Description = description;
+        GimmickDescription = gimmickDescription;
+        MenuDescription = menuDescription;
+        ExcludeSpecialGuests = excludeSpecialGuests;
         IsUnlocked = isUnlocked;
         Icon = icon;
         Preview = preview;

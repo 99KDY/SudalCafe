@@ -7026,6 +7026,56 @@ MeshRenderer:
   m_CorrespondingSourceObject: {fileID: 7820143147151567191, guid: 793ae46e0bd843649bc3ad4e2bab456c, type: 3}
   m_PrefabInstance: {fileID: 1806775671}
   m_PrefabAsset: {fileID: 0}
+--- !u!1 &1809148188
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1809148190}
+  - component: {fileID: 1809148189}
+  m_Layer: 0
+  m_Name: TrickCafeRoot
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1809148189
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1809148188}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0cc7acb2134fc864c954e852e17ad8e2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  _stages:
+  - {fileID: 11400000, guid: f93c58abda9e7ab4ca2ae283ded4d98c, type: 2}
+  - {fileID: 11400000, guid: 2b90648d66bfc314cb3cfd03af3ddb23, type: 2}
+  - {fileID: 11400000, guid: 48d6f0cd57918aa46b599bcf12ea00ce, type: 2}
+  _poolRoot: {fileID: 1809148190}
+  _shootingManager: {fileID: 2076140263}
+--- !u!4 &1809148190
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1809148188}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0.0095, y: 1.0492134, z: 0.00325}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1820672124
 GameObject:
   m_ObjectHideFlags: 0
@@ -9196,3 +9246,4 @@ SceneRoots:
   - {fileID: 1927546801}
   - {fileID: 1908878002}
   - {fileID: 1956619478}
+  - {fileID: 1809148190}

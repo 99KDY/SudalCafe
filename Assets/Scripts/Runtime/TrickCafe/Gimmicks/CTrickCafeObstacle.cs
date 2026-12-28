@@ -38,6 +38,6 @@ public sealed class CTrickCafeObstacle : CTrickCafeGimmick
     protected override void RefreshVisual()
     {
         if (_durabilityLabel != null)
-            _durabilityLabel.text = RemainingDurability.ToString();
+            _durabilityLabel.text = InfiniteDurability ? "\u221E" : RemainingDurability.ToString();
     }
 }

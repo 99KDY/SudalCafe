@@ -112,6 +112,11 @@ public sealed class CTrickCafeManager : MonoBehaviour, ITrickCafeIntegration
                 string name = CLocale.Get(stage.NameKey, stage.FallbackName);
 
                 string description = CLocale.Get(stage.DescriptionKey, stage.FallbackDescription);
+                string gimmickDescription = CLocale.Translate(stage.GimmickDescription);
+                var drinkNames = new List<string>();
+                foreach (CDrinkSO drink in stage.AllowedDrinks)
+                    if (drink != null) drinkNames.Add(drink.DisplayName);
+                string menuDescription = drinkNames.Count == 0 ? null : string.Join("\n", drinkNames);
 
                 string goal = string.Format(CLocale.Get("trickcafe.goal.servings", "음료 {0}잔 서빙"), stage.RequiredServings);
 
@@ -147,7 +152,10 @@ public sealed class CTrickCafeManager : MonoBehaviour, ITrickCafeIntegration
                         _registeredOwner != null
                         && _registeredOwner.IsTrickStageCleared(stage.StageId),
                         goalDescription: goal,
-                        unlockDescription: unlockDescription
+                        unlockDescription: unlockDescription,
+                        gimmickDescription: gimmickDescription,
+                        menuDescription: menuDescription,
+                        excludeSpecialGuests: stage.ExcludeSpecialGuests
                     ));
             }
 
@@ -267,13 +275,18 @@ public sealed class CTrickCafeManager : MonoBehaviour, ITrickCafeIntegration
             if (stage.RequiredServings < 1 || stage.RequiredStageIds == null || stage.Placements == null)
                 return CatalogError($"잘못된 스테이지 설정: {id}");
 
+            if (stage.AllowedDrinks == null) return CatalogError($"Missing allowed-drink list: {id}");
+            var allowed = new HashSet<CDrinkSO>();
+            foreach (CDrinkSO drink in stage.AllowedDrinks)
+                if (drink == null || drink.SellPrice <= 0 || !allowed.Add(drink))
+                    return CatalogError($"Invalid or duplicate allowed drink: {id}");
             _stageMap.Add(id, stage);
 
             // 미완성 스테이지는 목록에 남기되 선택할 수 없습니다.
             if (!stage.IsReady)
                 continue;
 
-            if (stage.Placements.Count == 0)
+            if (stage.Placements.Count == 0 && stage.AllowedDrinks.Count == 0 && !stage.ExcludeSpecialGuests)
                 return CatalogError($"기믹 배치 없음: {id}");
 
             var placementIds = new HashSet<string>(StringComparer.Ordinal);
@@ -378,6 +391,14 @@ public sealed class CTrickCafeManager : MonoBehaviour, ITrickCafeIntegration
 
         return true;
     }
+
+    public IReadOnlyList<CDrinkSO> GetAllowedStageDrinks(string stageId)
+        => !string.IsNullOrEmpty(stageId) && _stageMap.TryGetValue(stageId, out CTrickCafeStageSO stage)
+            ? stage.AllowedDrinks : null;
+
+    public bool AllowsSpecialGuests(string stageId)
+        => string.IsNullOrEmpty(stageId) || !_stageMap.TryGetValue(stageId, out CTrickCafeStageSO stage)
+            || !stage.ExcludeSpecialGuests;
 
     public bool CanSelectStage(string stageId)
     {
@@ -593,7 +614,7 @@ public sealed class CTrickCafeManager : MonoBehaviour, ITrickCafeIntegration
 
     public void ConsumePreviewHit(CTrickCafeGimmick g)
     {
-        if (g != null && _previewDurability.TryGetValue(g, out int left) && left > 0)
+        if (g != null && !g.InfiniteDurability && _previewDurability.TryGetValue(g, out int left) && left > 0)
             _previewDurability[g] = left - 1;
     }
 

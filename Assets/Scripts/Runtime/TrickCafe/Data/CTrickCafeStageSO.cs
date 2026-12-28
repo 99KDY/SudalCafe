@@ -12,6 +12,10 @@ public sealed class CTrickCafeStageSO : ScriptableObject
     [SerializeField] private string _stageId;               // 세이브에서도 사용하므로 출시 후 변경하지 않는다.
     [SerializeField] private string _nameKey;               // 기존 CLocale에서 사용할 번역 키
     [SerializeField] private string _descriptionKey;
+    [SerializeField, TextArea(2, 5)] private string _gimmickDescription;
+    [Header("Stage customer and menu rules")]
+    [SerializeField] private List<CDrinkSO> _allowedDrinks = new();
+    [SerializeField] private bool _excludeSpecialGuests;
 
     // 번역 키를 찾지 못했을 때 표시할 기본 문구.
     [SerializeField] private string _fallbackName = "반사 블록";
@@ -36,6 +40,9 @@ public sealed class CTrickCafeStageSO : ScriptableObject
     public string StageId => _stageId;
     public string NameKey => _nameKey;
     public string DescriptionKey => _descriptionKey;
+    public string GimmickDescription => _gimmickDescription;
+    public IReadOnlyList<CDrinkSO> AllowedDrinks => _allowedDrinks;
+    public bool ExcludeSpecialGuests => _excludeSpecialGuests;
     public string FallbackName => _fallbackName;
     public string FallbackDescription => _fallbackDescription;
 

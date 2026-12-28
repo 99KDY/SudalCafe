@@ -855,6 +855,7 @@ public class CCafeOtter : MonoBehaviour
                 menu.RemoveWhere(drink => drink == null || drink.SellPrice <= 0);
             }
 
+            menu = manager.RestrictTrickCafeMenu(stageId, menu);
             if (menu == null || menu.Count == 0)
             {
                 _businessUI.Menu.ShowMessage(CLocale.Get("ui.business.no_craftable_drinks",
