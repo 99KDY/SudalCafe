@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
@@ -22,6 +23,8 @@ internal sealed class CCafeFurniturePlacement
     private const float GramophonePromptHeight = 1.48f;
     private Transform _placedGramophone;
     private readonly HashSet<string> _hiddenInstruments = new HashSet<string>();
+    private readonly Dictionary<Renderer, (bool ForcedOff, ShadowCastingMode ShadowMode)> _hiddenInstrumentRenderers =
+        new Dictionary<Renderer, (bool, ShadowCastingMode)>();
     private bool _musicMenuOpen;
     private EBackgroundSound? _gramophoneShopPhase;
     private readonly GameObject _tools;
@@ -849,12 +852,26 @@ internal sealed class CCafeFurniturePlacement
             if (mount.name == item.Name) SetModelVisualHidden(mount.gameObject, hidden);
     }
 
-    private static void SetModelVisualHidden(GameObject mount, bool hidden)
+    private void SetModelVisualHidden(GameObject mount, bool hidden)
     {
         // Keep the placement root, collision, and friend anchor intact.
         if (mount.transform.childCount == 0) return;
         foreach (Renderer renderer in mount.transform.GetChild(0).GetComponentsInChildren<Renderer>(true))
-            renderer.forceRenderingOff = hidden;
+        {
+            if (hidden)
+            {
+                if (!_hiddenInstrumentRenderers.ContainsKey(renderer))
+                    _hiddenInstrumentRenderers.Add(renderer, (renderer.forceRenderingOff, renderer.shadowCastingMode));
+                renderer.forceRenderingOff = true;
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+            }
+            else if (_hiddenInstrumentRenderers.TryGetValue(renderer, out var original))
+            {
+                renderer.forceRenderingOff = original.ForcedOff;
+                renderer.shadowCastingMode = original.ShadowMode;
+                _hiddenInstrumentRenderers.Remove(renderer);
+            }
+        }
     }
 
     private void RefreshPlaced()
@@ -864,6 +881,8 @@ internal sealed class CCafeFurniturePlacement
         {
             GameObject child = _placed.transform.GetChild(i).gameObject;
             if (child == _guides.gameObject || child == _ghost) continue;
+            // Discard saved renderer states before replacing the old mount.
+            SetModelVisualHidden(child, false);
             child.SetActive(false);
             Object.Destroy(child);
         }
