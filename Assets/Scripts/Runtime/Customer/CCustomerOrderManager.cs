@@ -225,16 +225,31 @@ public class CCustomerOrderManager : MonoBehaviour
         }
     }
 
+    // The saved regular flag is permanent, even if a friend's furniture is later stored.
+    private int GetRegularGuestUnlockLimit(CGameManager manager)
+    {
+        if (manager?.UsesStoryProgression != true) return int.MaxValue;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (manager.IsDebugDayTwelveMode) return int.MaxValue;
+#endif
+        int count = 0;
+        foreach (CCustomer customer in _customers)
+            if (customer.CustomerData.IsSpecialCustomer
+                && CCustomerProgressStore.IsRegular(customer.CustomerData.CustomerID)) count++;
+        return count;
+    }
+
     public bool HasCraftableRegularOrder(HashSet<CDrinkSO> menu)
     {
         EnsureCustomersLoaded();
         CGameManager manager = CGameManager.Instance;
         RefreshAvailableIngredients(manager);
+        int regularLimit = GetRegularGuestUnlockLimit(manager);
 
         // 영업 첫 주문은 일반 손님이라, 특별 손님 메뉴만 골랐으면 첫 주문이 들어오지 않음
         foreach (CCustomer customer in _customers)
         {
-            if (customer.CustomerData.IsSpecialCustomer) continue;
+            if (customer.CustomerData.IsSpecialCustomer || customer.CustomerData.RequiredRegularCount > regularLimit) continue;
             foreach (CustomerDialogueData order in customer.CustomerData.Orders)
             {
                 CDrinkSO drink = order?.CustomerOrder;
@@ -425,10 +440,12 @@ public class CCustomerOrderManager : MonoBehaviour
         _eligibleCustomers.Clear();
         _eligibleMenuIndices.Clear();
         int priorityFriendId = special ? FindPriorityFriendId() : -1;
+        int regularLimit = special ? int.MaxValue : GetRegularGuestUnlockLimit(manager);
         int totalWeight = 0;
         foreach (CCustomer candidate in _customers)
         {
-            if (candidate.CustomerData.IsSpecialCustomer != special) continue;
+            if (candidate.CustomerData.IsSpecialCustomer != special
+                || (!special && candidate.CustomerData.RequiredRegularCount > regularLimit)) continue;
 
             // 카드에 올라간 손님은 주문 상태와 카드가 함께 정리될 때까지 기다림.
             bool hasActiveOrder = candidate.CurrentOrder != null || System.Array.IndexOf(_orders, candidate) >= 0;

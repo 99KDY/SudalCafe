@@ -19,9 +19,8 @@ MonoBehaviour:
   _actorPrefab: {fileID: 2896051896871950609, guid: 7ff106bd10ee73d4b95dd5e009a31c04, type: 3}
   _faceIcon: {fileID: 21300000, guid: 3f80b1bd1f6520d41b61a78d87b46ec8, type: 3}
   _isSpecialCustomer: 0
+  _requiredRegularCount: 2
   _customerLists:
-  - _customerDialogue: 
-    _customerOrder: {fileID: 11400000, guid: 072064bf6ce595f459e17c352c86d24e, type: 2}
   - _customerDialogue: 
     _customerOrder: {fileID: 11400000, guid: 6b3d39b6d7bd01844b872c7d752bd581, type: 2}
   - _customerDialogue: 
@@ -35,8 +34,8 @@ MonoBehaviour:
     _customerOrder: {fileID: 11400000, guid: 18b8546863364091af394cbe0cfbe738, type: 2}
   - _customerDialogue: 
     _customerOrder: {fileID: 11400000, guid: 2293e890149859f48aed747f978ba271, type: 2}
-  - _customerDialogue: 
-    _customerOrder: {fileID: 11400000, guid: 3774656e507a48149cd0359086309463, type: 2}
+  - _customerDialogue:
+    _customerOrder: {fileID: 11400000, guid: cfe7e397529bdb9448d2a935b83498ba, type: 2}
   _requiredAffinity: 2
   _preferredFurnitureId: 
   _firstAfterHoursDialogue: 

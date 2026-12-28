@@ -69,6 +69,7 @@ public class CCustomerSO : ScriptableObject
     [SerializeField] private Sprite _faceIcon;
     [Tooltip("호감도를 채워 단골이 될 수 있는 특별 손님입니다.")]
     [SerializeField] private bool _isSpecialCustomer;
+    [SerializeField, Min(0)] private int _requiredRegularCount;
 
     [Header("손님 대사와 메뉴 주문")]
     [SerializeField] private List<CustomerDialogueData> _customerLists = new List<CustomerDialogueData>();
@@ -113,6 +114,7 @@ public class CCustomerSO : ScriptableObject
     public CCustomerActor PerformancePrefab => _performancePrefab;
     public Sprite FaceIcon => _faceIcon;
     public bool IsSpecialCustomer => _isSpecialCustomer;
+    public int RequiredRegularCount => Mathf.Max(0, _requiredRegularCount);
     public int RequiredAffinity => Mathf.Max(0, _requiredAffinity);
     public string PreferredFurnitureId => _preferredFurnitureId;
     public IReadOnlyList<CustomerDialogueData> Orders => _customerLists;
