@@ -55,6 +55,7 @@ public sealed class CCustomerFloor : MonoBehaviour
         public Pose DrinkPose;
         public bool HasDrinkPose;
         public bool DrinkStarted;
+        public Pose? DrinkChair;
         public readonly Queue<Vector3> Route = new Queue<Vector3>();
     }
 
@@ -311,8 +312,12 @@ public sealed class CCustomerFloor : MonoBehaviour
         visit.Route.Enqueue(visit.RoamSpot);
         bool hadReservedPose = visit.HasDrinkPose;
         Pose reservedPose = visit.DrinkPose;
-        visit.HasDrinkPose = TryFindDrinkPose(visit, out visit.DrinkPose)
-            || TryFindFallbackDrinkPose(visit, out visit.DrinkPose);
+        visit.DrinkChair = null;
+        // Special guests have seated drink animations. Reserve a real chair first.
+        visit.HasDrinkPose = TryFindDrinkChair(visit, customer.CustomerData.DrinkSeatOffset, out visit.DrinkPose);
+        if (!visit.HasDrinkPose)
+            visit.HasDrinkPose = TryFindDrinkPose(visit, out visit.DrinkPose)
+                || TryFindFallbackDrinkPose(visit, out visit.DrinkPose);
         if (!visit.HasDrinkPose && hadReservedPose)
         {
             visit.DrinkPose = reservedPose;
@@ -330,14 +335,54 @@ public sealed class CCustomerFloor : MonoBehaviour
         visit.Route.Enqueue(target);
     }
 
+    private void CacheHallFurniture()
+    {
+        if (_hallFurniture != null) return;
+        GameObject hall = GameObject.Find("Hall Collision");
+        _hallFurniture = hall != null ? hall.GetComponentsInChildren<BoxCollider>() : System.Array.Empty<BoxCollider>();
+    }
+
+    private bool TryFindDrinkChair(Visit visit, Vector3 seatOffset, out Pose approachPose)
+    {
+        approachPose = default;
+        CacheHallFurniture();
+        float nearest = float.PositiveInfinity;
+        foreach (BoxCollider collider in _hallFurniture)
+        {
+            if (collider == null || !collider.enabled || collider.name != "Furniture") continue;
+            Bounds chair = collider.bounds;
+            // Individual dining chairs have a square footprint and a high back.
+            if (chair.center.x >= _aisle.position.x - 1f
+                || chair.size.x < .4f || chair.size.x > .6f
+                || chair.size.z < .4f || chair.size.z > .6f
+                || chair.size.y < .95f || chair.size.y > 1.1f) continue;
+
+            Vector3 seat = new Vector3(chair.center.x, visit.OrderSpot.y, chair.center.z);
+            Vector3 approach = new Vector3(chair.max.x + DrinkClearance + .03f, seat.y, seat.z);
+            float distance = (approach - visit.RoamSpot).sqrMagnitude;
+            if (distance >= nearest || !IsGuestSpotFree(visit, seat)
+                || !IsDrinkSpotFree(visit, approach)) continue;
+
+            Quaternion rotation = Quaternion.Euler(0f, collider.transform.eulerAngles.y, 0f);
+            visit.DrinkChair = new Pose(seat + rotation * seatOffset, rotation);
+            approachPose = new Pose(approach, rotation);
+            nearest = distance;
+        }
+        return visit.DrinkChair.HasValue;
+    }
+
+    private static void ReleaseDrinkChair(Visit visit)
+    {
+        if (!visit.DrinkChair.HasValue) return;
+        if (visit.DrinkStarted)
+            visit.Actor.SetDrinkChairPose(visit.DrinkPose, visit.DrinkPose.position.y, false);
+        visit.DrinkChair = null;
+    }
+
     private bool TryFindDrinkPose(Visit visit, out Pose pose)
     {
         pose = default;
-        if (_hallFurniture == null)
-        {
-            GameObject hall = GameObject.Find("Hall Collision");
-            _hallFurniture = hall != null ? hall.GetComponentsInChildren<BoxCollider>() : System.Array.Empty<BoxCollider>();
-        }
+        CacheHallFurniture();
 
         float nearest = float.PositiveInfinity;
         foreach (BoxCollider collider in _hallFurniture)
@@ -390,6 +435,8 @@ public sealed class CCustomerFloor : MonoBehaviour
         foreach (Visit other in _visits.Values)
         {
             if (other == visit) continue;
+            if (other.DrinkChair.HasValue && (other.DrinkChair.Value.position - target).sqrMagnitude < DrinkSpotSeparation * DrinkSpotSeparation)
+                return false;
             if (other.HasDrinkPose && (other.DrinkPose.position - target).sqrMagnitude < DrinkSpotSeparation * DrinkSpotSeparation)
                 return false;
             if (!other.HasDrinkPose && other.Actor != null
@@ -417,14 +464,24 @@ public sealed class CCustomerFloor : MonoBehaviour
         if (!visit.DrinkStarted)
         {
             visit.DrinkStarted = true;
-            visit.Actor.transform.rotation = visit.DrinkPose.rotation;
-            visit.Actor.SetDrinking(true);
+            if (visit.DrinkChair.HasValue)
+            {
+                Pose chair = visit.DrinkChair.Value;
+                visit.Actor.SetDrinkChairPose(chair, visit.DrinkPose.position.y, true);
+            }
+            else
+            {
+                visit.Actor.transform.rotation = visit.DrinkPose.rotation;
+                // No free chair: wait standing with the cup, not seated in midair.
+                visit.Actor.SetDrinking(false);
+            }
             visit.NextAction = Time.time + Mathf.Max(0.1f, visit.Actor.DrinkTime);
             return;
         }
         if (Time.time < visit.NextAction) return;
 
         visit.Actor.SetDrinking(false);
+        ReleaseDrinkChair(visit);
         visit.Actor.ClearCarriedCup();
         if (visit.AfterDrink == VisitState.Leaving)
         {
@@ -451,6 +508,7 @@ public sealed class CCustomerFloor : MonoBehaviour
     {
         if (visit.State == VisitState.Leaving) return;
         visit.Actor.StopPerformance();
+        ReleaseDrinkChair(visit);
         Vector3 position = visit.Actor.transform.position;
         if (visit.State == VisitState.Drinking)
             visit.Actor.ClearCarriedCup();
@@ -565,6 +623,7 @@ public sealed class CCustomerFloor : MonoBehaviour
     {
         if (!_visits.TryGetValue(customer, out Visit visit)) return null;
         _visits.Remove(customer);
+        ReleaseDrinkChair(visit);
 
         // 같은 모델은 그대로 두고, 다른 원래 모델이 있으면 같은 자리에서 교체한다.
         CCustomerActor original = customer.CustomerData.ActorPrefab;

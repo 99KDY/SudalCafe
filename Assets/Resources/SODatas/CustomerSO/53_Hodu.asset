@@ -17,6 +17,7 @@ MonoBehaviour:
   _species: "\uAC15\uC544\uC9C0"
   _mainColor: {r: 0.83137255, g: 0.60392157, b: 0.61568627, a: 1}
   _actorPrefab: {fileID: 4853310656565840313, guid: 16eeaaf99babccb409835f0dce9a0573, type: 3}
+  _drinkSeatOffset: {x: 0, y: -0.011, z: -0.098}
   _faceIcon: {fileID: 21300000, guid: 1360a6b39503a4544a30051ed888451f, type: 3}
   _isSpecialCustomer: 1
   _customerLists:
