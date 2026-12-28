@@ -693,9 +693,8 @@ public class CCafeOtter : MonoBehaviour
     {
         if (!CanStartDayTwelveForDebug || !CGameManager.Instance.TrySkipTutorialForDebug()) return;
 
-        SetMotion(EMotion.Idle);
-        // 모든 기계를 임시 해금한 채 일반 개점 흐름으로 10일차를 연다.
-        StartBusinessTransition(CGameManager.Instance, null);
+        // Remain in the hall so all unlocked machines and furniture can be prepared.
+        ReturnToHall(false);
     }
 #endif
 
@@ -837,15 +836,22 @@ public class CCafeOtter : MonoBehaviour
             return;
         }
 
-        // 초기 튜토리얼의 지정 주문은 그대로 유지하고, 그 이후에는 설치된 기계의
-        // 제조 가능 목록을 자동 확정합니다. 플레이어가 음료를 직접 고르지 않습니다.
-        HashSet<CDrinkSO> menu = null;
+        // Tutorials keep their required recipes. Normal business uses the unlocked menu;
+        // only the debug run lets the player narrow that menu.
+        HashSet<CDrinkSO> menu = _businessUI.Menu.CopyDebugSelection();
+        if (menu != null && menu.Count == 0)
+        {
+            _businessUI.Menu.ShowMessage(CLocale.Get("ui.menu.choose_drinks_to_sell", "Choose drinks to sell."));
+            return;
+        }
         if (!manager.UsesStoryProgression || manager.CurrentDay >= CGameManager.OpeningTutorialLastDay)
         {
             var orders = _workUI.GetComponentInChildren<CCustomerOrderManager>(true);
             if (orders != null)
             {
-                menu = orders.GetCraftableMenu(Resources.LoadAll<CDrinkSO>("SODatas/DrinkSO"));
+                var unlockedMenu = orders.GetCraftableMenu(Resources.LoadAll<CDrinkSO>("SODatas/DrinkSO"));
+                if (menu == null) menu = unlockedMenu;
+                else menu.IntersectWith(unlockedMenu);
                 menu.RemoveWhere(drink => drink == null || drink.SellPrice <= 0);
             }
 

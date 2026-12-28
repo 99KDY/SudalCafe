@@ -43,7 +43,7 @@ public class CGameManager : MonoBehaviour
     public const int IcedTeaUnlockNight = 9;
     public const int FruitJuicerUnlockNight = 11;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-    private const int DebugDayTwelvePreviousNight = 11;
+    private const int DebugDayTwelveNight = 12;
     private bool _debugUnlockAllMachines;
 #endif
     public const EMachineAvailable OpeningMachines = EMachineAvailable.Coffee | EMachineAvailable.Water;
@@ -639,8 +639,10 @@ public class CGameManager : MonoBehaviour
 #endif
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
+    internal bool IsDebugDayTwelveMode => _debugUnlockAllMachines;
+
     internal bool CanSkipTutorialForDebug =>
-        UsesStoryProgression && BusinessState == EBusinessState.Closed && CurrentDay < DebugDayTwelvePreviousNight;
+        UsesStoryProgression && BusinessState == EBusinessState.Closed && CurrentDay < DebugDayTwelveNight;
 
     internal bool TrySkipTutorialForDebug()
     {
@@ -650,7 +652,7 @@ public class CGameManager : MonoBehaviour
         _canSave = false;
         CheckpointSaveFailed = false;
         _debugUnlockAllMachines = true;
-        CurrentDay = DebugDayTwelvePreviousNight;
+        CurrentDay = DebugDayTwelveNight;
         AcknowledgedUnlockDay = CurrentDay;
         _openingWaterPlaced = true;
         _openingMilkPlaced = true;
