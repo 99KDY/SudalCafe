@@ -758,5 +758,8 @@
   "upgrade.3.description": "See reflections farther ahead while aiming.",
   "upgrade.3.displayName": "Aim Guide",
   "upgrade.4.description": "Increases all drinks' base sale prices (excluding Fever tips).",
+  "upgrade.5.displayName": "Cafe Ads",
+  "upgrade.5.description": "Guests visit more often.",
+  "ui.upgrade.visit_interval": "Every {0:0.#}s",
   "upgrade.4.displayName": "Higher Prices"
 }

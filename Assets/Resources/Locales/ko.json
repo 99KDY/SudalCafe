@@ -758,5 +758,8 @@
   "upgrade.3.description": "조준할 때 반사 경로를 더 멀리 보여줘요.",
   "upgrade.3.displayName": "경로 안내선",
   "upgrade.4.description": "모든 음료의 기본 판매가가 올라가요. (피버 팁 제외)",
+  "upgrade.5.displayName": "가게 광고",
+  "upgrade.5.description": "손님이 더 자주 찾아와요.",
+  "ui.upgrade.visit_interval": "{0:0.#}초마다",
   "upgrade.4.displayName": "판매가 증가"
 }

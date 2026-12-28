@@ -5,7 +5,7 @@ using UnityEngine;
 public sealed class CCafeUpgradeCatalogSO : ScriptableObject
 {
     public const string ResourcePath = "SODatas/CafeUpgradeCatalog";
-    public const int UpgradeCount = (int)ECafeUpgrade.DrinkPrice + 1;
+    public const int UpgradeCount = (int)ECafeUpgrade.Advertising + 1;
     public const int MaxTiers = 3;
 
     [SerializeField] private CCafeUpgradeDefinition[] _upgrades = Array.Empty<CCafeUpgradeDefinition>();
@@ -55,7 +55,7 @@ public sealed class CCafeUpgradeDefinition
 public struct CCafeUpgradeTier
 {
     [SerializeField, Min(1)] private int _price;
-    [SerializeField, Min(0)] private int _effectValue;
+    [SerializeField, Min(0), Tooltip("가게 광고는 0.5초 단위의 총 단축량입니다.")] private int _effectValue;
     [SerializeField, Tooltip("피버 강화에서만 사용합니다.")] private CCafeFeverSettings _fever;
 
     public CCafeFeverSettings Fever => _fever;
@@ -69,10 +69,10 @@ public struct CCafeFeverSettings
     [SerializeField, Min(0f)] private float _duration;
     [SerializeField, Min(0)] private int _chargeBonusPercent;
     [SerializeField, Min(0)] private int _cupSpeedBonusPercent;
-    [SerializeField, Min(0f)] private float _orderInterval;
+    [SerializeField, Min(0f)] private float _intervalReduction;
 
     public float Duration => _duration;
     public int ChargeBonusPercent => _chargeBonusPercent;
     public int CupSpeedBonusPercent => _cupSpeedBonusPercent;
-    public float OrderInterval => _orderInterval;
+    public float IntervalReduction => _intervalReduction;
 }

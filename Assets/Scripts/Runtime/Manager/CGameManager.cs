@@ -16,6 +16,7 @@ public enum ECafeUpgrade
     Fever,
     PathGuide,
     DrinkPrice,
+    Advertising,
 }
 
 public class CGameManager : MonoBehaviour
@@ -23,7 +24,7 @@ public class CGameManager : MonoBehaviour
     public const float OpeningPreparationDuration = 10f;
     private double _preparationDeadline;
 
-    public const float DefaultOrderInterval = 3f;
+    public const float DefaultOrderInterval = 6f;
     // 1% = 100 단위. 18.75% 같은 강화 적용값도 오차 없이 누적한다.
     private const int FullFeverCharge = 10000;
     private const int ServeFeverCharge = 1000;
@@ -220,7 +221,14 @@ public class CGameManager : MonoBehaviour
     public bool IsFeverActive => BusinessState == EBusinessState.Open && Time.timeAsDouble < _feverDeadline;
     public bool CanActivateFever => IsFeverUnlocked && IsTakingOrders && !IsFeverActive
         && _feverCharge >= FullFeverCharge;
-    public float CustomerOrderInterval => IsFeverActive ? Mathf.Max(0.1f, FeverSettings.OrderInterval) : DefaultOrderInterval;
+    public float VisitInterval(int advertisingLevel, int feverLevel = 0)
+    {
+        float advertisingReduction = GetUpgradeValue(ECafeUpgrade.Advertising, advertisingLevel) * 0.5f;
+        return Mathf.Max(0.1f, DefaultOrderInterval - advertisingReduction - GetFeverSettings(feverLevel).IntervalReduction);
+    }
+
+    public float CustomerOrderInterval => VisitInterval(GetUpgradeLevel(ECafeUpgrade.Advertising),
+        IsFeverActive ? GetUpgradeLevel(ECafeUpgrade.Fever) : 0);
     public float CupLaunchSpeedMultiplier => IsFeverActive ? 1f + FeverSettings.CupSpeedBonusPercent / 100f : 1f;
 
     public float PreparationTimeLeft => BusinessState == EBusinessState.Preparing ? TimeLeft(_preparationDeadline) : 0f;
