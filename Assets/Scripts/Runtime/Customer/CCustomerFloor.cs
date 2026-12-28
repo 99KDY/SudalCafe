@@ -16,6 +16,9 @@ public sealed class CCustomerFloor : MonoBehaviour
     [SerializeField] private Transform _aisle;
     [SerializeField] private Transform _firstOrderSpot;
     [SerializeField] private Transform _lastOrderSpot;
+    [SerializeField, Min(0f)] private float _orderCounterGap = 0.10f;
+    // The countertop extends 4.8 cm beyond its collider. Measure from the visible edge.
+    [SerializeField] private float _orderCounterFaceOffset = 0.332f;
     [SerializeField] private Transform _sodamWaitingSpot;
     [SerializeField] private Transform _boriWaitingSpot;
     [SerializeField, Min(0.1f)] private float _walkSpeed = 2.8f;
@@ -37,6 +40,9 @@ public sealed class CCustomerFloor : MonoBehaviour
         public CCustomerActor Prefab;
         public Renderer[] Renderers;
         public Bounds OrderBounds;
+        public float OrderCounterFaceX;
+        public float OrderPoseReadyAt;
+        public bool OrderPoseAdjusted;
         public VisitState State;
         public float NextAction;
         public Vector3 OrderSpot;
@@ -55,6 +61,7 @@ public sealed class CCustomerFloor : MonoBehaviour
     private readonly Dictionary<CCustomer, Visit> _visits = new Dictionary<CCustomer, Visit>();
     private readonly List<CCustomer> _departed = new List<CCustomer>();
     private Mesh _orderPoseMesh;
+    private readonly List<Vector3> _orderPoseVertices = new List<Vector3>();
     private BoxCollider[] _hallFurniture;
     private Quaternion _closedDoorRotation;
 
@@ -158,6 +165,11 @@ public sealed class CCustomerFloor : MonoBehaviour
         SetScaleTarget(visit, visit.Prefab.transform.localScale);
         visit.OrderSpot = Vector3.Lerp(_firstOrderSpot.position, _lastOrderSpot.position,
             (index + 0.5f) / capacity);
+        // Approach a safe point first, then align the actual idle mesh after scaling.
+        visit.OrderCounterFaceX = visit.OrderSpot.x + _orderCounterFaceOffset;
+        visit.OrderSpot.x = Mathf.MoveTowards(visit.OrderSpot.x, _aisle.position.x, 0.15f);
+        visit.OrderPoseReadyAt = -1f;
+        visit.OrderPoseAdjusted = false;
         visit.RoamSpot = new Vector3(_aisle.position.x, visit.OrderSpot.y, visit.OrderSpot.z);
         visit.Route.Enqueue(visit.RoamSpot);
         visit.Route.Enqueue(visit.OrderSpot);
@@ -213,10 +225,11 @@ public sealed class CCustomerFloor : MonoBehaviour
         return visible;
     }
 
-    private Bounds MeasureOrderPose(Visit visit)
+    private Bounds MeasureOrderPose(Visit visit, out float frontX)
     {
         // 리그의 스키닝 경계는 애니메이션 전체를 감싸므로 도착했을 때의 메시 크기를 한 번만 측정한다.
         var result = new Bounds(visit.Actor.transform.position, Vector3.zero);
+        frontX = visit.Actor.transform.position.x;
         foreach (Renderer renderer in visit.Renderers)
         {
             if (renderer == null || !renderer.enabled || !renderer.gameObject.activeInHierarchy) continue;
@@ -225,12 +238,20 @@ public sealed class CCustomerFloor : MonoBehaviour
                 if (_orderPoseMesh == null) _orderPoseMesh = new Mesh();
                 skinned.BakeMesh(_orderPoseMesh);
                 _orderPoseMesh.RecalculateBounds();
+                // Reuse the mesh already baked for order UI; calculate exact forward extent.
+                _orderPoseMesh.GetVertices(_orderPoseVertices);
+                Matrix4x4 matrix = skinned.transform.localToWorldMatrix;
+                foreach (Vector3 vertex in _orderPoseVertices)
+                    frontX = Mathf.Max(frontX, matrix.m00 * vertex.x + matrix.m01 * vertex.y
+                        + matrix.m02 * vertex.z + matrix.m03);
                 for (int i = 0; i < 8; i++)
                     result.Encapsulate(skinned.transform.TransformPoint(GetCorner(_orderPoseMesh.bounds, i)));
             }
             else
             {
                 result.Encapsulate(renderer.bounds);
+                if (renderer.name != "Mobile Foot Shadow")
+                    frontX = Mathf.Max(frontX, renderer.bounds.max.x);
             }
         }
 
@@ -484,9 +505,28 @@ public sealed class CCustomerFloor : MonoBehaviour
             {
                 // Finish scaling before measuring the order hit area.
                 if (visit.ScaleElapsed < ScaleTransitionSeconds || visit.ScaleTo != visit.QueueScale) continue;
-                visit.State = VisitState.Ordering;
                 visit.Actor.transform.rotation = _firstOrderSpot.rotation;
-                visit.OrderBounds = MeasureOrderPose(visit);
+                if (!visit.OrderPoseAdjusted)
+                {
+                    // Allow the walking-to-idle transition to finish before measuring the nose.
+                    if (visit.OrderPoseReadyAt < 0f)
+                    {
+                        visit.OrderPoseReadyAt = Time.time + 0.25f;
+                        continue;
+                    }
+                    if (Time.time < visit.OrderPoseReadyAt) continue;
+                    Bounds bounds = MeasureOrderPose(visit, out float frontX);
+                    float correction = visit.OrderCounterFaceX - _orderCounterGap - frontX;
+                    visit.OrderSpot.x += correction;
+                    bounds.center += Vector3.right * correction;
+                    visit.OrderBounds = bounds;
+                    visit.OrderPoseAdjusted = true;
+                }
+                // Finish the short correction facing the counter, rather than snapping the guest.
+                visit.Actor.transform.position = Vector3.MoveTowards(visit.Actor.transform.position,
+                    visit.OrderSpot, _walkSpeed * Time.deltaTime);
+                if (visit.Actor.transform.position != visit.OrderSpot) continue;
+                visit.State = VisitState.Ordering;
             }
             else if (visit.State == VisitState.Drinking)
             {
