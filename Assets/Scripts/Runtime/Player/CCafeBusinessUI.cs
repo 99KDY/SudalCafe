@@ -356,7 +356,7 @@ public class CCafeBusinessUI : MonoBehaviour
 
         // 디버그로 영업을 끝낼 때 날아가는 컵과 담긴 재료를 초기화
         shooting.ResetFromUI();
-        manager.CloseBusiness();
+        manager.CloseBusiness(countTrickClear: false);
         Refresh();
     }
 
