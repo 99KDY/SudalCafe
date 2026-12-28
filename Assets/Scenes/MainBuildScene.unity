@@ -3493,6 +3493,7 @@ MonoBehaviour:
   _sodamWaitingSpot: {fileID: 906721002}
   _boriWaitingSpot: {fileID: 906721004}
   _walkSpeed: 2.8
+  _minimumSeatedDrinkSeconds: 30
   _lingerSeconds: 20
   _reorderSeconds: 24
   _leaveImmediatelyChance: 0.5
