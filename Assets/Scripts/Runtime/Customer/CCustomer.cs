@@ -61,6 +61,35 @@ public class CCustomer : MonoBehaviour
         return true;
     }
 
+    internal bool CanPerform => IsRegular && _customerData.PerformancePrefab != null
+        && CGameManager.Instance?.IsFriendContentUnlocked(_customerData.UnlockContent) == true;
+
+    // Portable instruments face the hall; the piano must stay at its installed pose.
+    internal void RefreshPerformance(CCustomerActor actor, bool allowed = true)
+    {
+        if (actor == null) return;
+        if (!allowed || !CanPerform || !TryGetPreferredFurniturePose(out Pose home)
+            || (actor.transform.position - home.position).sqrMagnitude > .04f)
+        {
+            actor.StopPerformance();
+            return;
+        }
+
+        if (!actor.TryStartPerformance(_customerData.PerformancePrefab, _customerData.PreferredFurnitureId)) return;
+        if (_customerData.PreferredFurnitureId == "piano")
+        {
+            // Sodam's animated piano sits 0.75 m in front of the actor, rotated 180 degrees.
+            // The furniture stand pose already places Sodam 0.75 m in front of its mount.
+            // Facing the keys makes the animated piano coincide with the installed piano.
+            actor.transform.SetPositionAndRotation(home.position, home.rotation);
+        }
+        else
+        {
+            actor.transform.rotation = home.rotation * Quaternion.Euler(0f, 180f, 0f);
+        }
+        if (actor.IsPerformanceLoop) ReportHeardPerformance();
+    }
+
     /// <summary>손님을 생성한 직후에 호출해 주세요. 주문을 시작하기 전에 해당 손님의 SO를 연결합니다.</summary>
     public void Initialize(CCustomerSO data)
     {

@@ -42,6 +42,7 @@ MonoBehaviour:
   _repeatAfterHoursDialogue: 
   _regularCustomerReward: 0
   _unlockContent: 4
+  _performancePrefab: {fileID: 6066751612538927829, guid: 0c127312b62c83f44bf542a1b6fbf307, type: 3}
   _lingeringDialogue: []
   _lingeringDialogueOptions:
   - _lines:

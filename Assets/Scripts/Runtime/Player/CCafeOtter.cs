@@ -275,9 +275,9 @@ public class CCafeOtter : MonoBehaviour
 
     private void RefreshAfterHoursGuestSpots()
     {
-        if (_afterHoursActors.Count == 0 || CGameManager.Instance is not CGameManager manager
-            || _afterHoursFurnitureRevision == manager.FurnitureRevision) return;
+        if (_afterHoursActors.Count == 0 || CGameManager.Instance is not CGameManager manager) return;
 
+        bool furnitureChanged = _afterHoursFurnitureRevision != manager.FurnitureRevision;
         _afterHoursFurnitureRevision = manager.FurnitureRevision;
         foreach (var (guest, actor, fallback) in _afterHoursActors)
         {
@@ -285,7 +285,10 @@ public class CCafeOtter : MonoBehaviour
             if (!guest.TryGetPreferredFurniturePose(out Pose standing, requireRegular: false)
                 && _customerOrders?.TryGetHallWaitingPose(guest, out standing) != true)
                 standing = fallback;
-            actor.transform.SetPositionAndRotation(standing.position, standing.rotation);
+            if (furnitureChanged) actor.transform.SetPositionAndRotation(standing.position, standing.rotation);
+            bool allowed = _businessUI?.Furniture?.IsOpen != true;
+            guest.RefreshPerformance(actor, allowed);
+            if (!allowed || !guest.CanPerform) actor.transform.rotation = standing.rotation;
         }
     }
 

@@ -82,6 +82,8 @@ public class CCustomerSO : ScriptableObject
     [SerializeField] private ERegularCustomerReward _regularCustomerReward;
     [Tooltip("단골 첫 대화를 마치면 해금되는 콘텐츠")]
     [SerializeField] private EFriendUnlockContent _unlockContent;
+    [Tooltip("악기 연주용 캐릭터 프리팹. 일반 손님 외형은 ActorPrefab을 유지합니다.")]
+    [SerializeField] private CCustomerActor _performancePrefab;
 
     [Header("손님 대화")]
     [TextArea] [SerializeField] private List<string> _lingeringDialogue = new List<string>();
@@ -105,6 +107,7 @@ public class CCustomerSO : ScriptableObject
     public string Species => CLocale.Get($"customer.{Math.Abs(_customerID)}.species", _species);
     public Color MainColor => _mainColor;
     public CCustomerActor ActorPrefab => _actorPrefab;
+    public CCustomerActor PerformancePrefab => _performancePrefab;
     public Sprite FaceIcon => _faceIcon;
     public bool IsSpecialCustomer => _isSpecialCustomer;
     public int RequiredAffinity => Mathf.Max(0, _requiredAffinity);
