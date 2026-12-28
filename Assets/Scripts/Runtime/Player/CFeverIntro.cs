@@ -17,17 +17,39 @@ public class CFeverIntro : MonoBehaviour
     private double _lastStart = -1d;
     private double _stopAt;
     private float _previousScale;
+    private bool _preparing;
 
     public static bool IsPlaying => _current != null;
+    public bool IsPreparing => _preparing && !_video.isPrepared;
+
+    public void PrepareForFever()
+    {
+        if (!isActiveAndEnabled || !_video.isActiveAndEnabled || _video.clip == null
+            || _video.isPrepared || IsPlaying || _preparing) return;
+        _preparing = true;
+        _video.Prepare();
+    }
+
+    public void CancelPreparation()
+    {
+        if (!IsPreparing) return;
+        _preparing = false;
+        _video.Stop();
+    }
+
+    private void OnVideoPrepared(VideoPlayer video) => _preparing = false;
 
     private void OnEnable()
     {
+        _video.prepareCompleted += OnVideoPrepared;
         _video.errorReceived += OnVideoError;
         _video.loopPointReached += OnVideoEnd;
     }
 
     private void OnDisable()
     {
+        CancelPreparation();
+        _video.prepareCompleted -= OnVideoPrepared;
         _video.errorReceived -= OnVideoError;
         _video.loopPointReached -= OnVideoEnd;
         Finish();
@@ -90,6 +112,7 @@ public class CFeverIntro : MonoBehaviour
 
     private void OnVideoError(VideoPlayer video, string message)
     {
+        _preparing = false;
         Debug.LogWarning(message, this);
         Finish();
     }
@@ -99,6 +122,7 @@ public class CFeverIntro : MonoBehaviour
         if (_current != this) return;
 
         _current = null;
+        _preparing = false;
 
         if (Time.timeScale == 0f) Time.timeScale = _previousScale;
 
