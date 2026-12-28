@@ -516,6 +516,8 @@
   "ui.business.closing_in_0_s": "정리 {0}초",
   "ui.business.closing_up": "마감 정리",
   "ui.business.day": "낮",
+  "ui.business.new_day_heading": "새로운 하루",
+  "ui.business.new_day_number": "{0}일차",
   "ui.business.day_0_1": "{0}일차 {1}",
   "ui.business.debug_day_twelve": "12일차 테스트\n저장 안 함",
   "ui.business.explore_caf": "카페 둘러보기",

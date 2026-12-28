@@ -10,9 +10,15 @@ public sealed class CCustomerFloor : MonoBehaviour
     [SerializeField] private Camera _viewCamera;
     [SerializeField] private Transform _outside;
     [SerializeField] private Transform _door;
+    [SerializeField] private Transform _entranceDoor;
+    [SerializeField] private float _doorOpenAngle = -90f;
+    [SerializeField, Min(1f)] private float _doorTurnSpeed = 200f;
     [SerializeField] private Transform _aisle;
     [SerializeField] private Transform _firstOrderSpot;
     [SerializeField] private Transform _lastOrderSpot;
+    [SerializeField, Min(0f)] private float _orderCounterGap = 0.10f;
+    // The countertop extends 4.8 cm beyond its collider. Measure from the visible edge.
+    [SerializeField] private float _orderCounterFaceOffset = 0.332f;
     [SerializeField] private Transform _sodamWaitingSpot;
     [SerializeField] private Transform _boriWaitingSpot;
     [SerializeField, Min(0.1f)] private float _walkSpeed = 2.8f;
@@ -34,6 +40,9 @@ public sealed class CCustomerFloor : MonoBehaviour
         public CCustomerActor Prefab;
         public Renderer[] Renderers;
         public Bounds OrderBounds;
+        public float OrderCounterFaceX;
+        public float OrderPoseReadyAt;
+        public bool OrderPoseAdjusted;
         public VisitState State;
         public float NextAction;
         public Vector3 OrderSpot;
@@ -46,13 +55,49 @@ public sealed class CCustomerFloor : MonoBehaviour
         public Pose DrinkPose;
         public bool HasDrinkPose;
         public bool DrinkStarted;
+        public Pose? DrinkChair;
         public readonly Queue<Vector3> Route = new Queue<Vector3>();
     }
 
     private readonly Dictionary<CCustomer, Visit> _visits = new Dictionary<CCustomer, Visit>();
     private readonly List<CCustomer> _departed = new List<CCustomer>();
     private Mesh _orderPoseMesh;
+    private readonly List<Vector3> _orderPoseVertices = new List<Vector3>();
     private BoxCollider[] _hallFurniture;
+    private Quaternion _closedDoorRotation;
+
+    private void Awake()
+    {
+        // The split entrance exists in both the release scene and the art test scene.
+        if (_entranceDoor == null)
+        {
+            foreach (GameObject root in gameObject.scene.GetRootGameObjects())
+            {
+                if (root.name != "EntranceDoor") continue;
+                _entranceDoor = root.transform;
+                break;
+            }
+        }
+
+        if (_entranceDoor != null) _closedDoorRotation = _entranceDoor.localRotation;
+    }
+
+    private void LateUpdate()
+    {
+        if (_entranceDoor == null) return;
+
+        CGameManager manager = CGameManager.Instance;
+        bool open = manager != null && (manager.BusinessState == EBusinessState.Open
+            || (manager.BusinessState == EBusinessState.Closed && _visits.Count > 0));
+
+        // After-hours guests are removed from _visits when their actors are transferred.
+        // Departing guests stay in _visits until their outside route has finished.
+        Quaternion target = open
+            ? _closedDoorRotation * Quaternion.Euler(0f, _doorOpenAngle, 0f)
+            : _closedDoorRotation;
+        _entranceDoor.localRotation = Quaternion.RotateTowards(
+            _entranceDoor.localRotation, target, _doorTurnSpeed * Time.deltaTime);
+    }
 
     public bool CanOrder(CCustomer customer)
         => !_visits.TryGetValue(customer, out Visit visit)
@@ -75,7 +120,8 @@ public sealed class CCustomerFloor : MonoBehaviour
             NextAction = Time.time + _reorderSeconds
         };
         // Prefer an unoccupied furniture position; otherwise reserve a table or aisle spot.
-        if (customer.TryGetPreferredFurniturePose(out Pose home, requireRegular: false) && IsGuestSpotFree(visit, home.position))
+        if (customer.TryGetPreferredFurniturePose(out Pose home, requireRegular: false)
+            && (customer.CanPerform || IsGuestSpotFree(visit, home.position)))
             visit.DrinkPose = home;
         else if (!TryFindDrinkPose(visit, out visit.DrinkPose)
             && !TryFindFallbackDrinkPose(visit, out visit.DrinkPose))
@@ -109,6 +155,7 @@ public sealed class CCustomerFloor : MonoBehaviour
         }
         else
         {
+            visit.Actor.StopPerformance();
             visit.Actor.SetDrinking(false);
             visit.Actor.ClearCarriedCup();
             visit.Route.Clear();
@@ -119,6 +166,11 @@ public sealed class CCustomerFloor : MonoBehaviour
         SetScaleTarget(visit, visit.Prefab.transform.localScale);
         visit.OrderSpot = Vector3.Lerp(_firstOrderSpot.position, _lastOrderSpot.position,
             (index + 0.5f) / capacity);
+        // Approach a safe point first, then align the actual idle mesh after scaling.
+        visit.OrderCounterFaceX = visit.OrderSpot.x + _orderCounterFaceOffset;
+        visit.OrderSpot.x = Mathf.MoveTowards(visit.OrderSpot.x, _aisle.position.x, 0.15f);
+        visit.OrderPoseReadyAt = -1f;
+        visit.OrderPoseAdjusted = false;
         visit.RoamSpot = new Vector3(_aisle.position.x, visit.OrderSpot.y, visit.OrderSpot.z);
         visit.Route.Enqueue(visit.RoamSpot);
         visit.Route.Enqueue(visit.OrderSpot);
@@ -174,10 +226,11 @@ public sealed class CCustomerFloor : MonoBehaviour
         return visible;
     }
 
-    private Bounds MeasureOrderPose(Visit visit)
+    private Bounds MeasureOrderPose(Visit visit, out float frontX)
     {
         // 리그의 스키닝 경계는 애니메이션 전체를 감싸므로 도착했을 때의 메시 크기를 한 번만 측정한다.
         var result = new Bounds(visit.Actor.transform.position, Vector3.zero);
+        frontX = visit.Actor.transform.position.x;
         foreach (Renderer renderer in visit.Renderers)
         {
             if (renderer == null || !renderer.enabled || !renderer.gameObject.activeInHierarchy) continue;
@@ -186,12 +239,20 @@ public sealed class CCustomerFloor : MonoBehaviour
                 if (_orderPoseMesh == null) _orderPoseMesh = new Mesh();
                 skinned.BakeMesh(_orderPoseMesh);
                 _orderPoseMesh.RecalculateBounds();
+                // Reuse the mesh already baked for order UI; calculate exact forward extent.
+                _orderPoseMesh.GetVertices(_orderPoseVertices);
+                Matrix4x4 matrix = skinned.transform.localToWorldMatrix;
+                foreach (Vector3 vertex in _orderPoseVertices)
+                    frontX = Mathf.Max(frontX, matrix.m00 * vertex.x + matrix.m01 * vertex.y
+                        + matrix.m02 * vertex.z + matrix.m03);
                 for (int i = 0; i < 8; i++)
                     result.Encapsulate(skinned.transform.TransformPoint(GetCorner(_orderPoseMesh.bounds, i)));
             }
             else
             {
                 result.Encapsulate(renderer.bounds);
+                if (renderer.name != "Mobile Foot Shadow")
+                    frontX = Mathf.Max(frontX, renderer.bounds.max.x);
             }
         }
 
@@ -251,8 +312,12 @@ public sealed class CCustomerFloor : MonoBehaviour
         visit.Route.Enqueue(visit.RoamSpot);
         bool hadReservedPose = visit.HasDrinkPose;
         Pose reservedPose = visit.DrinkPose;
-        visit.HasDrinkPose = TryFindDrinkPose(visit, out visit.DrinkPose)
-            || TryFindFallbackDrinkPose(visit, out visit.DrinkPose);
+        visit.DrinkChair = null;
+        // Special guests have seated drink animations. Reserve a real chair first.
+        visit.HasDrinkPose = TryFindDrinkChair(visit, customer.CustomerData.DrinkSeatOffset, out visit.DrinkPose);
+        if (!visit.HasDrinkPose)
+            visit.HasDrinkPose = TryFindDrinkPose(visit, out visit.DrinkPose)
+                || TryFindFallbackDrinkPose(visit, out visit.DrinkPose);
         if (!visit.HasDrinkPose && hadReservedPose)
         {
             visit.DrinkPose = reservedPose;
@@ -270,14 +335,54 @@ public sealed class CCustomerFloor : MonoBehaviour
         visit.Route.Enqueue(target);
     }
 
+    private void CacheHallFurniture()
+    {
+        if (_hallFurniture != null) return;
+        GameObject hall = GameObject.Find("Hall Collision");
+        _hallFurniture = hall != null ? hall.GetComponentsInChildren<BoxCollider>() : System.Array.Empty<BoxCollider>();
+    }
+
+    private bool TryFindDrinkChair(Visit visit, Vector3 seatOffset, out Pose approachPose)
+    {
+        approachPose = default;
+        CacheHallFurniture();
+        float nearest = float.PositiveInfinity;
+        foreach (BoxCollider collider in _hallFurniture)
+        {
+            if (collider == null || !collider.enabled || collider.name != "Furniture") continue;
+            Bounds chair = collider.bounds;
+            // Individual dining chairs have a square footprint and a high back.
+            if (chair.center.x >= _aisle.position.x - 1f
+                || chair.size.x < .4f || chair.size.x > .6f
+                || chair.size.z < .4f || chair.size.z > .6f
+                || chair.size.y < .95f || chair.size.y > 1.1f) continue;
+
+            Vector3 seat = new Vector3(chair.center.x, visit.OrderSpot.y, chair.center.z);
+            Vector3 approach = new Vector3(chair.max.x + DrinkClearance + .03f, seat.y, seat.z);
+            float distance = (approach - visit.RoamSpot).sqrMagnitude;
+            if (distance >= nearest || !IsGuestSpotFree(visit, seat)
+                || !IsDrinkSpotFree(visit, approach)) continue;
+
+            Quaternion rotation = Quaternion.Euler(0f, collider.transform.eulerAngles.y, 0f);
+            visit.DrinkChair = new Pose(seat + rotation * seatOffset, rotation);
+            approachPose = new Pose(approach, rotation);
+            nearest = distance;
+        }
+        return visit.DrinkChair.HasValue;
+    }
+
+    private static void ReleaseDrinkChair(Visit visit)
+    {
+        if (!visit.DrinkChair.HasValue) return;
+        if (visit.DrinkStarted)
+            visit.Actor.SetDrinkChairPose(visit.DrinkPose, visit.DrinkPose.position.y, false);
+        visit.DrinkChair = null;
+    }
+
     private bool TryFindDrinkPose(Visit visit, out Pose pose)
     {
         pose = default;
-        if (_hallFurniture == null)
-        {
-            GameObject hall = GameObject.Find("Hall Collision");
-            _hallFurniture = hall != null ? hall.GetComponentsInChildren<BoxCollider>() : System.Array.Empty<BoxCollider>();
-        }
+        CacheHallFurniture();
 
         float nearest = float.PositiveInfinity;
         foreach (BoxCollider collider in _hallFurniture)
@@ -330,6 +435,8 @@ public sealed class CCustomerFloor : MonoBehaviour
         foreach (Visit other in _visits.Values)
         {
             if (other == visit) continue;
+            if (other.DrinkChair.HasValue && (other.DrinkChair.Value.position - target).sqrMagnitude < DrinkSpotSeparation * DrinkSpotSeparation)
+                return false;
             if (other.HasDrinkPose && (other.DrinkPose.position - target).sqrMagnitude < DrinkSpotSeparation * DrinkSpotSeparation)
                 return false;
             if (!other.HasDrinkPose && other.Actor != null
@@ -357,14 +464,24 @@ public sealed class CCustomerFloor : MonoBehaviour
         if (!visit.DrinkStarted)
         {
             visit.DrinkStarted = true;
-            visit.Actor.transform.rotation = visit.DrinkPose.rotation;
-            visit.Actor.SetDrinking(true);
+            if (visit.DrinkChair.HasValue)
+            {
+                Pose chair = visit.DrinkChair.Value;
+                visit.Actor.SetDrinkChairPose(chair, visit.DrinkPose.position.y, true);
+            }
+            else
+            {
+                visit.Actor.transform.rotation = visit.DrinkPose.rotation;
+                // No free chair: wait standing with the cup, not seated in midair.
+                visit.Actor.SetDrinking(false);
+            }
             visit.NextAction = Time.time + Mathf.Max(0.1f, visit.Actor.DrinkTime);
             return;
         }
         if (Time.time < visit.NextAction) return;
 
         visit.Actor.SetDrinking(false);
+        ReleaseDrinkChair(visit);
         visit.Actor.ClearCarriedCup();
         if (visit.AfterDrink == VisitState.Leaving)
         {
@@ -375,7 +492,8 @@ public sealed class CCustomerFloor : MonoBehaviour
         visit.State = visit.AfterDrink;
         visit.NextAction = Time.time + (visit.State == VisitState.Staying ? _reorderSeconds : _lingerSeconds);
         // 비단골은 마신 자리에서 대기하고, 단골만 선호 가구로 이동한다.
-        if (customer.TryGetPreferredFurniturePose(out Pose standing) && IsGuestSpotFree(visit, standing.position))
+        if (customer.TryGetPreferredFurniturePose(out Pose standing)
+            && (customer.CanPerform || IsGuestSpotFree(visit, standing.position)))
         {
             visit.HasDrinkPose = true;
             visit.DrinkPose = standing;
@@ -389,6 +507,8 @@ public sealed class CCustomerFloor : MonoBehaviour
     private void StartLeaving(Visit visit)
     {
         if (visit.State == VisitState.Leaving) return;
+        visit.Actor.StopPerformance();
+        ReleaseDrinkChair(visit);
         Vector3 position = visit.Actor.transform.position;
         if (visit.State == VisitState.Drinking)
             visit.Actor.ClearCarriedCup();
@@ -443,17 +563,51 @@ public sealed class CCustomerFloor : MonoBehaviour
             {
                 // Finish scaling before measuring the order hit area.
                 if (visit.ScaleElapsed < ScaleTransitionSeconds || visit.ScaleTo != visit.QueueScale) continue;
-                visit.State = VisitState.Ordering;
                 visit.Actor.transform.rotation = _firstOrderSpot.rotation;
-                visit.OrderBounds = MeasureOrderPose(visit);
+                if (!visit.OrderPoseAdjusted)
+                {
+                    // Allow the walking-to-idle transition to finish before measuring the nose.
+                    if (visit.OrderPoseReadyAt < 0f)
+                    {
+                        visit.OrderPoseReadyAt = Time.time + 0.25f;
+                        continue;
+                    }
+                    if (Time.time < visit.OrderPoseReadyAt) continue;
+                    Bounds bounds = MeasureOrderPose(visit, out float frontX);
+                    float correction = visit.OrderCounterFaceX - _orderCounterGap - frontX;
+                    visit.OrderSpot.x += correction;
+                    bounds.center += Vector3.right * correction;
+                    visit.OrderBounds = bounds;
+                    visit.OrderPoseAdjusted = true;
+                }
+                // Finish the short correction facing the counter, rather than snapping the guest.
+                visit.Actor.transform.position = Vector3.MoveTowards(visit.Actor.transform.position,
+                    visit.OrderSpot, _walkSpeed * Time.deltaTime);
+                if (visit.Actor.transform.position != visit.OrderSpot) continue;
+                visit.State = VisitState.Ordering;
             }
             else if (visit.State == VisitState.Drinking)
             {
                 UpdateDrinking(entry.Key, visit);
             }
-            else if (visit.State == VisitState.Staying && visit.HasDrinkPose && !entry.Key.IsTalking)
+            else if (visit.State == VisitState.Staying && visit.HasDrinkPose)
             {
-                visit.Actor.transform.rotation = visit.DrinkPose.rotation;
+                // A newly unlocked resident may still be waiting away from their instrument.
+                // Walk there by the aisle after their conversation has finished.
+                if (!entry.Key.IsTalking && entry.Key.CanPerform
+                    && entry.Key.TryGetPreferredFurniturePose(out Pose home)
+                    && (visit.Actor.transform.position - home.position).sqrMagnitude > .04f)
+                {
+                    visit.Actor.StopPerformance();
+                    visit.DrinkPose = home;
+                    Vector3 position = visit.Actor.transform.position;
+                    visit.Route.Enqueue(new Vector3(_aisle.position.x, position.y, position.z));
+                    visit.Route.Enqueue(new Vector3(_aisle.position.x, home.position.y, home.position.z));
+                    visit.Route.Enqueue(home.position);
+                    continue;
+                }
+                if (!entry.Key.IsTalking) visit.Actor.transform.rotation = visit.DrinkPose.rotation;
+                entry.Key.RefreshPerformance(visit.Actor);
             }
             else if (visit.State == VisitState.Leaving)
             {
@@ -469,6 +623,7 @@ public sealed class CCustomerFloor : MonoBehaviour
     {
         if (!_visits.TryGetValue(customer, out Visit visit)) return null;
         _visits.Remove(customer);
+        ReleaseDrinkChair(visit);
 
         // 같은 모델은 그대로 두고, 다른 원래 모델이 있으면 같은 자리에서 교체한다.
         CCustomerActor original = customer.CustomerData.ActorPrefab;

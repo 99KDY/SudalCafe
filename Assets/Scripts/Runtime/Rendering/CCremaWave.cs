@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -50,6 +51,30 @@ public class CCremaWave : MonoBehaviour
     private int _count;
     private int _bounce;
     private bool _moving;
+    private bool _warmingUp;
+    private bool _warmedUp;
+
+    public bool NeedsWarmUp => isActiveAndEnabled && !_warmedUp && !_warmingUp;
+
+    public IEnumerator WarmUp()
+    {
+        if (!NeedsWarmUp || _field != null) yield break;
+        _warmingUp = true;
+        try
+        {
+            Vector3 local = _cup.position - _surface.transform.position;
+            Vector2 offset = new Vector2(local.x, -local.z);
+            if (!TryBegin(offset)) yield break;
+            RenderWave(offset / _scale, 0f, 1f);
+            yield return null;
+            _warmedUp = true;
+        }
+        finally
+        {
+            StopWave();
+            _warmingUp = false;
+        }
+    }
 
     private void OnDisable() => StopWave();
 
@@ -66,6 +91,7 @@ public class CCremaWave : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (_warmingUp) return;
         CGameManager game = CGameManager.Instance;
 
         if (!_otter.IsWorking || game == null || !game.IsFeverActive)

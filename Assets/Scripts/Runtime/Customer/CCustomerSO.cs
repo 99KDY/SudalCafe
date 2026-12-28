@@ -64,6 +64,8 @@ public class CCustomerSO : ScriptableObject
     [SerializeField] private Color _mainColor = new Color32(238, 217, 181, 255);
     [FormerlySerializedAs("_customerPrefab")]
     [SerializeField] private CCustomerActor _actorPrefab;
+    [Tooltip("Local position correction when playing the seated drink animation on a dining chair.")]
+    [SerializeField] private Vector3 _drinkSeatOffset;
     [SerializeField] private Sprite _faceIcon;
     [Tooltip("호감도를 채워 단골이 될 수 있는 특별 손님입니다.")]
     [SerializeField] private bool _isSpecialCustomer;
@@ -82,6 +84,8 @@ public class CCustomerSO : ScriptableObject
     [SerializeField] private ERegularCustomerReward _regularCustomerReward;
     [Tooltip("단골 첫 대화를 마치면 해금되는 콘텐츠")]
     [SerializeField] private EFriendUnlockContent _unlockContent;
+    [Tooltip("악기 연주용 캐릭터 프리팹. 일반 손님 외형은 ActorPrefab을 유지합니다.")]
+    [SerializeField] private CCustomerActor _performancePrefab;
 
     [Header("손님 대화")]
     [TextArea] [SerializeField] private List<string> _lingeringDialogue = new List<string>();
@@ -105,6 +109,8 @@ public class CCustomerSO : ScriptableObject
     public string Species => CLocale.Get($"customer.{Math.Abs(_customerID)}.species", _species);
     public Color MainColor => _mainColor;
     public CCustomerActor ActorPrefab => _actorPrefab;
+    public Vector3 DrinkSeatOffset => _drinkSeatOffset;
+    public CCustomerActor PerformancePrefab => _performancePrefab;
     public Sprite FaceIcon => _faceIcon;
     public bool IsSpecialCustomer => _isSpecialCustomer;
     public int RequiredAffinity => Mathf.Max(0, _requiredAffinity);

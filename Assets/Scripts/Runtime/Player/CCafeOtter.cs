@@ -52,6 +52,7 @@ public class CCafeOtter : MonoBehaviour
     [SerializeField] private Transform _morningEntrance;
     private Pose _initialHallPose;
     private CanvasGroup _nightFade;
+    private CNewDayCard _newDayCard;
     private Canvas _workCanvas;
     [SerializeField] private Transform _cup;
     [SerializeField] private CShootingManager _shooting;
@@ -275,9 +276,9 @@ public class CCafeOtter : MonoBehaviour
 
     private void RefreshAfterHoursGuestSpots()
     {
-        if (_afterHoursActors.Count == 0 || CGameManager.Instance is not CGameManager manager
-            || _afterHoursFurnitureRevision == manager.FurnitureRevision) return;
+        if (_afterHoursActors.Count == 0 || CGameManager.Instance is not CGameManager manager) return;
 
+        bool furnitureChanged = _afterHoursFurnitureRevision != manager.FurnitureRevision;
         _afterHoursFurnitureRevision = manager.FurnitureRevision;
         foreach (var (guest, actor, fallback) in _afterHoursActors)
         {
@@ -285,7 +286,10 @@ public class CCafeOtter : MonoBehaviour
             if (!guest.TryGetPreferredFurniturePose(out Pose standing, requireRegular: false)
                 && _customerOrders?.TryGetHallWaitingPose(guest, out standing) != true)
                 standing = fallback;
-            actor.transform.SetPositionAndRotation(standing.position, standing.rotation);
+            if (furnitureChanged) actor.transform.SetPositionAndRotation(standing.position, standing.rotation);
+            bool allowed = _businessUI?.Furniture?.IsOpen != true;
+            guest.RefreshPerformance(actor, allowed);
+            if (!allowed || !guest.CanPerform) actor.transform.rotation = standing.rotation;
         }
     }
 
@@ -880,7 +884,10 @@ public class CCafeOtter : MonoBehaviour
 
     private IEnumerator StartNewDay(CGameManager manager, HashSet<CDrinkSO> menu, string stageId)
     {
-        yield return FadeNight(0f, 1f);
+        yield return FadeNight(0f, 1f, manager.CurrentDay + 1);
+        if (_newDayCard != null) yield return _newDayCard.FadeTo(1f, 0.2f);
+        yield return null;
+        double revealAt = Time.realtimeSinceStartupAsDouble + 0.65d;
         ClearAfterHoursGuests();
         _afterHoursGuests.Clear();
         _workUI.GetComponentInChildren<CCustomerOrderManager>(true)?.BeginBusinessDay();
@@ -894,9 +901,11 @@ public class CCafeOtter : MonoBehaviour
         SetWorkView(false);
         SetMotion(EMotion.Idle);
 
-        yield return new WaitForSecondsRealtime(0.2f);
+        if (_nightFade != null && manager.IsFeverUnlocked) yield return WarmUpFever();
+        while (Time.realtimeSinceStartupAsDouble < revealAt) yield return null;
+        if (_newDayCard != null) yield return _newDayCard.FadeTo(0f, 0.25f);
         yield return FadeNight(1f, 0f);
-        _nightFade.gameObject.SetActive(false);
+        if (_nightFade != null) _nightFade.gameObject.SetActive(false);
         if (manager != null && manager.StartBusinessPreparation(menu, stageId))
         {
             _mode = EMode.BusinessHall;
@@ -916,25 +925,55 @@ public class CCafeOtter : MonoBehaviour
         SetTransitionUI(true);
     }
 
-    private IEnumerator FadeNight(float from, float to)
+    private IEnumerator WarmUpFever()
+    {
+        CFeverIntro intro = FindObjectOfType<CFeverIntro>();
+        intro?.PrepareForFever();
+        double deadline = Time.realtimeSinceStartupAsDouble + 2d;
+
+        CCremaWave wave = FindObjectOfType<CCremaWave>();
+        if (wave != null && wave.NeedsWarmUp)
+        {
+            bool hallActive = _hallCamera.gameObject.activeSelf;
+            bool workActive = _workCamera.gameObject.activeSelf;
+            // Submit the real effect behind the opaque transition using the work camera.
+            try
+            {
+                _hallCamera.gameObject.SetActive(false);
+                _workCamera.gameObject.SetActive(true);
+                yield return null;
+                yield return wave.WarmUp();
+            }
+            finally
+            {
+                _workCamera.gameObject.SetActive(workActive);
+                _hallCamera.gameObject.SetActive(hallActive);
+            }
+        }
+
+        while (intro != null && intro.IsPreparing && Time.realtimeSinceStartupAsDouble < deadline)
+            yield return null;
+        if (intro != null && intro.IsPreparing) intro.CancelPreparation();
+    }
+
+    private IEnumerator FadeNight(float from, float to, int day = 0)
     {
         if (_nightFade == null)
         {
-            var overlay = new GameObject("Night Fade", typeof(RectTransform), typeof(Canvas), typeof(CanvasGroup));
-            Canvas canvas = overlay.GetComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = short.MaxValue;
+            GameObject prefab = Resources.Load<GameObject>("Prefabs/UI/NewDayTransition");
+            if (prefab == null)
+            {
+                Debug.LogError("New day transition prefab is missing.", this);
+                yield break;
+            }
+            GameObject overlay = Instantiate(prefab);
+            overlay.name = "Night Fade";
             _nightFade = overlay.GetComponent<CanvasGroup>();
-            var image = new GameObject("Black", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
-            image.transform.SetParent(overlay.transform, false);
-            image.rectTransform.anchorMin = Vector2.zero;
-            image.rectTransform.anchorMax = Vector2.one;
-            image.rectTransform.offsetMin = image.rectTransform.offsetMax = Vector2.zero;
-            image.color = Color.black;
-            image.raycastTarget = false;
+            _newDayCard = overlay.GetComponentInChildren<CNewDayCard>(true);
         }
 
         _nightFade.gameObject.SetActive(true);
+        if (day > 0) _newDayCard?.Show(day);
         _nightFade.alpha = from;
         const float duration = 0.35f;
         for (float elapsed = 0f; elapsed < duration;)
