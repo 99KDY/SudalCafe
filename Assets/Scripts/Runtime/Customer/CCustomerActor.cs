@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Rendering;
 
 public class CCustomerActor : MonoBehaviour
 {
@@ -18,8 +19,8 @@ public class CCustomerActor : MonoBehaviour
     private CCustomerActor _performanceVisual;
     private Animator _performanceAnimator;
     private Renderer[] _originalRenderers;
-    private readonly System.Collections.Generic.List<Renderer> _hiddenForPerformance =
-        new System.Collections.Generic.List<Renderer>();
+    private readonly System.Collections.Generic.List<(Renderer Renderer, ShadowCastingMode ShadowMode)> _hiddenForPerformance =
+        new System.Collections.Generic.List<(Renderer, ShadowCastingMode)>();
     private CCafeFurniturePlacement _performanceFurniture;
     private string _performingFurnitureId;
     private bool _performing;
@@ -53,8 +54,10 @@ public class CCustomerActor : MonoBehaviour
         foreach (Renderer renderer in _originalRenderers)
         {
             if (renderer == null || renderer.forceRenderingOff) continue;
+            _hiddenForPerformance.Add((renderer, renderer.shadowCastingMode));
             renderer.forceRenderingOff = true;
-            _hiddenForPerformance.Add(renderer);
+            // Manual room-shadow draws do not honor forceRenderingOff.
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
         }
 
         _performing = true;
@@ -72,8 +75,12 @@ public class CCustomerActor : MonoBehaviour
         _performing = false;
         if (_performanceAnimator != null) _performanceAnimator.SetBool(IsPerforming, false);
         if (_performanceVisual != null) _performanceVisual.gameObject.SetActive(false);
-        foreach (Renderer renderer in _hiddenForPerformance)
-            if (renderer != null) renderer.forceRenderingOff = false;
+        foreach (var (renderer, shadowMode) in _hiddenForPerformance)
+        {
+            if (renderer == null) continue;
+            renderer.forceRenderingOff = false;
+            renderer.shadowCastingMode = shadowMode;
+        }
         _hiddenForPerformance.Clear();
         _performanceFurniture?.SetInstrumentVisualHidden(_performingFurnitureId, false);
         _performanceFurniture = null;
