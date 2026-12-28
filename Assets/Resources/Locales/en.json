@@ -516,6 +516,8 @@
   "ui.business.closing_in_0_s": "Closing in {0}s",
   "ui.business.closing_up": "Closing up",
   "ui.business.day": "Day",
+  "ui.business.new_day_heading": "A New Day",
+  "ui.business.new_day_number": "Day {0}",
   "ui.business.day_0_1": "Day {0} · {1}",
   "ui.business.debug_day_twelve": "Day 12 Test\nNo Save",
   "ui.business.explore_caf": "Explore Café",
