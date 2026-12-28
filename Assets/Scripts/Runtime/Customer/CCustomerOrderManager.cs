@@ -30,9 +30,15 @@ public class CCustomerOrderManager : MonoBehaviour
     private readonly List<CCustomer> _customers = new List<CCustomer>();
     private readonly Image[] _orderCards = new Image[MaxOrders];
     private readonly Image[] _customerFaces = new Image[MaxOrders];
+    private readonly COrderPatienceGauge[] _patienceGauges = new COrderPatienceGauge[MaxOrders];
+    private readonly double[] _orderPatienceUpdatedAt = new double[MaxOrders];
+    private readonly double[] _orderPatienceElapsed = new double[MaxOrders];
+    private readonly bool[] _tutorialOrders = new bool[MaxOrders];
     private readonly TextMeshProUGUI[] _customerNames = new TextMeshProUGUI[MaxOrders];
     private readonly TextMeshProUGUI[] _orderLabels = new TextMeshProUGUI[MaxOrders];
     private readonly HashSet<CIngredientSO> _availableIngredients = new HashSet<CIngredientSO>();
+    private readonly HashSet<CIngredientSO> _recoveryIngredientsBefore = new HashSet<CIngredientSO>();
+    private readonly HashSet<CIngredientSO> _recoveryIngredientsAfter = new HashSet<CIngredientSO>();
     private readonly List<(CCustomer Customer, int MenuStart, int MenuCount, int Weight)> _eligibleCustomers =
         new List<(CCustomer Customer, int MenuStart, int MenuCount, int Weight)>();
     private readonly List<int> _eligibleMenuIndices = new List<int>();
@@ -60,16 +66,56 @@ public class CCustomerOrderManager : MonoBehaviour
         return _customerFloor != null && _customerFloor.TryGetHallWaitingPose(guest, out pose);
     }
 
-    public void BindShooting(CShootingManager shooting) => _shooting = shooting;
+    public void BindShooting(CShootingManager shooting)
+    {
+        _shooting = shooting;
+        _shooting?.BindOrderManager(this);
+    }
+
+    // Avoid stranding an accepted order or mandatory tutorial recipe when a machine is recovered.
+    internal bool WouldRecoveryBreakOrder(CMachineSlot slot)
+    {
+        CGameManager manager = CGameManager.Instance;
+        if (_shooting == null || slot == null || manager == null || manager.BusinessState == EBusinessState.Closed)
+            return false;
+
+        _shooting.CollectInstalledIngredientOptions(_recoveryIngredientsBefore);
+        _shooting.CollectInstalledIngredientOptions(_recoveryIngredientsAfter, slot);
+        if (_recoveryIngredientsBefore.SetEquals(_recoveryIngredientsAfter)) return false;
+
+        foreach (CCustomer customer in _orders)
+            if (RecoveryBreaksRecipe(customer?.CurrentOrder?.CustomerOrder)) return true;
+
+        // Day 3 also requires an Americano after the latte, even before its order appears.
+        int tutorialId = manager.TutorialDrinkId;
+        if (tutorialId >= 0)
+        {
+            foreach (CDrinkSO drink in Resources.LoadAll<CDrinkSO>("SODatas/DrinkSO"))
+                if ((drink.Id == tutorialId || (manager.IsThirdDay && manager.ServedOrders == 0
+                    && drink.Id == CGameManager.OpeningAmericanoId)) && RecoveryBreaksRecipe(drink)) return true;
+        }
+        return false;
+    }
+
+    private bool RecoveryBreaksRecipe(CDrinkSO drink)
+    {
+        if (drink == null) return false;
+        return LosesIngredient(drink.Ingredients) || LosesIngredient(drink.FinishingIngredients);
+    }
+
+    private bool LosesIngredient(CIngredientSO[] ingredients)
+    {
+        if (ingredients == null) return false;
+        foreach (CIngredientSO ingredient in ingredients)
+            if (ingredient != null && _recoveryIngredientsBefore.Contains(ingredient)
+                && !_recoveryIngredientsAfter.Contains(ingredient)) return true;
+        return false;
+    }
 
     private void RefreshAvailableIngredients(CGameManager manager)
     {
-        if (manager?.UsesStoryProgression == true && _shooting != null)
-        {
-            _shooting.CollectInstalledIngredientOptions(_availableIngredients);
-            return;
-        }
-        
+        // Orders and recipes follow the day unlocks, not the machines currently on the counter.
+
         EMachineAvailable available = manager?.UsesStoryProgression == true
             ? manager.AvailableMachines : _orderMachineAvailability;
         CMachineSO.CollectAvailableOutputs(available, _availableIngredients);
@@ -120,8 +166,17 @@ public class CCustomerOrderManager : MonoBehaviour
             _orderLabels[i] = card.transform.GetChild(labelIndex).GetComponent<TextMeshProUGUI>();
         }
 
+        Sprite ring = Resources.Load<Sprite>("Icon/Patience/Ring");
+        Sprite[] expressions =
+        {
+            Resources.Load<Sprite>("Icon/Patience/Happy"),
+            Resources.Load<Sprite>("Icon/Patience/Neutral"),
+            Resources.Load<Sprite>("Icon/Patience/Upset")
+        };
         for (int i = 0; i < MaxOrders; i++)
         {
+            _patienceGauges[i] = new COrderPatienceGauge(_orderCards[i].rectTransform, ring, expressions);
+            _orderPatienceUpdatedAt[i] = -1d;
             Image face = new GameObject("Customer Face", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
             face.transform.SetParent(_orderCards[i].transform, false);
             face.preserveAspect = true;
@@ -183,16 +238,31 @@ public class CCustomerOrderManager : MonoBehaviour
         }
     }
 
+    // The saved regular flag is permanent, even if a friend's furniture is later stored.
+    private int GetRegularGuestUnlockLimit(CGameManager manager)
+    {
+        if (manager?.UsesStoryProgression != true) return int.MaxValue;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (manager.IsDebugDayTwelveMode) return int.MaxValue;
+#endif
+        int count = 0;
+        foreach (CCustomer customer in _customers)
+            if (customer.CustomerData.IsSpecialCustomer
+                && CCustomerProgressStore.IsRegular(customer.CustomerData.CustomerID)) count++;
+        return count;
+    }
+
     public bool HasCraftableRegularOrder(HashSet<CDrinkSO> menu)
     {
         EnsureCustomersLoaded();
         CGameManager manager = CGameManager.Instance;
         RefreshAvailableIngredients(manager);
+        int regularLimit = GetRegularGuestUnlockLimit(manager);
 
         // 영업 첫 주문은 일반 손님이라, 특별 손님 메뉴만 골랐으면 첫 주문이 들어오지 않음
         foreach (CCustomer customer in _customers)
         {
-            if (customer.CustomerData.IsSpecialCustomer) continue;
+            if (customer.CustomerData.IsSpecialCustomer || customer.CustomerData.RequiredRegularCount > regularLimit) continue;
             foreach (CustomerDialogueData order in customer.CustomerData.Orders)
             {
                 CDrinkSO drink = order?.CustomerOrder;
@@ -242,6 +312,7 @@ public class CCustomerOrderManager : MonoBehaviour
         }
 
         CGameManager manager = CGameManager.Instance;
+        if (manager == null || manager.CanServeOrders) UpdatePatience();
         if (manager != null && !manager.IsTakingOrders)
         {
             if (manager.IsClosing && System.Array.TrueForAll(_orders, order => order == null))
@@ -280,6 +351,9 @@ public class CCustomerOrderManager : MonoBehaviour
             _ordersIssuedInCycle = (_ordersIssuedInCycle + 1) % (NormalOrdersPerCycle + 1);
 
         _orders[emptyIndex] = customer;
+        _tutorialOrders[emptyIndex] = tutorialOrder;
+        _orderPatienceUpdatedAt[emptyIndex] = -1d;
+        _orderPatienceElapsed[emptyIndex] = 0d;
         string customerName = customer.CustomerData.CustomerName;
         string speech = customer.CustomerData.GetOrderSpeech(order);
         TextMeshProUGUI nameLabel = _customerNames[emptyIndex];
@@ -347,6 +421,7 @@ public class CCustomerOrderManager : MonoBehaviour
             rect.localScale = new Vector3(-1f, 1f, 1f);
             if (_customerNames[i] != null) _customerNames[i].rectTransform.localScale = rect.localScale;
             _orderLabels[i].rectTransform.localScale = rect.localScale;
+            _patienceGauges[i].SetMirrored(true);
             if (_customerFaces[i].rectTransform.localScale.x > 0f)
                 LayoutFace(_customerFaces[i], true);
         }
@@ -368,7 +443,56 @@ public class CCustomerOrderManager : MonoBehaviour
         face.sprite = _orders[index]?.CustomerData.FaceIcon;
         face.gameObject.SetActive(face.sprite != null);
         _orderCards[index].gameObject.SetActive(true);
+        _orderPatienceUpdatedAt[index] = Time.timeAsDouble;
+        _orderPatienceElapsed[index] = 0d;
+        if (_tutorialOrders[index]) _patienceGauges[index].Hide();
+        else _patienceGauges[index].Show();
         CSoundManager.Instance?.PlaySE(EEffectSound.OrderAppear);
+    }
+
+    private void UpdatePatience()
+    {
+        double now = Time.timeAsDouble;
+        for (int i = 0; i < MaxOrders; i++)
+        {
+            if (_orders[i] == null || _tutorialOrders[i] || _orderPatienceUpdatedAt[i] < 0d) continue;
+            double elapsed = AccumulatePatience(i, now);
+            if (elapsed >= COrderPatienceGauge.TimeoutSeconds) ExpireOrder(i);
+            else _patienceGauges[i].Update(elapsed);
+        }
+    }
+
+    private double AccumulatePatience(int index, double now)
+    {
+        double previous = _orderPatienceUpdatedAt[index];
+        if (!_tutorialOrders[index] && previous >= 0d)
+        {
+            CGameManager manager = CGameManager.Instance;
+            _orderPatienceElapsed[index] += manager != null
+                ? manager.GetOrderPatienceDelta(previous, now) : System.Math.Max(0d, now - previous);
+        }
+        _orderPatienceUpdatedAt[index] = now;
+        return _orderPatienceElapsed[index];
+    }
+
+    private void ExpireOrder(int index)
+    {
+        CCustomer customer = _orders[index];
+        if (customer == null) return;
+        customer.CancelTimedOutOrder();
+        if (_highlightedIndex == index) ClearHighlight();
+        ClearOrderSlot(index);
+        _customerFloor?.OrderTimedOut(customer);
+    }
+
+    private void ClearOrderSlot(int index)
+    {
+        _orders[index] = null;
+        _orderPatienceUpdatedAt[index] = -1d;
+        _orderPatienceElapsed[index] = 0d;
+        _tutorialOrders[index] = false;
+        _patienceGauges[index]?.Hide();
+        if (_orderCards[index] != null) _orderCards[index].gameObject.SetActive(false);
     }
 
     private bool TryPickOrder(bool special, out CCustomer customer, out int orderIndex,
@@ -383,10 +507,12 @@ public class CCustomerOrderManager : MonoBehaviour
         _eligibleCustomers.Clear();
         _eligibleMenuIndices.Clear();
         int priorityFriendId = special ? FindPriorityFriendId() : -1;
+        int regularLimit = special ? int.MaxValue : GetRegularGuestUnlockLimit(manager);
         int totalWeight = 0;
         foreach (CCustomer candidate in _customers)
         {
-            if (candidate.CustomerData.IsSpecialCustomer != special) continue;
+            if (candidate.CustomerData.IsSpecialCustomer != special
+                || (!special && candidate.CustomerData.RequiredRegularCount > regularLimit)) continue;
 
             // 카드에 올라간 손님은 주문 상태와 카드가 함께 정리될 때까지 기다림.
             bool hasActiveOrder = candidate.CurrentOrder != null || System.Array.IndexOf(_orders, candidate) >= 0;
@@ -450,22 +576,24 @@ public class CCustomerOrderManager : MonoBehaviour
         return weight;
     }
 
-    private bool CanMakeDrink(CDrinkSO drink)
+    private bool CanMakeDrink(CDrinkSO drink) => CanMakeDrinkWith(drink, _availableIngredients);
+
+    private bool CanMakeDrinkWith(CDrinkSO drink, HashSet<CIngredientSO> availableIngredients)
     {
         if (drink == null || (_whippedCreamExperiment != null
             && !_whippedCreamExperiment.CanFinishRecipe(drink))) return false;
         int ingredientCount = (drink.Ingredients?.Length ?? 0) + (drink.FinishingIngredients?.Length ?? 0);
-        return ingredientCount > 0 && CanMakeWithAvailableIngredients(drink.Ingredients)
-            && CanMakeWithAvailableIngredients(drink.FinishingIngredients);
+        return ingredientCount > 0 && CanMakeWithAvailableIngredients(drink.Ingredients, availableIngredients)
+            && CanMakeWithAvailableIngredients(drink.FinishingIngredients, availableIngredients);
     }
 
-    private bool CanMakeWithAvailableIngredients(CIngredientSO[] ingredients)
+    private static bool CanMakeWithAvailableIngredients(CIngredientSO[] ingredients, HashSet<CIngredientSO> availableIngredients)
     {
         if (ingredients == null) return true;
 
         foreach (CIngredientSO ingredient in ingredients)
         {
-            if (ingredient == null || !_availableIngredients.Contains(ingredient)) return false;
+            if (ingredient == null || !availableIngredients.Contains(ingredient)) return false;
         }
 
         return true;
@@ -524,7 +652,15 @@ public class CCustomerOrderManager : MonoBehaviour
 
         int servedIndex = _highlightedIndex;
         CCustomer customer = _orders[servedIndex];
-        if (customer == null || customer.CurrentOrder == null || drink == null) return false;
+        if (customer == null || customer.CurrentOrder == null || drink == null
+            || _orderPatienceUpdatedAt[servedIndex] < 0d) return false;
+        double elapsed = AccumulatePatience(servedIndex, Time.timeAsDouble);
+        if (!_tutorialOrders[servedIndex] && elapsed >= COrderPatienceGauge.TimeoutSeconds)
+        {
+            ExpireOrder(servedIndex);
+            return false;
+        }
+        int rewardPercent = _tutorialOrders[servedIndex] ? 100 : COrderPatienceGauge.RewardPercent(elapsed);
         if (!customer.TryServe(drink))
         {
             CSoundManager.Instance?.PlaySE(EEffectSound.ServeRejected);
@@ -532,10 +668,9 @@ public class CCustomerOrderManager : MonoBehaviour
         }
 
         ClearHighlight();
-        _orders[servedIndex] = null;
-        _orderCards[servedIndex].gameObject.SetActive(false);
+        ClearOrderSlot(servedIndex);
         CSoundManager.Instance?.PlaySE(EEffectSound.ServeSuccess);
-        manager?.RecordServedOrder(drink.SellPrice, drink.Id, drink.IsMinimumBounce(bounceCount));
+        manager?.RecordServedOrder(drink.SellPrice, drink.Id, drink.IsMinimumBounce(bounceCount), rewardPercent);
         _customerFloor?.Served(customer, drink);
         return true;
     }
@@ -548,8 +683,7 @@ public class CCustomerOrderManager : MonoBehaviour
         for (int i = 0; i < MaxOrders; i++)
         {
             if (_orders[i] != null) _orders[i].CancelOrder();
-            _orders[i] = null;
-            if (_orderCards[i] != null) _orderCards[i].gameObject.SetActive(false);
+            ClearOrderSlot(i);
         }
     }
 

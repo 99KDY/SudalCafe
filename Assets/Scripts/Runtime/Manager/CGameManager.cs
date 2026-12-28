@@ -16,6 +16,7 @@ public enum ECafeUpgrade
     Fever,
     PathGuide,
     DrinkPrice,
+    Advertising,
 }
 
 public class CGameManager : MonoBehaviour
@@ -23,7 +24,7 @@ public class CGameManager : MonoBehaviour
     public const float OpeningPreparationDuration = 10f;
     private double _preparationDeadline;
 
-    public const float DefaultOrderInterval = 3f;
+    public const float DefaultOrderInterval = 6f;
     // 1% = 100 단위. 18.75% 같은 강화 적용값도 오차 없이 누적한다.
     private const int FullFeverCharge = 10000;
     private const int ServeFeverCharge = 1000;
@@ -42,13 +43,13 @@ public class CGameManager : MonoBehaviour
     public const int IcedTeaUnlockNight = 9;
     public const int FruitJuicerUnlockNight = 11;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-    private const int DebugDayTwelvePreviousNight = 11;
+    private const int DebugDayTwelveNight = 12;
     private bool _debugUnlockAllMachines;
 #endif
     public const EMachineAvailable OpeningMachines = EMachineAvailable.Coffee | EMachineAvailable.Water;
     public const int ExtraMachinePrice = 100;
     public const int MachineUpgradePrice = 50;
-    public const int MachinePurchaseLimit = 5;
+    public const int MachinePurchaseLimit = 2;
     public const int StartingBalance = 10_000; // 테스트용 시작 자금
 
     [SerializeField] private EMachineAvailable _availableMachine = EMachineAvailable.None;
@@ -220,7 +221,23 @@ public class CGameManager : MonoBehaviour
     public bool IsFeverActive => BusinessState == EBusinessState.Open && Time.timeAsDouble < _feverDeadline;
     public bool CanActivateFever => IsFeverUnlocked && IsTakingOrders && !IsFeverActive
         && _feverCharge >= FullFeverCharge;
-    public float CustomerOrderInterval => IsFeverActive ? Mathf.Max(0.1f, FeverSettings.OrderInterval) : DefaultOrderInterval;
+    public float VisitInterval(int advertisingLevel, int feverLevel = 0)
+    {
+        float advertisingReduction = GetUpgradeValue(ECafeUpgrade.Advertising, advertisingLevel) * 0.5f;
+        return Mathf.Max(0.1f, DefaultOrderInterval - advertisingReduction - GetFeverSettings(feverLevel).IntervalReduction);
+    }
+
+    public float CustomerOrderInterval => VisitInterval(GetUpgradeLevel(ECafeUpgrade.Advertising),
+        IsFeverActive ? GetUpgradeLevel(ECafeUpgrade.Fever) : 0);
+    // Only the portion of an order's elapsed time inside the fever interval is halved.
+    internal double GetOrderPatienceDelta(double from, double to)
+    {
+        double elapsed = System.Math.Max(0d, to - from);
+        double feverOverlap = System.Math.Max(0d,
+            System.Math.Min(to, _feverDeadline) - System.Math.Max(from, FeverStartedAt));
+        return elapsed - feverOverlap * 0.5d;
+    }
+
     public float CupLaunchSpeedMultiplier => IsFeverActive ? 1f + FeverSettings.CupSpeedBonusPercent / 100f : 1f;
 
     public float PreparationTimeLeft => BusinessState == EBusinessState.Preparing ? TimeLeft(_preparationDeadline) : 0f;
@@ -631,8 +648,10 @@ public class CGameManager : MonoBehaviour
 #endif
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
+    internal bool IsDebugDayTwelveMode => _debugUnlockAllMachines;
+
     internal bool CanSkipTutorialForDebug =>
-        UsesStoryProgression && BusinessState == EBusinessState.Closed && CurrentDay < DebugDayTwelvePreviousNight;
+        UsesStoryProgression && BusinessState == EBusinessState.Closed && CurrentDay < DebugDayTwelveNight;
 
     internal bool TrySkipTutorialForDebug()
     {
@@ -642,7 +661,7 @@ public class CGameManager : MonoBehaviour
         _canSave = false;
         CheckpointSaveFailed = false;
         _debugUnlockAllMachines = true;
-        CurrentDay = DebugDayTwelvePreviousNight;
+        CurrentDay = DebugDayTwelveNight;
         AcknowledgedUnlockDay = CurrentDay;
         _openingWaterPlaced = true;
         _openingMilkPlaced = true;
@@ -759,7 +778,8 @@ public class CGameManager : MonoBehaviour
     public bool TryRecoverMachine(CMachineSlot slot, CShootingManager shooting)
     {
         if (shooting == null || shooting.InFlight || slot == null || !slot.HasMachine
-            || slot.MachineData == null || slot.MachineData.Id <= 0) return false;
+            || slot.MachineData == null || slot.MachineData.Id <= 0
+            || shooting.WouldRecoveryBreakOrder(slot)) return false;
 
         MachineSaveData saved = slot.Capture();
         saved.slotId = string.Empty;
@@ -926,11 +946,16 @@ public class CGameManager : MonoBehaviour
     }
 
     public void RecordServedOrder(int sellPrice, int drinkId, bool minimumBounce = false)
+        => RecordServedOrder(sellPrice, drinkId, minimumBounce, 100);
+
+    internal void RecordServedOrder(int sellPrice, int drinkId, bool minimumBounce, int rewardPercent)
     {
         if (!CanServeOrders || (IsWaitingForTutorialServe && drinkId != TutorialDrinkId)) return;
         bool tutorialServe = IsWaitingForTutorialServe;
         bool feverActive = IsFeverActive;
-        int reward = GetEffectiveSellPrice(sellPrice) + (feverActive ? FeverTip : 0);
+        // Apply patience to the upgraded sell price. Fever tips remain independent.
+        long adjustedPrice = ((long)GetEffectiveSellPrice(sellPrice) * (tutorialServe ? 100 : rewardPercent) + 99L) / 100L;
+        int reward = (int)System.Math.Min(int.MaxValue, adjustedPrice + (feverActive ? FeverTip : 0));
         DailyRevenue += reward;
         Balance += reward;
         ServedOrders++;

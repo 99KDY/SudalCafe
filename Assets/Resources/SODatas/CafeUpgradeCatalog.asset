@@ -51,21 +51,21 @@ MonoBehaviour:
         _duration: 15
         _chargeBonusPercent: 0
         _cupSpeedBonusPercent: 15
-        _orderInterval: 2.5
+        _intervalReduction: 0.5
     - _price: 140
       _effectValue: 3
       _fever:
         _duration: 20
         _chargeBonusPercent: 25
         _cupSpeedBonusPercent: 25
-        _orderInterval: 2
+        _intervalReduction: 1
     - _price: 240
       _effectValue: 5
       _fever:
         _duration: 30
         _chargeBonusPercent: 50
         _cupSpeedBonusPercent: 50
-        _orderInterval: 1.5
+        _intervalReduction: 1.5
   - _kind: 3
     _displayName: "\uACBD\uB85C \uC548\uB0B4\uC120"
     _description: "\uC870\uC900\uD560 \uB54C \uBC18\uC0AC \uACBD\uB85C\uB97C \uB354
@@ -76,9 +76,9 @@ MonoBehaviour:
     - _price: 40
       _effectValue: 2
     - _price: 90
-      _effectValue: 4
+      _effectValue: 3
     - _price: 180
-      _effectValue: 10
+      _effectValue: 4
   - _kind: 4
     _displayName: "\uD310\uB9E4\uAC00 \uC99D\uAC00"
     _description: "\uBAA8\uB4E0 \uC74C\uB8CC\uC758 \uAE30\uBCF8 \uD310\uB9E4\uAC00\uAC00
@@ -92,3 +92,15 @@ MonoBehaviour:
       _effectValue: 20
     - _price: 400
       _effectValue: 30
+  - _kind: 5
+    _displayName: 가게 광고
+    _description: 손님이 더 자주 찾아와요.
+    _icon: {fileID: 21300000, guid: 4b764ac789544ef6877a23575fe34cd1, type: 3}
+    _baseValue: 0
+    _tiers:
+    - _price: 80
+      _effectValue: 1
+    - _price: 150
+      _effectValue: 2
+    - _price: 250
+      _effectValue: 3

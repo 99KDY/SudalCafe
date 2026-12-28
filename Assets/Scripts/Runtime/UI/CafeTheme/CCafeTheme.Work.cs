@@ -160,10 +160,20 @@ public sealed partial class CCafeTheme
             return;
 
         float direction = flipped ? -1 : 1;
-        var label = LayoutLabel(panel, "Customer Name", -96 * direction, -27, 81, 23, 17, _INK, scaleX: direction);
-        var tag = LayoutDecoration(panel, "Badge", "Tag", -96 * direction, -27, 90, 28, true);
+        // The order manager varies the card width with the guest's screen position.
+        // Anchor the text and badge to the visual left edge, not to a fixed center offset.
+        const float leftPadding = 16f;
+        const float rightPadding = 25f;
+        float width = panel.rect.width;
+        float badgeWidth = Mathf.Clamp(width - leftPadding - rightPadding, 1f, 90f);
+        float badgeX = (-width * .5f + leftPadding + badgeWidth * .5f) * direction;
+        var label = LayoutLabel(panel, "Customer Name", badgeX, -27, Mathf.Max(1f, badgeWidth - 9f),
+            23, 17, _INK, scaleX: direction);
+        var tag = LayoutDecoration(panel, "Badge", "Tag", badgeX, -27, badgeWidth, 28, true);
         tag.color = TryGetGuestColor(label.text, out var color) ? color : new Color32(249, 190, 108, 255);
-        LayoutLabel(panel, "Order Body", -9 * direction, 14, 253, 58, 18, _COFFEE,
+        float bodyWidth = Mathf.Clamp(width - leftPadding - rightPadding, 1f, 253f);
+        float bodyX = (-width * .5f + leftPadding + bodyWidth * .5f) * direction;
+        LayoutLabel(panel, "Order Body", bodyX, 17, bodyWidth, 52, 18, _COFFEE,
             TextAlignmentOptions.Left, direction);
     }
 

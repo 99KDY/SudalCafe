@@ -19,6 +19,7 @@ MonoBehaviour:
   _actorPrefab: {fileID: 8714230453933203735, guid: a01431472970de34a8c8f063b4970673, type: 3}
   _faceIcon: {fileID: 21300000, guid: 8aa64f3d5fb6cca4280254ad25ce76eb, type: 3}
   _isSpecialCustomer: 0
+  _requiredRegularCount: 0
   _customerLists:
   - _customerDialogue: 
     _customerOrder: {fileID: 11400000, guid: 6b3d39b6d7bd01844b872c7d752bd581, type: 2}
@@ -30,14 +31,10 @@ MonoBehaviour:
   - _customerDialogue: "\uC624\uB298\uC740 \uCEE4\uD53C\uC5D0 \uD1A1 \uC3D8\uB294
       \uD0C4\uC0B0\uC218\uB97C \uB123\uC5B4 \uC8FC\uC138\uC694."
     _customerOrder: {fileID: 11400000, guid: 49ef0d19e066f74418ee2660117f4148, type: 2}
-  - _customerDialogue: 
-    _customerOrder: {fileID: 11400000, guid: 3132e06352284e0783a47c3dc2d8351b, type: 2}
+  - _customerDialogue:
+    _customerOrder: {fileID: 11400000, guid: bddd6b769f0441c4870d76671c80848c, type: 2}
   - _customerDialogue: 
     _customerOrder: {fileID: 11400000, guid: c415bc0b8db047a1b10d517d3bf9ed58, type: 2}
-  - _customerDialogue: 
-    _customerOrder: {fileID: 11400000, guid: 4153d109c98544ac9a9849e4a3a957ba, type: 2}
-  - _customerDialogue: 
-    _customerOrder: {fileID: 11400000, guid: cfe7e397529bdb9448d2a935b83498ba, type: 2}
   _requiredAffinity: 2
   _preferredFurnitureId: 
   _firstAfterHoursDialogue: 

@@ -132,6 +132,11 @@ public static class CSaveManager
             if (loaded.storedMachines == null)
                 throw new InvalidDataException("기계 보관함 정보가 누락되었습니다.");
 
+            // Earlier saves have only the five original upgrades. Keep all other validation intact.
+            if (loaded.upgrades != null && loaded.upgrades.Count == (int)ECafeUpgrade.Advertising
+                && !loaded.upgrades.ContainsKey(ECafeUpgrade.Advertising))
+                loaded.upgrades.Add(ECafeUpgrade.Advertising, 0);
+
             data = loaded;
             return true;
         }

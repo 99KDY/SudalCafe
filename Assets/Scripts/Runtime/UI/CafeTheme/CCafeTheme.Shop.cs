@@ -242,12 +242,16 @@ public sealed partial class CCafeTheme
 
             int index = 0;
 
-            foreach (RectTransform rect in stock)
+            var viewport = LayoutChild(stock, "Machine Viewport", 0, 29, 638, 214);
+            var content = viewport.GetComponent<ScrollRect>().content;
+            float height = ((content.childCount + 2) / 3) * 107f;
+            content.sizeDelta = new Vector2(638, height);
+            foreach (RectTransform rect in content)
             {
                 if (!rect.gameObject.activeSelf || !rect.TryGetComponent<Button>(out _))
                     continue;
 
-                SetRect(rect, -211.5f + 211 * (index % 3), -24.5f + 107 * (index / 3), 206, 100);
+                SetRect(rect, -211.5f + 211 * (index % 3), 53.5f - height * 0.5f + 107 * (index / 3), 206, 100);
                 index++;
                 SetBackground(rect, "BuyBase");
                 var label = rect.Find("Label").GetComponent<TMP_Text>();
@@ -282,7 +286,7 @@ public sealed partial class CCafeTheme
                 continue;
 
             bool price = upgrade == ECafeUpgrade.DrinkPrice;
-            SetRect(item, price ? 0 : -239.5f + i * 159, 12.5f, price ? 228 : 152, 170);
+            SetRect(item, CCafeUpgradeUI.CardColumn(upgrade) * (CCafeUpgradeUI.IsDrinkUpgrade(upgrade) ? 242 : 159), 12.5f, price ? 228 : 152, 170);
             SetBackground(item, price ? "CostBase" : "LevelBase");
             var icon = LayoutChild(item, "Icon", 0, -43, 70, 61);
 

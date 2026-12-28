@@ -22,6 +22,7 @@ public sealed class CCustomerFloor : MonoBehaviour
     [SerializeField] private Transform _sodamWaitingSpot;
     [SerializeField] private Transform _boriWaitingSpot;
     [SerializeField, Min(0.1f)] private float _walkSpeed = 2.8f;
+    [SerializeField, Min(0f)] private float _minimumSeatedDrinkSeconds = 30f;
     [SerializeField, Min(0f)] private float _lingerSeconds = 20f;
     [SerializeField, Min(1f)] private float _reorderSeconds = 24f;
     [SerializeField, Range(0f, 1f)] private float _leaveImmediatelyChance = 0.5f;
@@ -291,6 +292,11 @@ public sealed class CCustomerFloor : MonoBehaviour
         return customer;
     }
 
+    internal void OrderTimedOut(CCustomer customer)
+    {
+        if (_visits.TryGetValue(customer, out Visit visit)) StartLeaving(visit);
+    }
+
     public void Served(CCustomer customer, CDrinkSO drink)
     {
         if (!_visits.TryGetValue(customer, out Visit visit)) return;
@@ -475,7 +481,10 @@ public sealed class CCustomerFloor : MonoBehaviour
                 // No free chair: wait standing with the cup, not seated in midair.
                 visit.Actor.SetDrinking(false);
             }
-            visit.NextAction = Time.time + Mathf.Max(0.1f, visit.Actor.DrinkTime);
+            float drinkSeconds = visit.DrinkChair.HasValue
+                ? Mathf.Max(_minimumSeatedDrinkSeconds, visit.Actor.DrinkTime)
+                : visit.Actor.DrinkTime;
+            visit.NextAction = Time.time + Mathf.Max(0.1f, drinkSeconds);
             return;
         }
         if (Time.time < visit.NextAction) return;

@@ -184,6 +184,11 @@ public class CMachineManageUI : MonoBehaviour
                     _feedbackUntil = Time.unscaledTime + 1.25f;
                 }
             }
+            else if (_action == MachineAction.Recover && _shooting.WouldRecoveryBreakOrder(_slot))
+            {
+                _feedback = CLocale.Get("ui.machine.required_by_order", "Machine needed for an order");
+                _feedbackUntil = Time.unscaledTime + 1.25f;
+            }
             else if (_action == MachineAction.Recover && CGameManager.Instance?.TryRecoverMachine(_slot, _shooting) == true)
             {
                 _feedback = CLocale.Get("ui.machine.stored", "기계 회수 완료");
