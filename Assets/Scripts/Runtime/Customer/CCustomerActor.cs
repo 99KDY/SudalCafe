@@ -14,6 +14,73 @@ public class CCustomerActor : MonoBehaviour
     private GameObject _carriedCup;
     private Transform _cupGrip;
     private bool _showCupGrip;
+    private static readonly int IsPerforming = Animator.StringToHash("IsPerforming");
+    private CCustomerActor _performanceVisual;
+    private Animator _performanceAnimator;
+    private Renderer[] _originalRenderers;
+    private readonly System.Collections.Generic.List<Renderer> _hiddenForPerformance =
+        new System.Collections.Generic.List<Renderer>();
+    private CCafeFurniturePlacement _performanceFurniture;
+    private string _performingFurnitureId;
+    private bool _performing;
+
+    internal bool IsPerformanceLoop => _performing && _performanceAnimator != null
+        && _performanceAnimator.GetCurrentAnimatorStateInfo(0).IsName("Loop");
+
+    // Keep the original actor and visit state. Only replace the visible model while performing.
+    internal bool TryStartPerformance(CCustomerActor prefab, string furnitureId)
+    {
+        if (_performing) return true;
+        if (!gameObject.activeInHierarchy || prefab == null || prefab._animator == null) return false;
+        if (_performanceVisual == null)
+        {
+            _originalRenderers = GetComponentsInChildren<Renderer>(true);
+            _performanceVisual = Instantiate(prefab, transform, false);
+            _performanceVisual.transform.localPosition = Vector3.zero;
+            _performanceVisual.transform.localRotation = Quaternion.identity;
+            _performanceVisual.transform.localScale = Vector3.one;
+            _performanceAnimator = _performanceVisual._animator;
+            _performanceVisual.enabled = false;
+        }
+
+        _performanceFurniture = FindObjectOfType<CCafeBusinessUI>(true)?.Furniture;
+        if (_performanceFurniture == null || _performanceFurniture.IsOpen)
+        {
+            _performanceVisual.gameObject.SetActive(false);
+            return false;
+        }
+
+        foreach (Renderer renderer in _originalRenderers)
+        {
+            if (renderer == null || renderer.forceRenderingOff) continue;
+            renderer.forceRenderingOff = true;
+            _hiddenForPerformance.Add(renderer);
+        }
+
+        _performing = true;
+        _performingFurnitureId = furnitureId;
+        _performanceFurniture.SetInstrumentVisualHidden(furnitureId, true);
+        _performanceVisual.gameObject.SetActive(true);
+        _performanceAnimator.Rebind();
+        _performanceAnimator.SetBool(IsPerforming, true);
+        return true;
+    }
+
+    internal void StopPerformance()
+    {
+        if (!_performing) return;
+        _performing = false;
+        if (_performanceAnimator != null) _performanceAnimator.SetBool(IsPerforming, false);
+        if (_performanceVisual != null) _performanceVisual.gameObject.SetActive(false);
+        foreach (Renderer renderer in _hiddenForPerformance)
+            if (renderer != null) renderer.forceRenderingOff = false;
+        _hiddenForPerformance.Clear();
+        _performanceFurniture?.SetInstrumentVisualHidden(_performingFurnitureId, false);
+        _performanceFurniture = null;
+        _performingFurnitureId = null;
+    }
+
+    private void OnDisable() => StopPerformance();
 
 #if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
     private void Awake() => CMobileGuestShadow.Install(transform);
@@ -21,6 +88,7 @@ public class CCustomerActor : MonoBehaviour
 
     public bool WalkTo(Vector3 target, float distance)
     {
+        StopPerformance();
         Vector3 delta = target - transform.position;
         Vector3 forward = Vector3.ProjectOnPlane(delta, Vector3.up);
         if (forward.sqrMagnitude > 0.001f) transform.rotation = Quaternion.LookRotation(forward);

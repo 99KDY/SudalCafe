@@ -10,6 +10,9 @@ public sealed class CCustomerFloor : MonoBehaviour
     [SerializeField] private Camera _viewCamera;
     [SerializeField] private Transform _outside;
     [SerializeField] private Transform _door;
+    [SerializeField] private Transform _entranceDoor;
+    [SerializeField] private float _doorOpenAngle = -90f;
+    [SerializeField, Min(1f)] private float _doorTurnSpeed = 200f;
     [SerializeField] private Transform _aisle;
     [SerializeField] private Transform _firstOrderSpot;
     [SerializeField] private Transform _lastOrderSpot;
@@ -53,6 +56,40 @@ public sealed class CCustomerFloor : MonoBehaviour
     private readonly List<CCustomer> _departed = new List<CCustomer>();
     private Mesh _orderPoseMesh;
     private BoxCollider[] _hallFurniture;
+    private Quaternion _closedDoorRotation;
+
+    private void Awake()
+    {
+        // The split entrance exists in both the release scene and the art test scene.
+        if (_entranceDoor == null)
+        {
+            foreach (GameObject root in gameObject.scene.GetRootGameObjects())
+            {
+                if (root.name != "EntranceDoor") continue;
+                _entranceDoor = root.transform;
+                break;
+            }
+        }
+
+        if (_entranceDoor != null) _closedDoorRotation = _entranceDoor.localRotation;
+    }
+
+    private void LateUpdate()
+    {
+        if (_entranceDoor == null) return;
+
+        CGameManager manager = CGameManager.Instance;
+        bool open = manager != null && (manager.BusinessState == EBusinessState.Open
+            || (manager.BusinessState == EBusinessState.Closed && _visits.Count > 0));
+
+        // After-hours guests are removed from _visits when their actors are transferred.
+        // Departing guests stay in _visits until their outside route has finished.
+        Quaternion target = open
+            ? _closedDoorRotation * Quaternion.Euler(0f, _doorOpenAngle, 0f)
+            : _closedDoorRotation;
+        _entranceDoor.localRotation = Quaternion.RotateTowards(
+            _entranceDoor.localRotation, target, _doorTurnSpeed * Time.deltaTime);
+    }
 
     public bool CanOrder(CCustomer customer)
         => !_visits.TryGetValue(customer, out Visit visit)
@@ -75,7 +112,8 @@ public sealed class CCustomerFloor : MonoBehaviour
             NextAction = Time.time + _reorderSeconds
         };
         // Prefer an unoccupied furniture position; otherwise reserve a table or aisle spot.
-        if (customer.TryGetPreferredFurniturePose(out Pose home, requireRegular: false) && IsGuestSpotFree(visit, home.position))
+        if (customer.TryGetPreferredFurniturePose(out Pose home, requireRegular: false)
+            && (customer.CanPerform || IsGuestSpotFree(visit, home.position)))
             visit.DrinkPose = home;
         else if (!TryFindDrinkPose(visit, out visit.DrinkPose)
             && !TryFindFallbackDrinkPose(visit, out visit.DrinkPose))
@@ -109,6 +147,7 @@ public sealed class CCustomerFloor : MonoBehaviour
         }
         else
         {
+            visit.Actor.StopPerformance();
             visit.Actor.SetDrinking(false);
             visit.Actor.ClearCarriedCup();
             visit.Route.Clear();
@@ -375,7 +414,8 @@ public sealed class CCustomerFloor : MonoBehaviour
         visit.State = visit.AfterDrink;
         visit.NextAction = Time.time + (visit.State == VisitState.Staying ? _reorderSeconds : _lingerSeconds);
         // 비단골은 마신 자리에서 대기하고, 단골만 선호 가구로 이동한다.
-        if (customer.TryGetPreferredFurniturePose(out Pose standing) && IsGuestSpotFree(visit, standing.position))
+        if (customer.TryGetPreferredFurniturePose(out Pose standing)
+            && (customer.CanPerform || IsGuestSpotFree(visit, standing.position)))
         {
             visit.HasDrinkPose = true;
             visit.DrinkPose = standing;
@@ -389,6 +429,7 @@ public sealed class CCustomerFloor : MonoBehaviour
     private void StartLeaving(Visit visit)
     {
         if (visit.State == VisitState.Leaving) return;
+        visit.Actor.StopPerformance();
         Vector3 position = visit.Actor.transform.position;
         if (visit.State == VisitState.Drinking)
             visit.Actor.ClearCarriedCup();
@@ -451,9 +492,24 @@ public sealed class CCustomerFloor : MonoBehaviour
             {
                 UpdateDrinking(entry.Key, visit);
             }
-            else if (visit.State == VisitState.Staying && visit.HasDrinkPose && !entry.Key.IsTalking)
+            else if (visit.State == VisitState.Staying && visit.HasDrinkPose)
             {
-                visit.Actor.transform.rotation = visit.DrinkPose.rotation;
+                // A newly unlocked resident may still be waiting away from their instrument.
+                // Walk there by the aisle after their conversation has finished.
+                if (!entry.Key.IsTalking && entry.Key.CanPerform
+                    && entry.Key.TryGetPreferredFurniturePose(out Pose home)
+                    && (visit.Actor.transform.position - home.position).sqrMagnitude > .04f)
+                {
+                    visit.Actor.StopPerformance();
+                    visit.DrinkPose = home;
+                    Vector3 position = visit.Actor.transform.position;
+                    visit.Route.Enqueue(new Vector3(_aisle.position.x, position.y, position.z));
+                    visit.Route.Enqueue(new Vector3(_aisle.position.x, home.position.y, home.position.z));
+                    visit.Route.Enqueue(home.position);
+                    continue;
+                }
+                if (!entry.Key.IsTalking) visit.Actor.transform.rotation = visit.DrinkPose.rotation;
+                entry.Key.RefreshPerformance(visit.Actor);
             }
             else if (visit.State == VisitState.Leaving)
             {
