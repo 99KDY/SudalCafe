@@ -7,7 +7,8 @@ public enum TrickCafeContactType
 {
     None,
     PoolWall,
-    Mirror
+    Mirror,
+    Obstacle
 }
 
 /// <summary>
@@ -32,8 +33,8 @@ public struct TrickCafeContact
     // 기존 풀 벽 접촉 정보입니다.
     public CPoolReflection.Wall Wall;
 
-    // 거울에 접촉한 경우 실제 대상입니다.
-    public CTrickCafeMirror Mirror;
+    // 물체 접촉 시 실제 대상입니다.
+    public CTrickCafeGimmick Gimmick;
 
     public bool HasContact => Type != TrickCafeContactType.None;
 }

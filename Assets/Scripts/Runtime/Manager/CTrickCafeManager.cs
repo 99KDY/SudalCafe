@@ -31,12 +31,33 @@ public sealed class CTrickCafeManager : MonoBehaviour, ITrickCafeIntegration
     private readonly List<CTrickCafeGimmick>
         _activeGimmicks = new();
 
-    private readonly List<CTrickCafeMirror>
-        _activeMirrors = new();
+    // [24일 수정] 공통 충돌 기믹 목록
+    private readonly List<CTrickCafeGimmick>
+        _blocks = new();
 
-    // 조준 한 번에 사용하는 임시 내구도 목록입니다.
-    private readonly Dictionary<string, int>
-        _previewDurability = new(StringComparer.Ordinal);
+    // [24일 추가] 기계별 장막 관리
+    private readonly Dictionary<CMachineSlot, CTrickCafeObstacle>
+        _curtains = new();
+
+    // [24일 추가] 포탈 연속 진입 방지
+    private readonly HashSet<CTrickCafeGimmick>
+        _portalChain = new();
+
+    // [24일 추가] 기믹과 출구의 배치 영역
+    private readonly List<Rect>
+        _reservedAreas = new();
+
+    // [24일 수정] 조준 전용 임시 내구도
+    private readonly Dictionary<CTrickCafeGimmick, int>
+        _previewDurability = new();
+
+    // [25일 추가] 시간 갱신이 필요한 항아리와 이동 구간을 따로 관리합니다.
+    private readonly List<CTrickCafeField> _areas = new();
+    private readonly List<CTrickCafeField> _jars = new();
+    public bool HasAreas => _areas.Count > 0;
+    public bool HasBomb { get; private set; }
+    // [24일 추가] 장막 존재 여부
+    public bool HasCurtains => _curtains.Count != 0;
 
     private CGameManager _registeredOwner;
     private CTrickCafeStageSO _currentStage;
@@ -55,26 +76,20 @@ public sealed class CTrickCafeManager : MonoBehaviour, ITrickCafeIntegration
 
     public CTrickCafeStageSO CurrentStage => _currentStage;
 
-    // ==============================================
     // 1. 전체 묘기카페 해금 여부
-    // ==============================================
-
     public bool IsUnlocked
     {
         get
         {
-            // 여기서는 기존 GameManager.IsTrickCafeUnlocked를
-            // 호출하지 않습니다. 순환 호출을 막기 위해서입니다.
-            if (!_isRegistered ||
-                !_catalogReady ||
-                _registeredOwner == null ||
-                !isActiveAndEnabled)
+            if (!_isRegistered || !_catalogReady
+                || _registeredOwner == null
+                || !ReferenceEquals(_registeredOwner.TrickCafe, this)   // [추가]
+                || !isActiveAndEnabled)
                 return false;
 
             foreach (CTrickCafeStageSO stage in _stages)
             {
-                if (stage.IsReady &&
-                    ArePrerequisitesCleared(stage))
+                if (stage.IsReady && ArePrerequisitesCleared(stage) && HasCurtainTargets(stage))
                     return true;
             }
 
@@ -82,10 +97,7 @@ public sealed class CTrickCafeManager : MonoBehaviour, ITrickCafeIntegration
         }
     }
 
-    // ==============================================
     // 2. 기존 UI에 전달할 읽기 전용 데이터
-    // ==============================================
-
     public IReadOnlyList<CTrickCafeStageView> Stages
     {
         get
@@ -93,70 +105,57 @@ public sealed class CTrickCafeManager : MonoBehaviour, ITrickCafeIntegration
             // UI가 목록을 요청할 때 현재 언어와 기록을 사용합니다.
             var result = new List<CTrickCafeStageView>();
 
-            if (!_catalogReady)
-                return result.AsReadOnly();
+            if (!_catalogReady) return result.AsReadOnly();
 
             foreach (CTrickCafeStageSO stage in _stages)
             {
-                string name = CLocale.Get(
-                    stage.NameKey,
-                    stage.FallbackName);
+                string name = CLocale.Get(stage.NameKey, stage.FallbackName);
 
-                string description = CLocale.Get(
-                    stage.DescriptionKey,
-                    stage.FallbackDescription);
+                string description = CLocale.Get(stage.DescriptionKey, stage.FallbackDescription);
 
-                string goal = string.Format(
-                    CLocale.Get(
-                        "trickcafe.goal.servings",
-                        "음료 {0}잔 서빙"),
-                    stage.RequiredServings);
+                string goal = string.Format(CLocale.Get("trickcafe.goal.servings", "음료 {0}잔 서빙"), stage.RequiredServings);
 
                 string unlockDescription = null;
 
                 if (!stage.IsReady)
                 {
-                    unlockDescription = CLocale.Get(
-                        "trickcafe.stage.not_ready",
-                        "준비 중인 스테이지");
+                    unlockDescription = CLocale.Get("trickcafe.stage.not_ready", "준비 중인 스테이지");
                 }
                 else if (!ArePrerequisitesCleared(stage))
                 {
-                    unlockDescription = CLocale.Get(
-                        "trickcafe.unlock.previous",
-                        "선행 스테이지 클리어 시 해금");
+                    unlockDescription = CLocale.Get("trickcafe.unlock.previous", "선행 스테이지 클리어 시 해금");
                 }
                 else if (!PassesTutorialGate())
                 {
-                    unlockDescription = CLocale.Get(
-                        "trickcafe.unlock.tutorial",
-                        "튜토리얼 완료 후 해금");
+                    unlockDescription = CLocale.Get("trickcafe.unlock.tutorial", "튜토리얼 완료 후 해금");
+                }
+                else if (!HasCurtainTargets(stage))
+                {
+                    unlockDescription = CLocale.Get("trickcafe.unlock.machine", "장막 대상 슬롯에 재료 기계를 설치하세요.");
                 }
 
                 // 기존 프로젝트에 정의된 생성자를 사용합니다.
-                result.Add(new CTrickCafeStageView(
-                    id: stage.StageId,
-                    name: name,
-                    description: description,
-                    isUnlocked: CanSelectStage(stage.StageId),
-                    icon: stage.Icon,
-                    preview: stage.Preview,
-                    isCleared:
+                result.Add(new CTrickCafeStageView
+                    (
+                        id: stage.StageId,
+                        name: name,
+                        description: description,
+                        isUnlocked: CanSelectStage(stage.StageId),
+                        icon: stage.Icon,
+                        preview: stage.Preview,
+                        isCleared:
                         _registeredOwner != null
-                        && _registeredOwner.IsTrickStageCleared(
-                            stage.StageId),
-                    goalDescription: goal,
-                    unlockDescription: unlockDescription));
+                        && _registeredOwner.IsTrickStageCleared(stage.StageId),
+                        goalDescription: goal,
+                        unlockDescription: unlockDescription
+                    ));
             }
 
             return result.AsReadOnly();
         }
     }
 
-    // ==============================================
     // 3. Unity 생명 주기와 기존 매니저 등록
-    // ==============================================
-
     private void Start()
     {
         // 씬의 Awake 초기화가 끝난 뒤 기존 GameManager에 등록합니다.
@@ -233,18 +232,20 @@ public sealed class CTrickCafeManager : MonoBehaviour, ITrickCafeIntegration
         EndDay();
     }
 
-    // ==============================================
+    // [25일 추가] 일반 영업에서는 기믹 검색을 하지 않습니다.
+    private void Update()
+    {
+        if (!_isDayActive || _jars.Count == 0 || _registeredOwner == null
+            || _registeredOwner.BusinessState != EBusinessState.Open) return;
+        foreach (CTrickCafeField jar in _jars)
+            if (jar != null && jar.IsActive) jar.Grow(Time.deltaTime);
+    }
     // 4. 스테이지 원본 데이터 검사
-    // ==============================================
-
     private bool ValidateCatalog()
     {
         _stageMap.Clear();
 
-        if (_poolRoot == null ||
-            _shootingManager == null ||
-            _stages == null ||
-            _stages.Count == 0)
+        if (_poolRoot == null || _shootingManager == null || _stages == null || _stages.Count == 0)
         {
             return CatalogError(
                 "PoolRoot, ShootingManager, StageSO를 확인하세요.");
@@ -257,16 +258,13 @@ public sealed class CTrickCafeManager : MonoBehaviour, ITrickCafeIntegration
 
             string id = stage.StageId;
 
-            if (string.IsNullOrWhiteSpace(id) ||
-                id != id.Trim())
+            if (string.IsNullOrWhiteSpace(id) || id != id.Trim())
                 return CatalogError("잘못된 스테이지 ID입니다.");
 
             if (_stageMap.ContainsKey(id))
                 return CatalogError($"중복 스테이지 ID: {id}");
 
-            if (stage.RequiredServings < 1 ||
-                stage.RequiredStageIds == null ||
-                stage.Placements == null)
+            if (stage.RequiredServings < 1 || stage.RequiredStageIds == null || stage.Placements == null)
                 return CatalogError($"잘못된 스테이지 설정: {id}");
 
             _stageMap.Add(id, stage);
@@ -278,11 +276,11 @@ public sealed class CTrickCafeManager : MonoBehaviour, ITrickCafeIntegration
             if (stage.Placements.Count == 0)
                 return CatalogError($"기믹 배치 없음: {id}");
 
-            var placementIds = new HashSet<string>(
-                StringComparer.Ordinal);
+            var placementIds = new HashSet<string>(StringComparer.Ordinal);
 
-            foreach (TrickCafePlacement placement
-                     in stage.Placements)
+            // [25일 추가] 한 번에 추적하는 폭탄은 하나입니다.
+            bool foundBomb = false;
+            foreach (TrickCafePlacement placement in stage.Placements)
             {
                 if (placement == null || !placement.IsValid())
                     return CatalogError($"배치 설정 오류: {id}");
@@ -290,13 +288,20 @@ public sealed class CTrickCafeManager : MonoBehaviour, ITrickCafeIntegration
                 if (!placementIds.Add(placement.PlacementId))
                     return CatalogError($"중복 배치 ID: {id}");
 
-                // 12/23에 실제로 구현된 기믹은 거울입니다.
-                // 포탈이나 벽은 후속 작업에서 지원합니다.
-                if (!(placement.Prefab is CTrickCafeMirror mirror)
-                    || !mirror.HasValidSize)
+                // [25일 추가]
+                if (placement.Prefab is CTrickCafeField f && f.Kind == CTrickCafeField.Mode.Bomb)
+                {
+                    if (foundBomb) return CatalogError($"스테이지당 폭탄은 1개입니다. {id}");
+                    foundBomb = true;
+                }
+                // 장막일 경우 연결할 기계 슬롯이 존재하는지 검사
+                if (placement.Prefab is CTrickCafeObstacle o
+                    && o.IsCurtain
+                    && !_shootingManager.HasTrickSlot(
+                        placement.CurtainSlotId))
                 {
                     return CatalogError(
-                        $"현재 지원하지 않는 기믹: {id}");
+                        $"장막 슬롯 ID 확인: {id} / {placement.CurtainSlotId}");
                 }
             }
         }
@@ -307,40 +312,30 @@ public sealed class CTrickCafeManager : MonoBehaviour, ITrickCafeIntegration
 
         foreach (CTrickCafeStageSO stage in _stages)
         {
-            if (!ValidatePrerequisiteGraph(
-                stage, visiting, visited))
+            if (!ValidatePrerequisiteGraph(stage, visiting, visited))
             {
-                return CatalogError(
-                    $"선행 스테이지 오류: {stage.StageId}");
+                return CatalogError($"선행 스테이지 오류: {stage.StageId}");
             }
         }
 
         return true;
     }
 
-    private bool ValidatePrerequisiteGraph(
-        CTrickCafeStageSO stage,
-        HashSet<string> visiting,
-        HashSet<string> visited)
+    private bool ValidatePrerequisiteGraph(CTrickCafeStageSO stage, HashSet<string> visiting, HashSet<string> visited)
     {
         string id = stage.StageId;
 
-        if (visited.Contains(id))
-            return true;
+        if (visited.Contains(id)) return true;
 
         // 이미 검사 중인 스테이지를 다시 만나면 순환 관계입니다.
-        if (!visiting.Add(id))
-            return false;
+        if (!visiting.Add(id)) return false;
 
         foreach (string requiredId in stage.RequiredStageIds)
         {
-            if (string.IsNullOrWhiteSpace(requiredId) ||
-                !_stageMap.TryGetValue(
-                    requiredId, out CTrickCafeStageSO required))
+            if (string.IsNullOrWhiteSpace(requiredId) || !_stageMap.TryGetValue(requiredId, out CTrickCafeStageSO required))
                 return false;
 
-            if (!ValidatePrerequisiteGraph(
-                required, visiting, visited))
+            if (!ValidatePrerequisiteGraph(required, visiting, visited))
                 return false;
         }
 
@@ -354,25 +349,19 @@ public sealed class CTrickCafeManager : MonoBehaviour, ITrickCafeIntegration
     {
         _stageMap.Clear();
 
-        Debug.LogError(
-            $"[TrickCafe] {message}", this);
+        Debug.LogError($"[TrickCafe] {message}", this);
 
         return false;
     }
 
-    // ==============================================
     // 5. 해금 조건 및 선택 가능 여부
-    // ==============================================
-
     private bool PassesTutorialGate()
     {
         if (_registeredOwner == null)
             return false;
 
         // 기존 코어의 튜토리얼 조건을 그대로 이용합니다.
-        return !_registeredOwner.UsesStoryProgression
-            || _registeredOwner.CompletedStoryDays
-                >= CGameManager.OpeningTutorialLastDay;
+        return !_registeredOwner.UsesStoryProgression || _registeredOwner.CompletedStoryDays >= CGameManager.OpeningTutorialLastDay;
     }
 
     private bool ArePrerequisitesCleared(
@@ -398,36 +387,40 @@ public sealed class CTrickCafeManager : MonoBehaviour, ITrickCafeIntegration
         if (string.IsNullOrWhiteSpace(stageId))
             return false;
 
-        if (!_stageMap.TryGetValue(
-            stageId, out CTrickCafeStageSO stage))
+        if (!_stageMap.TryGetValue(stageId, out CTrickCafeStageSO stage))
             return false;
 
-        return stage.IsReady
-            && ArePrerequisitesCleared(stage);
+        return stage.IsReady && ArePrerequisitesCleared(stage) && HasCurtainTargets(stage);
     }
 
-    // ==============================================
-    // 6. 영업 시작
-    // ==============================================
+    // [24일 추가] 설치 상태가 바뀔 수 있어 선택 시점에도 확인합니다.
+    private bool HasCurtainTargets(CTrickCafeStageSO stage)
+    {
+        for (int i = 0; i < stage.Placements.Count; i++)
+        {
+            TrickCafePlacement p = stage.Placements[i];
+            if (p.Prefab is CTrickCafeObstacle o && o.IsCurtain
+                && _shootingManager.GetCurtainTarget(p.CurtainSlotId) == null) return false;
+        }
+        return true;
+    }
 
+    // 6. 영업 시작
     public void BeginDay(string stageId)
     {
         if (_isDayActive)
         {
-            if (_currentStage != null &&
-                _currentStage.StageId == stageId)
+            if (_currentStage != null && _currentStage.StageId == stageId)
                 return;
 
-            throw new InvalidOperationException(
-                "이미 다른 묘기카페 스테이지가 실행 중입니다.");
+            throw new InvalidOperationException("이미 다른 묘기카페 스테이지가 실행 중입니다.");
         }
 
         // 기존 StartBusinessPreparation에서는
         // BeginDay의 예외를 처리하여 영업 시작을 되돌립니다.
         if (!CanSelectStage(stageId))
         {
-            throw new InvalidOperationException(
-                $"선택할 수 없는 스테이지: {stageId}");
+            throw new InvalidOperationException($"선택할 수 없는 스테이지: {stageId}");
         }
 
         _currentStage = _stageMap[stageId];
@@ -435,8 +428,7 @@ public sealed class CTrickCafeManager : MonoBehaviour, ITrickCafeIntegration
 
         try
         {
-            foreach (TrickCafePlacement placement
-                     in _currentStage.Placements)
+            foreach (TrickCafePlacement placement in _currentStage.Placements)
             {
                 SpawnGimmick(placement);
             }
@@ -445,8 +437,7 @@ public sealed class CTrickCafeManager : MonoBehaviour, ITrickCafeIntegration
 
             GimmickRevision++;
 
-            Debug.Log(
-                $"[TrickCafe] 영업 시작: {stageId}", this);
+            Debug.Log($"[TrickCafe] 영업 시작: {stageId}", this);
         }
         catch
         {
@@ -458,16 +449,10 @@ public sealed class CTrickCafeManager : MonoBehaviour, ITrickCafeIntegration
         }
     }
 
-    // ==============================================
     // 7. 기믹 생성 및 배치 검사
-    // ==============================================
-
     private void SpawnGimmick(TrickCafePlacement placement)
     {
-        CTrickCafeGimmick gimmick = Instantiate(
-            placement.Prefab,
-            _poolRoot,
-            false);
+        CTrickCafeGimmick gimmick = Instantiate(placement.Prefab, _poolRoot, false);
 
         // 배치나 초기화 중 예외가 발생해도 제거할 수 있도록
         // 생성 직후 목록에 추가합니다.
@@ -475,164 +460,159 @@ public sealed class CTrickCafeManager : MonoBehaviour, ITrickCafeIntegration
 
         gimmick.name = placement.PlacementId;
 
-        gimmick.transform.localPosition = new Vector3(
-            placement.LocalXZ.x,
-            0f,
-            placement.LocalXZ.y);
+        gimmick.transform.localPosition = new Vector3(placement.LocalXZ.x, 0f, placement.LocalXZ.y);
 
-        gimmick.transform.localRotation = Quaternion.Euler(
-            0f,
-            placement.RotationY,
-            0f);
+        gimmick.transform.localRotation = Quaternion.Euler(0f, placement.RotationY, 0f);
 
-        if (!(gimmick is CTrickCafeMirror mirror))
-        {
-            throw new InvalidOperationException(
-                "오늘 구현하지 않은 기믹입니다.");
-        }
-
-        // 기존 풀, 레일, 기계, 발사 위치와 겹치는지 검사합니다.
-        if (!_shootingManager.IsTrickMirrorPlacementValid(mirror))
-        {
-            throw new InvalidOperationException(
-                $"잘못된 기믹 배치: {placement.PlacementId}");
-        }
-
-        // 두 기믹이 서로 겹치는지도 검사합니다.
-        if (!TrickCafePathSolver.TryGetWorldBounds(
-            mirror, out Rect newBounds))
-        {
-            throw new InvalidOperationException(
-                "거울의 월드 충돌 범위를 계산할 수 없습니다.");
-        }
-
-        foreach (CTrickCafeMirror other in _activeMirrors)
-        {
-            if (TrickCafePathSolver.TryGetWorldBounds(
-                other, out Rect oldBounds)
-                && oldBounds.Overlaps(newBounds))
-            {
-                throw new InvalidOperationException(
-                    "거울끼리의 배치가 겹칩니다.");
-            }
-        }
-
+        // [24일 수정] 포탈이 출구까지의 이동량을 먼저 계산합니다.
         gimmick.Initialize(placement);
+        CTrickCafeObstacle obstacle = gimmick as CTrickCafeObstacle;
+        if (obstacle != null && obstacle.IsCurtain)
+        {
+            // 장막은 실제 기계 접촉 지점에서만 동작합니다.
+            CMachineSlot slot = _shootingManager.GetCurtainTarget(placement.CurtainSlotId);
+            if (slot == null || _curtains.ContainsKey(slot)
+                || !_shootingManager.TryPlaceCurtain(slot, obstacle))
+                throw new InvalidOperationException($"장막 슬롯 확인: {placement.CurtainSlotId}");
+            _curtains.Add(slot, obstacle);
+            return;
+        }
 
-        _activeMirrors.Add(mirror);
+        if (!TrickCafePathSolver.TryGetWorldBounds(gimmick, out Rect bounds))
+            throw new InvalidOperationException($"크기 또는 기울기 확인: {placement.PlacementId}");
+
+        // [25일 추가] 동상은 감속 부채꼴과 본체가 서로 다른 역할을 합니다.
+        if (gimmick is CTrickCafeField field)
+        {
+            ReserveArea(field.Reserve(bounds), placement.PlacementId);
+            if (field.HasBoundary) _areas.Add(field);
+            if (field.Solid) _blocks.Add(field);
+            if (field.Kind == CTrickCafeField.Mode.FogJar) _jars.Add(field);
+            if (field.Kind == CTrickCafeField.Mode.Bomb) HasBomb = true;
+            return;
+        }
+        ReserveArea(bounds, placement.PlacementId);
+        if (obstacle != null && obstacle.IsPortal)
+        {
+            bounds.position += obstacle.ExitOffset;
+            ReserveArea(bounds, placement.PlacementId + " / Exit");
+        }
+        _blocks.Add(gimmick);
     }
 
-    // ==============================================
-    // 8. 조준 시작 시 임시 내구도 복사
-    // ==============================================
+    // [24일 추가] 등장 순서에 관계없이 입구, 출구, 벽, 거울의 안전 범위를 검사합니다.
+    private void ReserveArea(Rect bounds, string id)
+    {
+        if (!_shootingManager.TryGetTrickArea(bounds, out Rect area))
+            throw new InvalidOperationException($"풀 경계, 기계, 레일 또는 컵과 겹침: {id}");
+        foreach (Rect other in _reservedAreas)
+            if (area.Overlaps(other))
+                throw new InvalidOperationException($"기믹 또는 출구와 겹침: {id}");
+        _reservedAreas.Add(area);
+    }
 
-    public void BeginPreview()
+    // [24일 수정] 조준마다 실제 잔여량으로 다시 시작합니다.
+    // [25일 수정] 포탈과 구간의 진입·이탈을 위해 추가로 필요한 칸 수입니다.
+    public int BeginPreview()
     {
         _previewDurability.Clear();
-
-        if (!_isDayActive)
-            return;
-
-        foreach (CTrickCafeMirror mirror in _activeMirrors)
+        _portalChain.Clear();
+        if (!_isDayActive) return 0;
+        int jumps = 0;
+        foreach (CTrickCafeGimmick g in _activeGimmicks)
         {
-            if (mirror == null || !mirror.IsActive)
-                continue;
-
-            _previewDurability[mirror.PlacementId] =
-                mirror.RemainingDurability;
+            if (g == null || !g.IsActive) continue;
+            _previewDurability[g] = g.RemainingDurability;
+            if (g is CTrickCafeObstacle o && o.IsPortal) jumps += g.RemainingDurability;
         }
+        // [25일 추가] 한 번 통과할 때 입구와 출구가 각각 경로 한 칸입니다.
+        foreach (CTrickCafeField f in _areas)
+            if (f != null && f.IsActive) jumps += 2 * f.RemainingDurability;
+        return jumps;
     }
 
-    // ==============================================
-    // 9. 가장 가까운 벽 또는 거울 접촉 찾기
-    // ==============================================
-
-    public TrickCafeContact FindFirstContact(
-        Rect centerBounds,
-        Vector2 origin,
-        Vector2 direction,
-        float cupRadius)
+    public TrickCafeContact FindFirstContact(Rect centerBounds, Vector2 origin,
+        Vector2 direction, float cupRadius, CTrickCafeGimmick lastPortal)
     {
-        TrickCafeContact nearest =
-            TrickCafePathSolver.GetWallContact(
-                centerBounds, origin, direction);
+        TrickCafeContact nearest = TrickCafePathSolver.GetWallContact(centerBounds, origin, direction);
+        if (!_isDayActive || !nearest.HasContact) return nearest;
 
-        // 일반 영업에서는 추가적인 기믹 검색을 하지 않습니다.
-        if (!_isDayActive || !nearest.HasContact)
-            return nearest;
+        // 같은 직선에서 A → B → A가 반복되는 것도 차단합니다.
+        if (lastPortal != null) _portalChain.Add(lastPortal);
+        else if (_portalChain.Count > 0) _portalChain.Clear();
 
-        foreach (CTrickCafeMirror mirror in _activeMirrors)
+        foreach (CTrickCafeGimmick block in _blocks)
         {
-            if (mirror == null || !mirror.IsActive)
-                continue;
+            // 방금 지나온 입구에 같은 직선 구간에서 다시 빨려 들어가지 않습니다.
+            if (block == null || !block.IsActive || (_portalChain.Count > 0 && _portalChain.Contains(block))
+                || !_previewDurability.TryGetValue(block, out int left) || left <= 0) continue;
 
-            if (!_previewDurability.TryGetValue(
-                mirror.PlacementId, out int remaining)
-                || remaining <= 0)
-                continue;
-
-            if (TrickCafePathSolver.TryGetMirrorContact(
-                origin,
-                direction,
-                nearest.Distance,
-                cupRadius,
-                mirror,
-                out TrickCafeContact candidate))
-            {
-                nearest = TrickCafePathSolver.SelectNearest(
-                    nearest, candidate);
-            }
+            if (TrickCafePathSolver.TryGetBlockContact(origin, direction, nearest.Distance,
+                cupRadius, block, out TrickCafeContact candidate))
+                nearest = TrickCafePathSolver.SelectNearest(nearest, candidate);
         }
-
         return nearest;
     }
 
-    /// <summary>
-    /// 조준 계산용 내구도만 감소시킵니다.
-    /// 실제 거울은 변경하지 않습니다.
-    /// </summary>
-    public void ConsumePreviewHit(CTrickCafeMirror mirror)
+    // [25일 추가] 배치 검사에서 서로 겹치는 영역은 거부하므로 동시에 한 곳만 통과합니다.
+    public bool TryBoundary(Vector2 start, Vector2 dir, float radius, float limit,
+        CTrickCafeField inside, CTrickCafeField justLeft,
+        out CTrickCafeField field, out float distance)
     {
-        if (mirror == null)
-            return;
-
-        string id = mirror.PlacementId;
-
-        if (_previewDurability.TryGetValue(id, out int value))
+        field = null;
+        distance = limit;
+        if (inside != null)
         {
-            _previewDurability[id] =
-                Mathf.Max(0, value - 1);
+            // 마지막 횟수로 비활성화되어도 이미 들어온 컵의 출구는 계산합니다.
+            if (!inside.Cut(start, dir, radius, out _, out float leave)) leave = 0f;
+            if (leave >= limit - 0.00001f) return false;
+            distance = leave;
+            field = inside;
+            return true;
         }
+        foreach (CTrickCafeField f in _areas)
+        {
+            if (f == null || !f.IsActive || f == justLeft
+                || !_previewDurability.TryGetValue(f, out int left) || left <= 0) continue;
+            if (!f.Cut(start, dir, radius, out float enter, out _) || enter >= distance - 0.00001f)
+                continue;
+            field = f;
+            distance = enter;
+        }
+        return field != null;
+    }
+    // [24일 추가] 기계 선택은 기존 FindContactIngredient의 결과를 사용합니다.
+    public CTrickCafeObstacle PreviewCurtain(CMachineSlot slot)
+    {
+        if (slot != null && _curtains.TryGetValue(slot, out CTrickCafeObstacle curtain)
+            && curtain != null && curtain.IsActive
+            && _previewDurability.TryGetValue(curtain, out int left) && left > 0)
+            return curtain;
+        return null;
     }
 
-    /// <summary>
-    /// 실제 컵이 거울에 도착할 때 호출합니다.
-    /// </summary>
-    public void ApplyMirrorHit(CTrickCafeMirror mirror)
+    public void ConsumePreviewHit(CTrickCafeGimmick g)
     {
-        if (!_isDayActive ||
-            mirror == null ||
-            !mirror.IsActive ||
-            !_activeMirrors.Contains(mirror))
-            return;
+        if (g != null && _previewDurability.TryGetValue(g, out int left) && left > 0)
+            _previewDurability[g] = left - 1;
+    }
 
-        if (mirror.ApplyActualHit())
-        {
-            // 다음 조준에서 새로운 상태를 사용하도록 합니다.
+    // [24일 수정] 실제 컵이 닿은 시점에만 호출합니다.
+    public void ApplyGimmickHit(CTrickCafeGimmick g)
+    {
+        if (_isDayActive && g != null && _previewDurability.ContainsKey(g) && g.ApplyActualHit())
             GimmickRevision++;
-        }
     }
 
-    // ==============================================
     // 10. 정상 영업 마감 시 클리어 처리
-    // ==============================================
-
     public void OnBusinessClosing(int servedOrders)
     {
-        if (!_isDayActive ||
-            _currentStage == null ||
-            _registeredOwner == null ||
-            _closeProcessed)
+        if (!_isDayActive || _currentStage == null
+            || _registeredOwner == null
+            || !ReferenceEquals(_registeredOwner.TrickCafe, this)
+            || _registeredOwner.BusinessState != EBusinessState.Closed
+            || _registeredOwner.ActiveTrickCafeStageId != _currentStage.StageId
+            || _closeProcessed)
             return;
 
         _closeProcessed = true;
@@ -641,35 +621,22 @@ public sealed class CTrickCafeManager : MonoBehaviour, ITrickCafeIntegration
 
         if (servedOrders < goal)
         {
-            Debug.Log(
-                $"[TrickCafe] 목표 미달: {servedOrders}/{goal}",
-                this);
-
+            Debug.Log($"[TrickCafe] 목표 미달: {servedOrders}/{goal}", this);
             return;
         }
 
         // 저장 슬롯의 영구 기록은 기존 GameManager가 관리합니다.
-        bool firstClear =
-            _registeredOwner.TryRecordTrickStageClear(
-                _currentStage.StageId);
+        bool firstClear = _registeredOwner.TryRecordTrickStageClear(_currentStage.StageId);
 
-        string message = firstClear
-            ? "최초 클리어"
-            : "재도전 성공";
+        string message = firstClear ? "최초 클리어" : "재도전 성공";
 
-        Debug.Log(
-            $"[TrickCafe] {message}: {_currentStage.StageId}",
-            this);
+        Debug.Log($"[TrickCafe] {message}: {_currentStage.StageId}", this);
     }
 
-    // ==============================================
     // 11. 영업 종료 및 정리
-    // ==============================================
-
     public void EndDay()
     {
-        bool hadDayState =
-            _isDayActive || _activeGimmicks.Count > 0;
+        bool hadDayState = _isDayActive || _activeGimmicks.Count > 0;
 
         _isDayActive = false;
 
@@ -681,8 +648,7 @@ public sealed class CTrickCafeManager : MonoBehaviour, ITrickCafeIntegration
 
         foreach (CTrickCafeGimmick gimmick in _activeGimmicks)
         {
-            if (gimmick == null)
-                continue;
+            if (gimmick == null) continue;
 
             try
             {
@@ -699,7 +665,15 @@ public sealed class CTrickCafeManager : MonoBehaviour, ITrickCafeIntegration
         }
 
         _activeGimmicks.Clear();
-        _activeMirrors.Clear();
+        // [24일 수정] 영업 종료 시 초기화
+        _blocks.Clear();
+        _curtains.Clear();
+        _reservedAreas.Clear();
+        _portalChain.Clear();
+        // [25일 추가] 반복 마감 호출에도 안전합니다.
+        _areas.Clear();
+        _jars.Clear();
+        HasBomb = false;
         _previewDurability.Clear();
 
         _currentStage = null;

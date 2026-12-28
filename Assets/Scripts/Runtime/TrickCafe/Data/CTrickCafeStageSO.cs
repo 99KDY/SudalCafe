@@ -5,7 +5,7 @@ using UnityEngine;
 /// 묘기카페 스테이지 한 개의 원본 설정
 /// 현재 내구도나 당일 서빙 수는 여기에 저장하지 않는다.
 /// </summary>
-[CreateAssetMenu(fileName = "SO_TrickCafeStage", menuName = "SudalCafe/TrickCafe/Stage")]
+[CreateAssetMenu(fileName = "TrickCafeStageSO", menuName = "SudalCafe/TrickCafe/Stage")]
 public sealed class CTrickCafeStageSO : ScriptableObject
 {
     [Header("스테이지 기본 정보")]

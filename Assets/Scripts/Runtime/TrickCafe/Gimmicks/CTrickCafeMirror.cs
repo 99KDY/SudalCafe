@@ -14,23 +14,7 @@ public sealed class CTrickCafeMirror : CTrickCafeGimmick
     [Header("내구도 표시")]
     [SerializeField] private TextMesh _durabilityLabel;     // 화면에 남은 내구도를 표시하기 위한 임시 숫자
 
-    public Vector2 SizeXZ => _sizeXZ;
-
-    public bool HasValidSize =>
-        _sizeXZ.x > 0f
-        && _sizeXZ.y > 0f
-        && !float.IsInfinity(_sizeXZ.x)
-        && !float.IsInfinity(_sizeXZ.y);
-
-    /// <summary>
-    /// 실제 컵이 거울 접촉 지점에 도착한 경우 호출합니다.
-    /// 내구도가 감소했다면 true를 반환합니다.
-    /// </summary>
-    public bool ApplyActualHit()
-    {
-        return ConsumeDurability();
-    }
-
+    public override Vector2 SizeXZ => _sizeXZ;
     /// <summary>
     /// 부모 클래스에서 내구도를 변경하면 호출됩니다.
     /// </summary>

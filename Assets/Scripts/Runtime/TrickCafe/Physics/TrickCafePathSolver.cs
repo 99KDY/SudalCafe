@@ -72,17 +72,23 @@ public static class TrickCafePathSolver
     /// 부모 스케일로 인해 기울거나 비직교 형태가 되면
     /// 잘못된 충돌 계산을 방지하기 위해 거부합니다.
     /// </summary>
-    private static bool TryGetMirrorGeometry(CTrickCafeMirror mirror,out Vector2 center,
-                                             out Vector2 axisX, out Vector2 axisZ, out Vector2 halfSize)
+    // [수정]
+    // 거울과 장애물이 함께 사용하는 도형 계산 함수
+    private static bool TryGetBlockGeometry(
+        CTrickCafeGimmick block,
+        out Vector2 center,
+        out Vector2 axisX,
+        out Vector2 axisZ,
+        out Vector2 halfSize)
     {
         center = default;
         axisX = default;
         axisZ = default;
         halfSize = default;
 
-        if (mirror == null || !mirror.HasValidSize) return false;
+        if (block == null || !block.HasValidSize) return false;
 
-        Transform tr = mirror.transform;
+        Transform tr = block.transform;
 
         Vector3 right = tr.TransformVector(Vector3.right);
         Vector3 forward = tr.TransformVector(Vector3.forward);
@@ -106,28 +112,30 @@ public static class TrickCafePathSolver
 
         center = new Vector2(tr.position.x, tr.position.z);
 
-        halfSize = new Vector2(mirror.SizeXZ.x * scaleX * 0.5f, mirror.SizeXZ.y * scaleZ * 0.5f);
+        halfSize = new Vector2(block.SizeXZ.x * scaleX * 0.5f, block.SizeXZ.y * scaleZ * 0.5f);
 
         return true;
     }
 
     /// <summary>
-    /// 배치 검사에 사용할 월드 XZ 사각형을 구합니다.
-    /// 회전된 거울 전체가 포함되는 보수적인 범위입니다.
+    /// 회전된 블록 전체를 포함하는 범위입니다.
     /// </summary>
-    public static bool TryGetWorldBounds(CTrickCafeMirror mirror, out Rect bounds)
+    public static bool TryGetWorldBounds(CTrickCafeGimmick block, out Rect bounds)
     {
         bounds = default;
 
-        if (!TryGetMirrorGeometry
+        // [수정] 거울과 장애물이 공통으로 사용
+        if (!TryGetBlockGeometry
             (
-                mirror,
+                block,
                 out Vector2 center,
                 out Vector2 axisX,
                 out Vector2 axisZ,
                 out Vector2 half
             ))
+        {
             return false;
+        }
 
         float extentX = Mathf.Abs(axisX.x) * half.x + Mathf.Abs(axisZ.x) * half.y;
 
@@ -148,18 +156,25 @@ public static class TrickCafePathSolver
     /// 원형 컵과 직사각형 거울 사이의 첫 접촉을 계산합니다.
     /// 면 접촉과 모서리 접촉을 모두 검사합니다.
     /// </summary>
-    public static bool TryGetMirrorContact(Vector2 origin, Vector2 direction, float maxDistance,float cupRadius,
-                                           CTrickCafeMirror mirror, out TrickCafeContact contact)
+    public static bool TryGetBlockContact
+        (
+            Vector2 origin,
+            Vector2 direction,
+            float maxDistance,
+            float cupRadius,
+            CTrickCafeGimmick block,
+            out TrickCafeContact contact
+        )
     {
         contact = default;
 
-        if (mirror == null || !mirror.IsActive) return false;
+        if (block == null || !block.IsActive) return false;
 
         if (maxDistance < 0f || cupRadius <= 0f || direction.sqrMagnitude <= Epsilon) return false;
 
-        if (!TryGetMirrorGeometry
+        if (!TryGetBlockGeometry
             (
-                mirror,
+                block,
                 out Vector2 center,
                 out Vector2 axisX,
                 out Vector2 axisZ,
@@ -239,16 +254,16 @@ public static class TrickCafePathSolver
 
                 Vector2 difference = p - corner;
 
-                // 이동하는 원과 모서리의 접촉 거리 계산입니다.
-                float b = Vector2.Dot(difference, d);
+                // 직선과 모서리 사이의 거리를 더욱 정밀하게 계산합니다.
+                double a = (double)d.x * d.x + (double)d.y * d.y;
+                double b = (double)difference.x * d.x + (double)difference.y * d.y;
+                double cross = (double)difference.x * d.y - (double)difference.y * d.x;
+                double discriminant = a * cupRadius * cupRadius - cross * cross;
 
-                float c = difference.sqrMagnitude - cupRadius * cupRadius;
+                // 정확히 스치기만 하면 진입으로 처리하지 않습니다.
+                if (discriminant <= 0d) continue;
 
-                float discriminant = b * b - c;
-
-                if (discriminant < 0f) continue;
-
-                float distance = -b - Mathf.Sqrt(discriminant);
+                float distance = (float)((-b - System.Math.Sqrt(discriminant)) / a);
 
                 if (distance < -Epsilon || distance > maxDistance + Epsilon) continue;
 
@@ -279,7 +294,7 @@ public static class TrickCafePathSolver
 
         contact = new TrickCafeContact
         {
-            Type = TrickCafeContactType.Mirror,
+            Type = block is CTrickCafeMirror ? TrickCafeContactType.Mirror : TrickCafeContactType.Obstacle,
 
             Distance = bestDistance,
 
@@ -287,7 +302,7 @@ public static class TrickCafePathSolver
 
             Normal = worldNormal,
 
-            Mirror = mirror
+            Gimmick = block
         };
 
         return true;
@@ -297,8 +312,8 @@ public static class TrickCafePathSolver
     /// 유효한 접촉 후보인지 확인하고,
     /// 이전 결과보다 가까우면 교체합니다.
     /// </summary>
-    private static void ConsiderCandidate(float distance, Vector2 normal,Vector2 direction, 
-                                          float maxDistance,ref float bestDistance, ref Vector2 bestNormal)
+    private static void ConsiderCandidate(float distance, Vector2 normal, Vector2 direction,
+                                          float maxDistance, ref float bestDistance, ref Vector2 bestNormal)
     {
         if (float.IsNaN(distance) || float.IsInfinity(distance)) return;
 
@@ -319,10 +334,10 @@ public static class TrickCafePathSolver
     }
 
     /// <summary>
-    /// 거울 표면의 법선으로 방향을 반사합니다.
+    /// 제 거울 반사 방향은 들어온 방향의 반대로 설정
     /// </summary>
-    public static Vector2 ReflectMirror(Vector2 direction, Vector2 normal)
+    public static Vector2 ReflectMirror(Vector2 direction)
     {
-        return Vector2.Reflect(direction.normalized, normal.normalized).normalized;
+        return -direction.normalized;
     }
 }

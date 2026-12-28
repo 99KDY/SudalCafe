@@ -11,6 +11,10 @@ public abstract class CTrickCafeGimmick : MonoBehaviour
     public int MaxDurability { get; private set; }              // 최초 내구도입니다.
     public int RemainingDurability { get; private set; }        // 실제 플레이 중 남아 있는 내구도입니다.
     public bool IsActive { get; private set; }                  // 현재 작동 가능한 상태인지 확인합니다.
+    public abstract Vector2 SizeXZ { get; }
+    public bool HasValidSize => SizeXZ.x > 0f && SizeXZ.y > 0f
+    && !float.IsInfinity(SizeXZ.x)
+    && !float.IsInfinity(SizeXZ.y);
 
     /// <summary>
     /// 매니저가 프리팹을 생성한 후 호출.
@@ -34,6 +38,8 @@ public abstract class CTrickCafeGimmick : MonoBehaviour
 
         RefreshVisual();
     }
+
+    public bool ApplyActualHit() => ConsumeDurability();
 
     /// <summary>
     /// 실제 게임 플레이 중 접촉했을 때 내구도를 소모.

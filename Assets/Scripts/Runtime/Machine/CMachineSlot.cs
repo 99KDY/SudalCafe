@@ -84,7 +84,58 @@ public class CMachineSlot : MonoBehaviour
 
         return distance <= _contactHalfWidth;
     }
+    // [추가]장막을 실제 기계의 재료 획득 위치에 맞춥니다.
+    internal bool TryGetCurtainPose
+        (
+            Rect bounds,
+            float waterY,
+            out Vector3 center,
+            out float yaw,
+            out float width
+        )
+    {
+        // 기본값 설정
+        center = default;
+        yaw = 0f;
 
+        // 실제 기계 접촉 범위와 동일한 너비 사용
+        width = 2f * _contactHalfWidth;
+
+        // 기계 설치 및 재료 출력 검사
+        if (_machineAnchor == null
+            || !HasMachine
+            || OutputIngredient == null
+            || OutputCondition == EMachineAvailable.WhippedCream)
+        {
+            return false;
+        }
+
+        // 기계의 실제 위치 가져오기
+        Vector3 anchor = _machineAnchor.position;
+
+        // 오른쪽 벽에 설치된 기계
+        if (_contactWall == CPoolReflection.Wall.MaxX)
+        {
+            center = new Vector3(bounds.xMax, waterY, anchor.z);
+            return true;
+        }
+
+        // 위쪽, 아래쪽 벽인지 검사
+        if (_contactWall != CPoolReflection.Wall.MinZ && _contactWall != CPoolReflection.Wall.MaxZ)
+        {
+            return false;
+        }
+
+        // 설치된 방향에 따라 Z 위치 결정
+        float z = _contactWall == CPoolReflection.Wall.MinZ ? bounds.yMin : bounds.yMax;
+
+        center = new Vector3(anchor.x, waterY, z);
+
+        // 장막 방향 회전
+        yaw = 90f;
+
+        return true;
+    }
     private void OnDrawGizmos()
     {
         if (_machineAnchor == null || _poolBoundsSource == null
