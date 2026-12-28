@@ -767,7 +767,8 @@ public class CGameManager : MonoBehaviour
     public bool TryRecoverMachine(CMachineSlot slot, CShootingManager shooting)
     {
         if (shooting == null || shooting.InFlight || slot == null || !slot.HasMachine
-            || slot.MachineData == null || slot.MachineData.Id <= 0) return false;
+            || slot.MachineData == null || slot.MachineData.Id <= 0
+            || shooting.WouldRecoveryBreakOrder(slot)) return false;
 
         MachineSaveData saved = slot.Capture();
         saved.slotId = string.Empty;

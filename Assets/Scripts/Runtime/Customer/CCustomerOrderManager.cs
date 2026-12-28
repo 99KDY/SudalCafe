@@ -33,6 +33,8 @@ public class CCustomerOrderManager : MonoBehaviour
     private readonly TextMeshProUGUI[] _customerNames = new TextMeshProUGUI[MaxOrders];
     private readonly TextMeshProUGUI[] _orderLabels = new TextMeshProUGUI[MaxOrders];
     private readonly HashSet<CIngredientSO> _availableIngredients = new HashSet<CIngredientSO>();
+    private readonly HashSet<CIngredientSO> _recoveryIngredientsBefore = new HashSet<CIngredientSO>();
+    private readonly HashSet<CIngredientSO> _recoveryIngredientsAfter = new HashSet<CIngredientSO>();
     private readonly List<(CCustomer Customer, int MenuStart, int MenuCount, int Weight)> _eligibleCustomers =
         new List<(CCustomer Customer, int MenuStart, int MenuCount, int Weight)>();
     private readonly List<int> _eligibleMenuIndices = new List<int>();
@@ -60,16 +62,56 @@ public class CCustomerOrderManager : MonoBehaviour
         return _customerFloor != null && _customerFloor.TryGetHallWaitingPose(guest, out pose);
     }
 
-    public void BindShooting(CShootingManager shooting) => _shooting = shooting;
+    public void BindShooting(CShootingManager shooting)
+    {
+        _shooting = shooting;
+        _shooting?.BindOrderManager(this);
+    }
+
+    // Avoid stranding an accepted order or mandatory tutorial recipe when a machine is recovered.
+    internal bool WouldRecoveryBreakOrder(CMachineSlot slot)
+    {
+        CGameManager manager = CGameManager.Instance;
+        if (_shooting == null || slot == null || manager == null || manager.BusinessState == EBusinessState.Closed)
+            return false;
+
+        _shooting.CollectInstalledIngredientOptions(_recoveryIngredientsBefore);
+        _shooting.CollectInstalledIngredientOptions(_recoveryIngredientsAfter, slot);
+        if (_recoveryIngredientsBefore.SetEquals(_recoveryIngredientsAfter)) return false;
+
+        foreach (CCustomer customer in _orders)
+            if (RecoveryBreaksRecipe(customer?.CurrentOrder?.CustomerOrder)) return true;
+
+        // Day 3 also requires an Americano after the latte, even before its order appears.
+        int tutorialId = manager.TutorialDrinkId;
+        if (tutorialId >= 0)
+        {
+            foreach (CDrinkSO drink in Resources.LoadAll<CDrinkSO>("SODatas/DrinkSO"))
+                if ((drink.Id == tutorialId || (manager.IsThirdDay && manager.ServedOrders == 0
+                    && drink.Id == CGameManager.OpeningAmericanoId)) && RecoveryBreaksRecipe(drink)) return true;
+        }
+        return false;
+    }
+
+    private bool RecoveryBreaksRecipe(CDrinkSO drink)
+    {
+        if (drink == null) return false;
+        return LosesIngredient(drink.Ingredients) || LosesIngredient(drink.FinishingIngredients);
+    }
+
+    private bool LosesIngredient(CIngredientSO[] ingredients)
+    {
+        if (ingredients == null) return false;
+        foreach (CIngredientSO ingredient in ingredients)
+            if (ingredient != null && _recoveryIngredientsBefore.Contains(ingredient)
+                && !_recoveryIngredientsAfter.Contains(ingredient)) return true;
+        return false;
+    }
 
     private void RefreshAvailableIngredients(CGameManager manager)
     {
-        if (manager?.UsesStoryProgression == true && _shooting != null)
-        {
-            _shooting.CollectInstalledIngredientOptions(_availableIngredients);
-            return;
-        }
-        
+        // Orders and recipes follow the day unlocks, not the machines currently on the counter.
+
         EMachineAvailable available = manager?.UsesStoryProgression == true
             ? manager.AvailableMachines : _orderMachineAvailability;
         CMachineSO.CollectAvailableOutputs(available, _availableIngredients);
@@ -450,22 +492,24 @@ public class CCustomerOrderManager : MonoBehaviour
         return weight;
     }
 
-    private bool CanMakeDrink(CDrinkSO drink)
+    private bool CanMakeDrink(CDrinkSO drink) => CanMakeDrinkWith(drink, _availableIngredients);
+
+    private bool CanMakeDrinkWith(CDrinkSO drink, HashSet<CIngredientSO> availableIngredients)
     {
         if (drink == null || (_whippedCreamExperiment != null
             && !_whippedCreamExperiment.CanFinishRecipe(drink))) return false;
         int ingredientCount = (drink.Ingredients?.Length ?? 0) + (drink.FinishingIngredients?.Length ?? 0);
-        return ingredientCount > 0 && CanMakeWithAvailableIngredients(drink.Ingredients)
-            && CanMakeWithAvailableIngredients(drink.FinishingIngredients);
+        return ingredientCount > 0 && CanMakeWithAvailableIngredients(drink.Ingredients, availableIngredients)
+            && CanMakeWithAvailableIngredients(drink.FinishingIngredients, availableIngredients);
     }
 
-    private bool CanMakeWithAvailableIngredients(CIngredientSO[] ingredients)
+    private static bool CanMakeWithAvailableIngredients(CIngredientSO[] ingredients, HashSet<CIngredientSO> availableIngredients)
     {
         if (ingredients == null) return true;
 
         foreach (CIngredientSO ingredient in ingredients)
         {
-            if (ingredient == null || !_availableIngredients.Contains(ingredient)) return false;
+            if (ingredient == null || !availableIngredients.Contains(ingredient)) return false;
         }
 
         return true;

@@ -181,12 +181,22 @@ public class CShootingManager : MonoBehaviour
     public IReadOnlyList<CMachineSlot> MachineSlots => _machineSlots;
     public bool HasMachinePlacement => _machinePlacementUI != null;
 
+    private CCustomerOrderManager _customerOrders;
+
+    internal void BindOrderManager(CCustomerOrderManager manager) => _customerOrders = manager;
+
+    internal bool WouldRecoveryBreakOrder(CMachineSlot slot)
+        => _customerOrders != null && _customerOrders.WouldRecoveryBreakOrder(slot);
+
     public void CollectInstalledIngredientOptions(HashSet<CIngredientSO> ingredients)
+        => CollectInstalledIngredientOptions(ingredients, null);
+
+    internal void CollectInstalledIngredientOptions(HashSet<CIngredientSO> ingredients, CMachineSlot excludedSlot)
     {
         ingredients.Clear();
         foreach (CMachineSlot slot in _machineSlots)
         {
-            if (slot == null || !slot.HasMachine || slot.MachineData == null
+            if (slot == null || slot == excludedSlot || !slot.HasMachine || slot.MachineData == null
                 || slot.MachineData.InstallationCondition == EMachineAvailable.WhippedCream) continue;
 
             CIngredientSO basic = slot.BasicOutputIngredient;
