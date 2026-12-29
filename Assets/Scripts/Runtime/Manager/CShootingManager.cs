@@ -8,7 +8,6 @@ using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.EnhancedTouch;
 using UnityEngine.Rendering;
 using UnityEngine.UI;
-using UnityEngine.WSA;
 using Touch = UnityEngine.InputSystem.EnhancedTouch.Touch;
 
 public class CShootingManager : MonoBehaviour
@@ -25,7 +24,7 @@ public class CShootingManager : MonoBehaviour
         Continue,
         BlueRail,
         BounceLimit,
-        Absorbed, // [24일 추가] 흡수 벽에서 바로 침수
+        Absorbed, // 흡수 벽에서 바로 침수
     }
 
     internal const int MaxWallContacts = 20;
@@ -103,15 +102,15 @@ public class CShootingManager : MonoBehaviour
     private LineRenderer _dragFeedback;
     private LineRenderer _pullDistanceRing;
     private Material _previewMaterial;
-    // [24일 수정] 같은 인덱스를 예측, 실제 이동, 도착 시간 계산이 공유합니다.
+    // _pathPoints의 같은 인덱스에 해당하는 기믹 처리 정보.
     private struct TrickStep
     {
         public CTrickCafeGimmick Target; // 이 지점에서 실제로 닿을 기믹
         public Vector3 Exit; // 포탈에 들어갔을 때 도착할 월드 좌표
         public bool IsJump => Target is CTrickCafeObstacle o && o.IsPortal;
-        // [25일 추가] 경계를 지나도 반사음, 재료 획득, 튕김 횟수는 생기지 않습니다.
+        // 경계를 지나도 반사음, 재료 획득, 튕김 횟수는 생기지 않습니다.
         public bool Boundary;
-        public float Ratio;
+        public float Ratio; // 영역 진입·이탈 시 적용할 속도 배율
         public bool Blocked => Target is CTrickCafeObstacle o && o.IsCurtain;
     }
 
@@ -123,10 +122,10 @@ public class CShootingManager : MonoBehaviour
     private int _shownBounces = -1;
     private float _rubberSpeedLimit;
     private const float RubberBoost = 1.20f; // 임시 밸런스 값
-    private CTrickCafeField _flightBomb;            // [25일 추가] 발사 중인 컵의 폭탄과 조준할 때 계산한 발사 속도입니다.
-    private float _predictedLaunchSpeed;
-    private CTrickCafeManager _previewTrickCafe;    // [추가] 현재 조준에서 사용 중인 묘기카페 매니저
-    private int _previewGimmickRevision;            // [추가] 거울 내구도 또는 배치 변경을 감지하는 번호
+    private CTrickCafeField _flightBomb; // 발사 중인 컵에 부착된 폭탄
+    private float _predictedLaunchSpeed; // 폭탄 만료 시각을 예상할 때 쓰는 발사 속도
+    private CTrickCafeManager _previewTrickCafe;    // 현재 조준에서 사용 중인 묘기카페 매니저
+    private int _previewGimmickRevision;            // 거울 내구도 또는 배치 변경을 감지하는 번호
     private int _pathPointCount;
     private ContactResult _pathResult;
     private int _nextPathPoint;
@@ -195,7 +194,7 @@ public class CShootingManager : MonoBehaviour
         return true;
     }
 
-    // [24일 수정] 내구도와 무관한 배치 검사는 영업 준비 중에만 수행합니다.
+    // 내구도와 무관한 배치 검사는 영업 준비 중에만 수행합니다.
     internal bool TryGetTrickArea(Rect bounds, out Rect area)
     {
         float margin = _cupRadius + 0.02f;
@@ -224,7 +223,7 @@ public class CShootingManager : MonoBehaviour
     private static bool OverlapsXZ(Rect area, Bounds b) =>
         area.Overlaps(Rect.MinMaxRect(b.min.x, b.min.z, b.max.x, b.max.z));
 
-    // [24일 추가] 슬롯 ID 자체와 현재 재료를 주는 기계인지 여부를 구분합니다.
+    // 슬롯 ID 자체와 현재 재료를 주는 기계인지 여부를 구분합니다.
     private CMachineSlot FindTrickSlot(string id)
     {
         foreach (CMachineSlot slot in _machineSlots)
@@ -545,27 +544,35 @@ public class CShootingManager : MonoBehaviour
         return FindTutorialRoute(origin, drinkId, EMachineAvailable.None, null, out first, out second) > 0;
     }
 
+    // 튜토리얼에서 지정된 음료를 만들고 레일로 돌아오는 경로를 탐색한다.
     private int FindTutorialRoute(Vector3 origin, int drinkId, EMachineAvailable ignoredMachine,
         Vector3[] points, out Vector3 first, out Vector3 second, int? preferredAngle = null)
     {
         first = second = default;
 
-        bool americano = drinkId == CGameManager.OpeningAmericanoId;
+        bool isAmericano = drinkId == CGameManager.OpeningAmericanoId;
         float bestScore = float.PositiveInfinity;
         int pointCount = 0;
         _tutorialPathScratch[0] = origin;
-        int candidates = preferredAngle.HasValue ? 3 : 177;
-        for (int i = 0; i < candidates; i++)
+        int candidateCount = preferredAngle.HasValue ? 3 : 177;
+        for (int i = 0; i < candidateCount; i++)
         {
-            int angle = preferredAngle.HasValue ? preferredAngle.Value + (i == 1 ? 1 : i == 2 ? -1 : 0) : i - 88;
+            int angle = i - 88;
+            if (preferredAngle.HasValue)
+            {
+                // 지정된 각도부터 검사하고, 1도씩 양옆의 후보를 확인한다.
+                angle = preferredAngle.Value;
+                if (i == 1) angle++;
+                else if (i == 2) angle--;
+            }
             var position = new Vector2(origin.x, origin.z);
-            float rad = angle * Mathf.Deg2Rad;
-            var direction = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad));
+            float radians = angle * Mathf.Deg2Rad;
+            var direction = new Vector2(Mathf.Cos(radians), Mathf.Sin(radians));
             _tutorialIngredients.Clear();
             Vector3 firstHit = default;
             Vector3 secondHit = default;
             int wallContacts = 0;
-            float offset = 0f;
+            float contactOffset = 0f;
             bool startsAtOpeningWater = false;
             bool bouncedAfterCompletion = ignoredMachine == EMachineAvailable.None;
             while (true)
@@ -578,8 +585,9 @@ public class CShootingManager : MonoBehaviour
                 if (result == ContactResult.BlueRail)
                 {
                     if (!bouncedAfterCompletion || CDrinkSO.FindMatch(_tutorialIngredients)?.Id != drinkId) break;
-                    float score = wallContacts * 1000f + offset;
-                    if (points == null && americano && !startsAtOpeningWater) score += 10000f;
+                    // 반사 횟수가 적은 경로를 우선하고, 같으면 기계 접촉 위치의 오차가 작은 경로를 선택한다.
+                    float score = wallContacts * 1000f + contactOffset;
+                    if (points == null && isAmericano && !startsAtOpeningWater) score += 10000f;
                     if (score < bestScore)
                     {
                         bestScore = score;
@@ -598,20 +606,20 @@ public class CShootingManager : MonoBehaviour
                 if (wallContacts == 1)
                 {
                     firstHit = hit;
-                    startsAtOpeningWater = americano && (HitsOpeningWater(_openingWaterUpperSlot, wall, hit)
+                    startsAtOpeningWater = isAmericano && (HitsOpeningWater(_openingWaterUpperSlot, wall, hit)
                         || HitsOpeningWater(_openingWaterLowerSlot, wall, hit));
                 }
                 if (wallContacts == 2) secondHit = hit;
                 _tutorialPathScratch[wallContacts] = hit;
                 CIngredientSO ingredient = FindContactIngredient(wall, hit, out _, out float distance, out CMachineSlot slot);
-                bool completed = !bouncedAfterCompletion && ingredient != null
+                bool hitIgnoredMachineAfterCompletion = !bouncedAfterCompletion && ingredient != null
                     && slot.MachineData.InstallationCondition == ignoredMachine
                     && CDrinkSO.FindMatch(_tutorialIngredients)?.Id == drinkId;
-                if (CDrinkSO.TryCollectIngredient(_tutorialIngredients, ingredient)) offset += distance;
-                else if (completed)
+                if (CDrinkSO.TryCollectIngredient(_tutorialIngredients, ingredient)) contactOffset += distance;
+                else if (hitIgnoredMachineAfterCompletion)
                 {
                     bouncedAfterCompletion = true;
-                    offset += distance;
+                    contactOffset += distance;
                 }
             }
         }
@@ -651,7 +659,7 @@ public class CShootingManager : MonoBehaviour
         if (speed <= 0f) return false;
         double remainingTime = _launchDelay - _distanceAlongSegment / speed;
 
-        // [24일 수정] 입구와 출구 사이 거리는 더하지 않습니다.
+        // 입구와 출구 사이 거리는 더하지 않습니다.
         for (int i = _nextPathPoint; i < _pathPointCount; i++)
         {
             remainingTime += (double)Vector3.Distance(SegmentStart(i), _pathPoints[i]) / speed;
@@ -984,7 +992,7 @@ public class CShootingManager : MonoBehaviour
         // 조준이 끝나도 날아가는 동안 쓸 속도는 따로 저장해둠
         _activeLaunchSpeed = _launchSpeed * GetSpeedMultiplier()
             * (CGameManager.Instance?.CupLaunchSpeedMultiplier ?? 1f);
-        _rubberSpeedLimit = _activeLaunchSpeed * 2f; // [24일 추가] 연속 가속 상한
+        _rubberSpeedLimit = _activeLaunchSpeed * 2f; // 연속 가속 상한
         _nextPathPoint = 1;
         _shotBounceCount = 0;
         _launchDelay = 0f;
@@ -1181,11 +1189,11 @@ public class CShootingManager : MonoBehaviour
         return true;
     }
 
-    // [24일 추가] 일반 접촉은 그 자리에서, 포탈은 출구에서 다음 구간을 시작합니다.
+    // 일반 접촉은 그 자리에서, 포탈은 출구에서 다음 구간을 시작합니다.
     private Vector3 SegmentStart(int index) => _steps[index - 1].IsJump
         ? _steps[index - 1].Exit : _pathPoints[index - 1];
 
-    // [25일 수정] 계산 중인 발사와 실제 발사의 가속 상한을 구분합니다.
+    // 계산 중인 발사와 실제 발사의 가속 상한을 구분합니다.
     private float SpeedAfterContact(int index, float speed)
         => SpeedAfterContact(index, speed, _rubberSpeedLimit);
 
@@ -1201,14 +1209,14 @@ public class CShootingManager : MonoBehaviour
     private CIngredientSO FirstIngredient()
         => _drinkMaker != null && _drinkMaker.Ingredients.Count > 0 ? _drinkMaker.Ingredients[0] : null;
 
-    // [25일 추가] 트레이로 넘긴 폭탄에는 영향을 주지 않습니다.
+    // 트레이로 넘긴 폭탄에는 영향을 주지 않습니다.
     private void StopFlightBomb()
     {
         if (_flightBomb != null) _flightBomb.FinishFuse();
         _flightBomb = null;
     }
 
-    // [25일 추가] 첫 재료가 없을 때 만료되어도 다음에 얻는 재료는 보호합니다.
+    // 첫 재료가 없을 때 만료되어도 다음에 얻는 재료는 보호합니다.
     private void AdvanceBomb(double now)
     {
         if (_flightBomb == null) return;
@@ -1221,40 +1229,42 @@ public class CShootingManager : MonoBehaviour
         if (_drinkMaker != null) _drinkMaker.RemoveFirstTrickIngredient();
     }
 
-    private void MoveCup(float moveTime)
+    // 미리 계산한 경로를 따라, 이번 프레임에 주어진 시간만큼 실제 컵을 이동시킨다.
+    private void MoveCup(float frameMoveTime)
     {
-        double remainingTime = moveTime;
+        double remainingTime = frameMoveTime;
         while (_nextPathPoint < _pathPointCount)
         {
-            Vector3 start = SegmentStart(_nextPathPoint); // [24일 수정]
+            Vector3 start = SegmentStart(_nextPathPoint);
             Vector3 end = _pathPoints[_nextPathPoint];
             double segmentLength = Vector3.Distance(start, end);
-            double timeToEnd = (segmentLength - _distanceAlongSegment) / _activeLaunchSpeed;
-            if (remainingTime < timeToEnd)
+            double timeToContact = (segmentLength - _distanceAlongSegment) / _activeLaunchSpeed;
+            // 이번 프레임에 다음 접촉점까지 도달하지 못하면 현재 구간에서만 이동한다.
+            if (remainingTime < timeToContact)
             {
                 _distanceAlongSegment += remainingTime * _activeLaunchSpeed;
                 _cup.position = Vector3.Lerp(start, end, (float)(_distanceAlongSegment / segmentLength));
-                // [25일 추가] 현재 프레임의 끝까지 이동했습니다.
+                // 프레임 끝 시각을 기준으로 폭탄 만료 여부를 검사한다.
                 if (_flightBomb != null) AdvanceBomb(Time.timeAsDouble);
                 return;
             }
 
+            // 접촉점까지 도달했으면 남은 프레임 시간으로 다음 구간도 처리한다.
             _cup.position = end;
-            int index = _nextPathPoint;
-            bool isLastContact = index == _pathPointCount - 1;
+            int contactIndex = _nextPathPoint;
+            bool isLastContact = contactIndex == _pathPointCount - 1;
 
-            // [24일 수정]
             // 실제 컵이 도착한 경우만 내구도 감소
-            TrickStep step = _steps[index];
+            TrickStep step = _steps[contactIndex];
 
             if (step.Target != null && _previewTrickCafe != null)
             {
                 _previewTrickCafe.ApplyGimmickHit(step.Target);
             }
 
-            remainingTime -= timeToEnd;
+            remainingTime -= timeToContact;
 
-            // [25일 추가] 한 프레임을 통째로 뺄 때 생기는 시간 오차를 피합니다.
+            // 한 프레임을 통째로 뺄 때 생기는 시간 오차를 피합니다.
             if (_flightBomb != null) AdvanceBomb(Time.timeAsDouble - remainingTime);
             if (step.Boundary)
             {
@@ -1263,13 +1273,13 @@ public class CShootingManager : MonoBehaviour
                     _flightBomb = bomb;
                     bomb.Arm(Time.timeAsDouble - remainingTime, FirstIngredient());
                 }
-                _activeLaunchSpeed = SpeedAfterContact(index, _activeLaunchSpeed);
+                _activeLaunchSpeed = SpeedAfterContact(contactIndex, _activeLaunchSpeed);
                 _distanceAlongSegment = 0d;
                 _nextPathPoint++;
                 continue;
             }
 
-            // [24일 추가] 포탈 순간이동 처리
+            // 포탈 순간이동 처리
             if (step.IsJump)
             {
                 // 출구 위치로 즉시 이동
@@ -1285,7 +1295,6 @@ public class CShootingManager : MonoBehaviour
                 continue;
             }
 
-            // [24일 수정]
             // 반사 제한 도달 또는 흡수 벽 접촉
             if (isLastContact
                 && (_pathResult == ContactResult.BounceLimit
@@ -1297,10 +1306,10 @@ public class CShootingManager : MonoBehaviour
             bool hitMachine = false;
             bool addedIngredient = false;
 
-            // [24일 수정] 조준에서 이미 판정한 차단 결과를 그대로 사용합니다.
-            if (!isLastContact && !step.Blocked && _pathWalls[index] != CPoolReflection.Wall.None)
+            // 조준에서 이미 판정한 차단 결과를 그대로 사용합니다.
+            if (!isLastContact && !step.Blocked && _pathWalls[contactIndex] != CPoolReflection.Wall.None)
             {
-                CIngredientSO ingredient = FindContactIngredient(_pathWalls[index], end, out hitMachine);
+                CIngredientSO ingredient = FindContactIngredient(_pathWalls[contactIndex], end, out hitMachine);
 
                 if (_drinkMaker != null)
                 {
@@ -1312,8 +1321,8 @@ public class CShootingManager : MonoBehaviour
 
             if (!isLastContact)
             {
-                // [24일 수정] 남은 시간에는 접촉 후의 속도를 씁니다.
-                _activeLaunchSpeed = SpeedAfterContact(index, _activeLaunchSpeed);
+                // 남은 시간에는 접촉 후의 속도를 씁니다.
+                _activeLaunchSpeed = SpeedAfterContact(contactIndex, _activeLaunchSpeed);
                 var sound = CSoundManager.Instance;
                 int bounceIndex = _shotBounceCount++;
                 if (sound != null)
@@ -1328,7 +1337,7 @@ public class CShootingManager : MonoBehaviour
             _nextPathPoint++;
         }
 
-        // [25일 추가] 레일 도착 후 수달을 기다리는 동안에도 3초는 계속 흐릅니다.
+        // 레일 도착 후 수달을 기다리는 동안에도 3초는 계속 흐릅니다.
         if (_flightBomb != null) AdvanceBomb(Time.timeAsDouble);
 
         if (_finishedDrinks != null)
@@ -1339,13 +1348,22 @@ public class CShootingManager : MonoBehaviour
             if (returnedToRail && _catchCarrier != null && !_catchCarrier.CanCatchAt(_cup.position)) return;
 
             // 레일에 돌아온 완성 음료만 보관하고, 다음 빈 잔은 발사 자리에서 준비한다.
-            CDrinkSO drink = returnedToRail ? _drinkMaker.CurrentDrink : null;
-            CDrinkSO pending = returnedToRail && drink == null
-                ? _whippedCreamExperiment?.FindPendingDrink(_drinkMaker.Ingredients) : null;
-            bool stored = returnedToRail && (_catchCarrier != null
-                ? _catchCarrier.TryCatch(drink ?? pending, _cup, _shotBounceCount, pending != null)
-                : _finishedDrinks.TryStore(drink ?? pending, _cup, _shotBounceCount, pending != null));
-            // [25일 추가] 귀환은 서빙 전입니다. 트레이가 기존 만료 시각과 재료를 이어받습니다.
+            CDrinkSO completedDrink = returnedToRail ? _drinkMaker.CurrentDrink : null;
+            CDrinkSO pendingDrink = null;
+            if (returnedToRail && completedDrink == null)
+                pendingDrink = _whippedCreamExperiment?.FindPendingDrink(_drinkMaker.Ingredients);
+
+            bool stored = false;
+            if (returnedToRail)
+            {
+                CDrinkSO drinkToStore = completedDrink ?? pendingDrink;
+                bool needsWhippedCream = pendingDrink != null;
+                if (_catchCarrier != null)
+                    stored = _catchCarrier.TryCatch(drinkToStore, _cup, _shotBounceCount, needsWhippedCream);
+                else
+                    stored = _finishedDrinks.TryStore(drinkToStore, _cup, _shotBounceCount, needsWhippedCream);
+            }
+            // 귀환은 서빙 전입니다. 트레이가 기존 만료 시각과 재료를 이어받습니다.
             // 수달이 받는 경우에도 TryStoreByHand가 같은 트레이의 칸을 먼저 지정합니다.
             if (stored && _flightBomb != null
                 && _finishedDrinks.BindTrickBomb(_flightBomb, _drinkMaker.Ingredients, _whippedCreamExperiment))
@@ -1366,7 +1384,7 @@ public class CShootingManager : MonoBehaviour
 
     private void StartSink()
     {
-        // [25일 추가] 침수로 음료가 폐기되면 해당 컵의 타이머도 정리합니다.
+        // 침수로 음료가 폐기되면 해당 컵의 타이머도 정리합니다.
         StopFlightBomb();
         _sinkStart = _cup.position;
         _sinkDepth = _cupCollider.bounds.size.y + SinkClearance;
@@ -1433,28 +1451,23 @@ public class CShootingManager : MonoBehaviour
     {
         _predictedIngredients.Clear();
 
-        // [24일 수정] 흡수 또는 20회 한도는 완성 음료가 없습니다.
-        if (_previewTrickCafe != null && (_pathResult == ContactResult.BounceLimit
-            || _pathResult == ContactResult.Absorbed))
+        // 흡수 또는 20회 한도는 완성 음료가 없습니다.
+        if (_pathResult == ContactResult.BounceLimit
+            || _pathResult == ContactResult.Absorbed)
         {
-            // 침수되는 컵은 완성 음료를 가져올 수 없으므로 이전에 표시했던 음료 아이콘을 제거합니다.
             _predictedDrinkIcon = null;
-
-            // 현재 선택한 언어에 따라 침수 문구를 표시합니다.
             _predictedDrinkText = CLocale.Get("trickcafe.path.sink", "예상: 침수");
-
-            // 더 이상 예상 음료를 계산할 필요가 없으므로 현재 함수를 종료
             return;
         }
 
-        // [25일 추가] 레일 도착까지 예측합니다. 이후 수달의 대기와 플레이어의 서빙 시간은 제외합니다.
+        // 레일 도착까지 예측합니다. 이후 수달의 대기와 플레이어의 서빙 시간은 제외합니다.
         bool timed = _previewTrickCafe != null && _previewTrickCafe.HasBomb;
         double elapsed = 0, expiry = double.PositiveInfinity;
         float speed = _predictedLaunchSpeed;
 
         for (int i = 1; i < _pathPointCount - 1; i++)
         {
-            // [25일 추가] 발사 속도·고무 상한·구간 배율을 실제와 공유합니다.
+            // 발사 속도·고무 상한·구간 배율을 실제와 공유합니다.
             if (timed && speed > 0)
             {
                 elapsed += (double)Vector3.Distance(SegmentStart(i), _pathPoints[i]) / speed;
@@ -1467,7 +1480,7 @@ public class CShootingManager : MonoBehaviour
                 }
                 speed = SpeedAfterContact(i, speed, _predictedLaunchSpeed * 2f);
             }
-            // [24일 수정] 장막, 거울, 벽 기믹, 포탈은 재료를 주지 않습니다.
+            // 장막, 거울, 벽 기믹, 포탈은 재료를 주지 않습니다.
             if (_steps[i].Blocked || _pathWalls[i] == CPoolReflection.Wall.None)
             {
                 continue;
@@ -1478,7 +1491,7 @@ public class CShootingManager : MonoBehaviour
             // 기존 음료 제조 규칙을 이용하여 예상 재료 목록에 재료를 추가합니다.
             CDrinkSO.TryCollectIngredient(_predictedIngredients, ingredient);
         }
-        // [25일 추가] 마지막 남은 직선에서 만료되는 경우입니다.
+        // 마지막 남은 직선에서 만료되는 경우입니다.
         if (timed && speed > 0 && !double.IsPositiveInfinity(expiry))
         {
             int last = _pathPointCount - 1;
@@ -1492,23 +1505,19 @@ public class CShootingManager : MonoBehaviour
 
         if (drink != null)
         {
-            // 완성 음료의 이름을 가져옵니다.
             string drinkName = drink.DisplayName;
-
-            // 현재 언어에 맞는 예상 음료 문구를 표시합니다.
             _predictedDrinkText = string.Format(CLocale.Get("ui.brew.prediction", "예상: {0}"), drinkName);
             return;
         }
 
-        // [유지] 예상 재료가 없는 경우
+        // 획득할 재료가 없다면 예상 문구를 숨긴다.
         if (_predictedIngredients.Count == 0)
         {
-            // 획득할 재료가 없다면 예상 문구를 숨깁니다.
             _predictedDrinkText = null;
             return;
         }
 
-        // [유지] 아직 완성되지 않은 예상 재료 표시
+        // 아직 완성되지 않은 예상 재료 표시
         _predictionText.Clear();
 
         _predictionText.Append(CLocale.Get("ui.brew.prediction_prefix", "예상: "));
@@ -1786,43 +1795,45 @@ public class CShootingManager : MonoBehaviour
         _dragFeedback.SetPosition(1, new Vector3(rail.center.x, y, rail.max.z));
     }
 
-    // [24일 수정] 조준과 실제 이동이 공유할 한 번의 발사 경로를 작성합니다.
+    // 조준 중 경로 좌표, 벽, 기믹 정보를 같은 인덱스로 기록한다.
+    // 발사 후 MoveCup은 그 경로를 그대로 사용한다.
     private void BuildPreviewPath(Vector2 direction)
     {
         CGameManager game = CGameManager.Instance;
-        CTrickCafeManager trick = game != null && game.ActiveTrickCafeStageId != null
+        CTrickCafeManager trickCafe = game != null && game.ActiveTrickCafeStageId != null
             ? game.TrickCafe as CTrickCafeManager : null;
-        if (trick != null && !trick.IsDayActive) trick = null;
-        int revision = trick != null ? trick.GimmickRevision : 0;
+        if (trickCafe != null && !trickCafe.IsDayActive) trickCafe = null;
+        int gimmickRevision = trickCafe != null ? trickCafe.GimmickRevision : 0;
         Vector3 cupPosition = _cup.position;
-        // [25일 추가] 폭탄 스테이지에만 속도를 캐시 조건으로 사용합니다.
-        float launch = trick != null && trick.HasBomb
+        // 폭탄 스테이지에만 속도를 캐시 조건으로 사용합니다.
+        float predictedLaunchSpeed = trickCafe != null && trickCafe.HasBomb
             ? _launchSpeed * GetSpeedMultiplier() * (game?.CupLaunchSpeedMultiplier ?? 1f) : 0f;
         if (_pathPointCount > 1 && _previewDirection.Equals(direction)
-            && _pathPoints[0].Equals(cupPosition) && ReferenceEquals(_previewTrickCafe, trick)
-            && _previewGimmickRevision == revision && _predictedLaunchSpeed == launch)
+            && _pathPoints[0].Equals(cupPosition) && ReferenceEquals(_previewTrickCafe, trickCafe)
+            && _previewGimmickRevision == gimmickRevision && _predictedLaunchSpeed == predictedLaunchSpeed)
         {
             DrawPreviewPath(false);
             return;
         }
 
         _previewDirection = direction;
-        _previewTrickCafe = trick;
-        _previewGimmickRevision = revision;
+        _previewTrickCafe = trickCafe;
+        _previewGimmickRevision = gimmickRevision;
 
-        // [25일 수정] 반사 20회와 별개로 통과 지점 공간을 확보합니다.
-        _predictedLaunchSpeed = launch;
-        CTrickCafeField inside = null, justLeft = null;
-        float applied = 1f;
-        int damped = 0;
-        int extra = trick != null ? trick.BeginPreview() : 0;
-        int capacity = 1 + MaxWallContacts + extra;
+        // 반사 20회와 별개로 통과 지점 공간을 확보합니다.
+        _predictedLaunchSpeed = predictedLaunchSpeed;
+        CTrickCafeField currentField = null;
+        CTrickCafeField lastExitedField = null;
+        float fieldSpeedMultiplier = 1f;
+        int normalReflectionCount = 0;
+        int extraPathPoints = trickCafe != null ? trickCafe.BeginPreview() : 0;
+        int maxPathPoints = 1 + MaxWallContacts + extraPathPoints;
 
-        if (_pathPoints.Length < capacity)
+        if (_pathPoints.Length < maxPathPoints)
         {
-            System.Array.Resize(ref _pathPoints, capacity);
-            System.Array.Resize(ref _pathWalls, capacity);
-            System.Array.Resize(ref _steps, capacity);
+            System.Array.Resize(ref _pathPoints, maxPathPoints);
+            System.Array.Resize(ref _pathWalls, maxPathPoints);
+            System.Array.Resize(ref _steps, maxPathPoints);
         }
 
         Vector2 position = new Vector2(cupPosition.x, cupPosition.z);
@@ -1833,11 +1844,11 @@ public class CShootingManager : MonoBehaviour
         _pathPoints[0] = cupPosition;
         _steps[0] = default;
 
-        while (_pathPointCount < capacity)
+        while (_pathPointCount < maxPathPoints)
         {
             CPoolReflection.Wall wall;
-            TrickCafeContact hit = default;
-            if (trick == null)
+            TrickCafeContact contact = default;
+            if (trickCafe == null)
             {
                 // 일반 영업은 기존 풀 경계만 검사합니다.
                 double distance = double.PositiveInfinity;
@@ -1846,77 +1857,83 @@ public class CShootingManager : MonoBehaviour
             }
             else
             {
-                hit = trick.FindFirstContact(_centerBounds, position, direction, _cupRadius, lastPortal);
-                if (!hit.HasContact) break;
-                // [25일 추가] 진행 방향은 그대로 두고 이동 속도만 바꿉니다.
-                if (trick.HasAreas && trick.TryBoundary(position, direction, _cupRadius, hit.Distance,
-                    inside, justLeft, out CTrickCafeField zone, out float distance))
+                contact = trickCafe.FindFirstContact(_centerBounds, position, direction, _cupRadius, lastPortal);
+                if (!contact.HasContact) break;
+                // 진행 방향은 그대로 두고 이동 속도만 바꿉니다.
+                if (trickCafe.HasAreas && trickCafe.TryBoundary(position, direction, _cupRadius, contact.Distance,
+                    currentField, lastExitedField, out CTrickCafeField field, out float distance))
                 {
-                    bool entering = inside == null;
+                    bool isEntering = currentField == null;
                     position += direction * distance;
-                    int k = _pathPointCount++;
-                    _pathPoints[k] = new Vector3(position.x, cupPosition.y, position.y);
-                    _pathWalls[k] = CPoolReflection.Wall.None;
-                    float ratio;
-                    if (entering)
+                    int boundaryIndex = _pathPointCount++;
+                    _pathPoints[boundaryIndex] = new Vector3(position.x, cupPosition.y, position.y);
+                    _pathWalls[boundaryIndex] = CPoolReflection.Wall.None;
+                    float speedRatio;
+                    if (isEntering)
                     {
                         // 빙판에서는 이전 일반 반사 손실을 2%에서 0.5%로 완화합니다.
                         // 첫 직선에서도 효과를 느끼도록 10% 활주 보너스를 둡니다.
-                        applied = zone.Kind == CTrickCafeField.Mode.Statue ? CTrickCafeField.Slow
-                            : zone.Kind == CTrickCafeField.Mode.Ice ? CTrickCafeField.Glide
-                                * Mathf.Pow(0.995f / ReflectionSpeedMultiplier, damped) : 1f;
-                        ratio = applied;
-                        trick.ConsumePreviewHit(zone);
-                        inside = zone;
-                        justLeft = null;
+                        if (field.Kind == CTrickCafeField.Mode.Statue)
+                            fieldSpeedMultiplier = CTrickCafeField.Slow;
+                        else if (field.Kind == CTrickCafeField.Mode.Ice)
+                            fieldSpeedMultiplier = CTrickCafeField.Glide
+                                * Mathf.Pow(0.995f / ReflectionSpeedMultiplier, normalReflectionCount);
+                        else
+                            fieldSpeedMultiplier = 1f;
+                        speedRatio = fieldSpeedMultiplier;
+                        trickCafe.ConsumePreviewHit(field);
+                        currentField = field;
+                        lastExitedField = null;
                     }
                     else
                     {
-                        ratio = 1f / applied;
-                        inside = null;
-                        justLeft = zone;
+                        speedRatio = 1f / fieldSpeedMultiplier;
+                        currentField = null;
+                        lastExitedField = field;
                     }
-                    _steps[k] = new TrickStep { Target = entering ? zone : null, Boundary = true, Ratio = ratio };
+                    _steps[boundaryIndex] = new TrickStep { Target = isEntering ? field : null, Boundary = true, Ratio = speedRatio };
                     continue;
                 }
-                position = hit.Position;
-                wall = hit.Wall;
+                position = contact.Position;
+                wall = contact.Wall;
             }
 
-            int index = _pathPointCount++;
+            int pathIndex = _pathPointCount++;
             Vector3 point = new Vector3(position.x, cupPosition.y, position.y);
-            _pathPoints[index] = point;
-            _pathWalls[index] = wall;
-            CTrickCafeGimmick target = hit.Gimmick; // [기존 유지] 이 값을 아래의 경로 기록에 연결합니다.
+            _pathPoints[pathIndex] = point;
+            _pathWalls[pathIndex] = wall;
+            CTrickCafeGimmick gimmick = contact.Gimmick;
 
-            if (wall != CPoolReflection.Wall.None && trick != null && trick.HasCurtains
+            if (wall != CPoolReflection.Wall.None && trickCafe != null && trickCafe.HasCurtains
                 && (wall & CPoolReflection.Wall.MinX) == 0)
             {
                 // 가장 가까운 실제 기계 슬롯에 연결된 장막만 검사합니다.
                 FindContactIngredient(wall, point, out _, out _, out CMachineSlot slot);
-                target = trick.PreviewCurtain(slot);
+                gimmick = trickCafe.PreviewCurtain(slot);
             }
-            // [25일 추가] 앞·옆면은 반사만 합니다. 감속 발동은 앞의 경계에서 처리했습니다.
-            justLeft = null;
-            if (target is CTrickCafeField statue && statue.Kind == CTrickCafeField.Mode.Statue
-                && (!statue.IsRear(hit.Normal) || inside == statue)) target = null;
-            _steps[index] = new TrickStep { Target = target };
-            if (target != null) trick.ConsumePreviewHit(target);
+            // 앞·옆면은 반사만 합니다. 감속 발동은 앞의 경계에서 처리했습니다.
+            lastExitedField = null;
+            if (gimmick is CTrickCafeField statue && statue.Kind == CTrickCafeField.Mode.Statue
+                && (!statue.IsRear(contact.Normal) || currentField == statue)) gimmick = null;
+            _steps[pathIndex] = new TrickStep { Target = gimmick };
+            if (gimmick != null) trickCafe.ConsumePreviewHit(gimmick);
 
-            CTrickCafeObstacle obstacle = target as CTrickCafeObstacle;
+            CTrickCafeObstacle obstacle = gimmick as CTrickCafeObstacle;
             if (obstacle != null && obstacle.IsPortal)
             {
-                // [25일 수정] 포탈에는 영역 진입·이탈 노드가 포함되지 않습니다.
-                if (_pathPointCount >= capacity) break;
+                // 포탈에는 영역 진입·이탈 노드가 포함되지 않습니다.
+                if (_pathPointCount >= maxPathPoints) break;
                 // 입구 중심에 대한 컵의 상대 위치를 출구에서도 유지합니다.
                 position += obstacle.ExitOffset;
-                _steps[index].Exit = new Vector3(position.x, cupPosition.y, position.y);
+                _steps[pathIndex].Exit = new Vector3(position.x, cupPosition.y, position.y);
                 lastPortal = obstacle;
                 continue;
             }
 
-            // [25일 추가] 빙판에서 보정할 일반 감속 횟수만 셉니다.
-            if (trick != null && trick.HasAreas &&(obstacle == null || obstacle.Kind != CTrickCafeObstacle.Mode.Rubber)) damped++;
+            // 빙판에서 보정할 일반 감속 횟수만 셉니다.
+            if (trickCafe != null && trickCafe.HasAreas
+                && (obstacle == null || obstacle.Kind != CTrickCafeObstacle.Mode.Rubber))
+                normalReflectionCount++;
 
             lastPortal = null; // 실제로 방향이 바뀌면 다시 진입할 수 있습니다.
             
@@ -1936,9 +1953,9 @@ public class CShootingManager : MonoBehaviour
             else
             {
                 // 기존 거울은 되돌아가고, 단단한 벽과 고무 벽은 법선에 맞춰 튕깁니다.
-                direction = target is CTrickCafeMirror
+                direction = gimmick is CTrickCafeMirror
                     ? TrickCafePathSolver.ReflectMirror(direction)
-                    : Vector2.Reflect(direction, hit.Normal).normalized;
+                    : Vector2.Reflect(direction, contact.Normal).normalized;
             }
             if (_pathResult != ContactResult.Continue) break;
         }
@@ -1949,7 +1966,7 @@ public class CShootingManager : MonoBehaviour
         DrawPreviewPath(true);
     }
 
-    // [24일 추가] 출구에서 다시 시작하는 선은 한 번 만들고 재사용합니다.
+    // 출구에서 다시 시작하는 선은 한 번 만들고 재사용합니다.
     private LineRenderer GetExitLine(int index)
     {
         if (index == _exitLines.Count)
@@ -1983,7 +2000,7 @@ public class CShootingManager : MonoBehaviour
             int last = first;
             while (last < _pathPointCount)
             {
-                // [25일 수정] 포탈은 선을 끊고 영역은 선을 이어 그립니다.
+                // 포탈은 선을 끊고 영역은 선을 이어 그립니다.
                 if (_steps[last].IsJump || (!_steps[last].Boundary && ++bounces >= limit) || last == _pathPointCount - 1) break;
                 last++;
             }
@@ -2015,7 +2032,6 @@ public class CShootingManager : MonoBehaviour
 
     private void ClearPath()
     {
-        // [25일 추가]
         StopFlightBomb();
         _pathPointCount = 0;
         _nextPathPoint = 0;
@@ -2023,17 +2039,17 @@ public class CShootingManager : MonoBehaviour
     }
 
     /// <summary>
-    /// [추가] 묘기카페 영업 종료 또는 등록 해제 시
+    /// 묘기카페 영업 종료 또는 등록 해제 시
     /// 컵 경로와 기믹 관련 임시 상태를 초기화합니다.
     /// </summary>
     internal void ResetTrickCafePath()
     {
-        // [25일 추가] 영업이 끝나면 발사 중인 컵과 트레이 양쪽을 정리합니다.
+        // 영업이 끝나면 발사 중인 컵과 트레이 양쪽을 정리합니다.
         StopFlightBomb();
         if (_finishedDrinks != null) _finishedDrinks.ClearTrickBomb();
         _predictedLaunchSpeed = 0f;
 
-        // [24일 수정] 다음 영업에 기믹 참조나 속도 상한이 남지 않게 합니다.
+        // 다음 영업에 기믹 참조나 속도 상한이 남지 않게 합니다.
         System.Array.Clear(_steps, 0, _steps.Length);
         _machineRenderers.Clear();
         _rubberSpeedLimit = 0f;
@@ -2042,7 +2058,7 @@ public class CShootingManager : MonoBehaviour
         // 기존 조준에서 사용했던 묘기카페 정보 초기화
         _previewTrickCafe = null;
 
-        // [추가] 이전 영업의 예상 음료 정보 초기화
+        // 이전 영업의 예상 음료 정보 초기화
         _predictedIngredients.Clear();
         _predictedDrinkIcon = null;
         _predictedDrinkText = null;
@@ -2082,7 +2098,7 @@ public class CShootingManager : MonoBehaviour
 
     private void ResetCup(Vector3 position)
     {
-        // [25일 추가] 새 컵은 매번 새 발사 속도와 반사 횟수로 시작합니다.
+        // 새 컵은 매번 새 발사 속도와 반사 횟수로 시작합니다.
         _activeLaunchSpeed = 0f;
         _rubberSpeedLimit = 0f;
         _shotBounceCount = 0;
