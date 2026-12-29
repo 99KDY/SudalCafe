@@ -50,18 +50,18 @@ public class CustomerSaveData
 {
     public int customerId;
     public float affinity;
-    public bool firstDialogueSeen;
+    public bool firstDialogueSeen; // Deprecated
     [JsonProperty(Required = Required.Default, DefaultValueHandling = DefaultValueHandling.Ignore)]
     public bool isRegular;
     [JsonProperty(Required = Required.Default, DefaultValueHandling = DefaultValueHandling.Ignore)]
     public bool regularFirstDialogueSeen;
     [JsonProperty(Required = Required.Default, DefaultValueHandling = DefaultValueHandling.Ignore)]
-    public bool firstPerformanceDialogueSeen;
+    public bool firstPerformanceDialogueSeen; // Deprecated
 
     [JsonProperty(Required = Required.Default, NullValueHandling = NullValueHandling.Ignore)]
     public Dictionary<int, int> servedDrinkCounts;
 
-    internal CustomerSaveData CopyFor(int id)
+    internal CustomerSaveData CopyFor(int id) // SO에서 id가 수정된 경우 사용할 것
     {
         var copy = (CustomerSaveData)MemberwiseClone();
         copy.customerId = id;
@@ -73,11 +73,11 @@ public class CustomerSaveData
 public static class CSaveManager
 {
     public const int Version = 6;
-    private const int LegacyBlackTeaMachineId = 3;
-    private const int MatchaMachineId = 2;
-    private const int LegacySodaMachineId = 6;
-    private const int WaterDispenserId = 5;
-    private const int FruitJuicerMachineId = 11;
+    private const int LegacyBlackTeaMachineId = 3; // for Migration
+    private const int MatchaMachineId = 2; // for Migration
+    private const int LegacySodaMachineId = 6; // for Migration
+    private const int WaterDispenserId = 5; // for Migration
+    private const int FruitJuicerMachineId = 11; // for Migration
     public const int SlotCount = 3;
     private const string LastSlotKey = "SudalCafe.LastStartedSaveSlot";
 
@@ -135,7 +135,7 @@ public static class CSaveManager
             if (loaded.storedMachines == null)
                 throw new InvalidDataException("기계 보관함 정보가 누락되었습니다.");
 
-            // Earlier saves have only the five original upgrades. Keep all other validation intact.
+            // 기계광고 업그레이드 마이그레이션
             if (loaded.upgrades != null && loaded.upgrades.Count == (int)ECafeUpgrade.Advertising
                 && !loaded.upgrades.ContainsKey(ECafeUpgrade.Advertising))
                 loaded.upgrades.Add(ECafeUpgrade.Advertising, 0);
@@ -160,7 +160,7 @@ public static class CSaveManager
 
     private static void UpgradeV1ToV2(CSaveData data)
     {
-        // v1의 설치 기계는 그대로 보유한 것으로 계산하고, 없던 보관함은 빈 상태로 시작한다.
+        // 설치기계 늘어난거 대응용
         if (data.storedMachines == null) data.storedMachines = new List<MachineSaveData>();
         if (data.machines != null)
             foreach (MachineSaveData machine in data.machines) ConvertLegacySoda(machine);
@@ -170,6 +170,7 @@ public static class CSaveManager
 
     private static void UpgradeV3ToV4(CSaveData data)
     {
+        // 홍차기계를 녹차기계에 합치기
         if (data.machines != null)
             foreach (MachineSaveData machine in data.machines) ConvertLegacyBlackTea(machine);
         if (data.storedMachines != null)
@@ -179,6 +180,7 @@ public static class CSaveManager
 
     private static void UpgradeV4ToV5(CSaveData data)
     {
+        // 과일 주스 버전 맞추기 (종류가 바뀜)
         if (data.machines != null)
             foreach (MachineSaveData machine in data.machines) ConvertLegacyFruitMode(machine);
         if (data.storedMachines != null)
@@ -188,7 +190,7 @@ public static class CSaveManager
 
     private static void UpgradeV5ToV6(CSaveData data, JObject save)
     {
-        // Older versions stored the extra 0.5 affinity in a separate boolean.
+        // int를 쓰던 호감도를 float로 바꾸기
         var customers = (JArray)save.GetValue(nameof(CSaveData.customers), StringComparison.OrdinalIgnoreCase);
         for (int i = 0; i < data.customers.Count; i++)
         {
@@ -238,14 +240,14 @@ public static class CSaveManager
     {
         try
         {
-            // Delete the temporary write first so a failure does not hide the original save.
+            // 임시파일 삭제하기
             File.Delete(path + ".tmp");
             File.Delete(path);
             return true;
         }
         catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
         {
-            Debug.LogWarning($"Could not delete the save slot: {e.Message}");
+            Debug.LogWarning($"세이브 삭제 실패: {e.Message}");
             return false;
         }
     }
