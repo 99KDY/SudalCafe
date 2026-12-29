@@ -130,9 +130,11 @@ public sealed class CTrickCafeManager : MonoBehaviour, ITrickCafeIntegration
                 {
                     unlockDescription = CLocale.Get("trickcafe.unlock.previous", "선행 스테이지 클리어 시 해금");
                 }
-                else if (!PassesTutorialGate())
+                else if (!PassesUnlockGate())
                 {
-                    unlockDescription = CLocale.Get("trickcafe.unlock.tutorial", "튜토리얼 완료 후 해금");
+                    unlockDescription = _registeredOwner != null && _registeredOwner.CompletedStoryDays < CGameManager.OpeningTutorialLastDay
+                        ? CLocale.Get("trickcafe.unlock.tutorial", "튜토리얼 완료 후 해금")
+                        : CLocale.Get("trickcafe.unlock.friend", "밤톨이와 단골 첫 대화 후 해금");
                 }
                 else if (!HasCurtainTargets(stage))
                 {
@@ -368,14 +370,8 @@ public sealed class CTrickCafeManager : MonoBehaviour, ITrickCafeIntegration
     }
 
     // 5. 해금 조건 및 선택 가능 여부
-    private bool PassesTutorialGate()
-    {
-        if (_registeredOwner == null)
-            return false;
-
-        // 기존 코어의 튜토리얼 조건을 그대로 이용합니다.
-        return !_registeredOwner.UsesStoryProgression || _registeredOwner.CompletedStoryDays >= CGameManager.OpeningTutorialLastDay;
-    }
+    private bool PassesUnlockGate()
+        => _registeredOwner != null && _registeredOwner.MeetsTrickCafeUnlockCondition;
 
     private bool ArePrerequisitesCleared(
         CTrickCafeStageSO stage)
@@ -402,7 +398,7 @@ public sealed class CTrickCafeManager : MonoBehaviour, ITrickCafeIntegration
 
     public bool CanSelectStage(string stageId)
     {
-        if (!IsUnlocked || !PassesTutorialGate())
+        if (!IsUnlocked || !PassesUnlockGate())
             return false;
 
         if (string.IsNullOrWhiteSpace(stageId))

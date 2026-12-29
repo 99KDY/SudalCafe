@@ -125,16 +125,17 @@ namespace SudalCafeQA
                     errors.Add($"{label} ({key}) 기대 {expected}초, 실제 {actual}초");
             }
 
-            CheckSeconds("1일차", "_firstDayDuration", 30);
-            CheckSeconds("2일차", "_secondDayDuration", 40);
-            CheckSeconds("3일차", "_thirdDayDuration", 50);
-            CheckSeconds("4일차", "_fourthDayDuration", 60);
-            CheckSeconds("5일차", "_fifthDayDuration", 75);
-            CheckSeconds("6일차", "_sixthDayDuration", 90);
-            CheckSeconds("7일차", "_seventhDayDuration", 105);
-            CheckSeconds("8일차", "_eighthDayDuration", 120);
-            CheckSeconds("9일차", "_ninthDayDuration", 150);
-            CheckSeconds("10일차 이후", "_businessDuration", 180);
+            var durations = Field(gm, "_businessDurations");
+            float[] expected = { 30f, 40f, 50f, 60f, 75f, 90f, 105f, 120f, 150f, 180f };
+            if (durations.arraySize != expected.Length)
+                errors.Add($"Business duration count: expected {expected.Length}, actual {durations.arraySize}");
+            else
+                for (int i = 0; i < expected.Length; i++)
+                {
+                    float actual = durations.GetArrayElementAtIndex(i).floatValue;
+                    if (actual != expected[i])
+                        errors.Add($"Day {i + 1}: expected {expected[i]}, actual {actual}");
+                }
             CheckSeconds("마감 정리", "_closingDuration", 15);
             Assert.IsEmpty(errors, string.Join(Environment.NewLine, errors));
         }

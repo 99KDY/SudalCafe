@@ -13,7 +13,8 @@ public enum EFriendUnlockContent
     Piano = 4,
     Violin = 5,
     Bass = 6,
-    Saxophone = 7
+    Saxophone = 7,
+    TrickCafe = 8
 }
 
 public enum ERegularCustomerReward

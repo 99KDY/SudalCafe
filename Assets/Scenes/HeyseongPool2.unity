@@ -8213,16 +8213,17 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   _availableMachine: 0
   _useOpeningTutorial: 1
-  _firstDayDuration: 30
-  _secondDayDuration: 40
-  _thirdDayDuration: 50
-  _fourthDayDuration: 60
-  _fifthDayDuration: 75
-  _sixthDayDuration: 90
-  _seventhDayDuration: 105
-  _eighthDayDuration: 120
-  _ninthDayDuration: 150
-  _businessDuration: 180
+  _businessDurations:
+  - 30
+  - 40
+  - 50
+  - 60
+  - 75
+  - 90
+  - 105
+  - 120
+  - 150
+  - 180
   _closingDuration: 15
 --- !u!1001 &249882222452151826
 PrefabInstance:

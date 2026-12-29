@@ -699,6 +699,7 @@
   "trickcafe.stage.not_ready": "Stage in preparation",
   "trickcafe.unlock.previous": "Clear the prerequisite stage first.",
   "trickcafe.unlock.tutorial": "Complete the tutorial first.",
+  "trickcafe.unlock.friend": "Complete Bamtol’s first regular guest dialogue.",
   "trickcafe.unlock.machine": "Install the required machine.",
   "ui.trickcafe.gimmicks": "Gimmicks",
   "ui.trickcafe.stage.reflect.gimmicks": "Reflection wall x1 - unlimited durability",

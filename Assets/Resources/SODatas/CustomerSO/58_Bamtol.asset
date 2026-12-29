@@ -44,7 +44,7 @@ MonoBehaviour:
   _firstAfterHoursDialogue: 
   _repeatAfterHoursDialogue: 
   _regularCustomerReward: 0
-  _unlockContent: 0
+  _unlockContent: 8
   _lingeringDialogue: []
   _lingeringDialogueOptions:
   - _lines:
