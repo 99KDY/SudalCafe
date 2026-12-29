@@ -210,7 +210,7 @@ public partial class MobileAutoTest
                         n++;
                     }
                 }
-                Verify(195,Language=="en" && n>=128 && bad.Count==0,$"영어 주문 {n}건, 잘림 {bad.Count} "+string.Join("/",bad.Take(5)));
+                Verify(195,Language=="en" && Guests.Length==19 && n==ExpectedOrderCount && bad.Count==0,$"영어 주문 {n}건, 잘림 {bad.Count} "+string.Join("/",bad.Take(5)));
             }
             finally { speech.text=text; name.text=who; }
         });
@@ -307,6 +307,81 @@ public partial class MobileAutoTest
         });
     }
 
+    // 순수 계산 및 리소스 검사는 화면 방향과 영업 진행에 의존하지 않는다.
+    void NewFeatureChecks()
+    {
+        int Reward(double seconds)=>(int)Call(Game("COrderPatienceGauge"),"RewardPercent",seconds);
+        Probe(266,()=>Reward(0)==120 && Reward(30)==120,"대기 0초·30초 120%");
+        Probe(267,()=>Reward(30.01)==100 && Reward(45)==100 && Reward(45.01)==80 && Reward(59.99)==80,
+            "30초 초과 100%, 45초 초과 80%");
+        Probe(268,()=>Convert.ToDouble(Get(Game("COrderPatienceGauge"),"TimeoutSeconds"))==60,"주문 만료 기준 60초");
+        object Def(string key)=>Call(gm,"GetUpgradeDefinition",Kind("ECafeUpgrade",key));
+        double Interval(int ad,int fever)=>Convert.ToDouble(Call(gm,"VisitInterval",ad,fever));
+        Probe(270,()=>{
+            var ad=Def("Advertising");
+            return Int(ad,"MaxLevel")==3 && Enumerable.Range(0,4).Select(i=>(int)Call(ad,"PriceForNextLevel",i))
+                .SequenceEqual(new[]{80,150,250,0});
+        },"광고 80·150·250 G, 최대 단계 구매가 0");
+        Probe(271,()=>Enumerable.Range(0,4).All(i=>Interval(i,0)==6-.5*i),"광고 0~3단계 주문 간격 6·5.5·5·4.5초");
+        Probe(272,()=>Enumerable.Range(0,4).All(i=>Enumerable.Range(1,3).All(j=>Interval(i,j)==6-.5*(i+j))),
+            "광고와 피버 12개 조합의 주문 간격");
+        Probe(273,()=>Enumerable.Range(0,4).All(i=>(int)Call(gm,"GetUpgradeValue",Kind("ECafeUpgrade","PathGuide"),i)==i+1),
+            "안내선 기본 1회부터 최대 4회");
+        Probe(274,()=>Int(Game("CGameManager"),"MachinePurchaseLimit")==2,"설치·보관 합산 상한 설정 2대");
+        Probe(276,()=>Math.Abs(Convert.ToDouble(Get(floor,"_minimumSeatedDrinkSeconds"))-30)<.01,"특별 손님 최소 착석 시간 설정 30초");
+
+        Obj[] stages=null;
+        Obj[] Stages()=>stages??(stages=Resources.LoadAll("SODatas/TrickCafeStageSO",Game("CTrickCafeStageSO")));
+        string[] keys={"cafe_core_01","cream_day_02","reflection_block_01"};
+        Obj Stage(int i)=>Stages().Single(x=>(string)Get(x,"StageId")==keys[i]);
+        Probe(277,()=>Enumerable.Range(0,3).All(i=>Yes(Stage(i),"IsReady") && Int(Stage(i),"RequiredServings")==10
+            && (Sprite)Get(Stage(i),"Icon") && (Sprite)Get(Stage(i),"Preview")),"묘기카페 3종 ID·준비·목표 10잔·이미지");
+        Probe(278,()=>!Items(Stage(0),"RequiredStageIds").Any() && new[]{1,2}.All(i=>
+            Items(Stage(i),"RequiredStageIds").Cast<string>().SequenceEqual(new[]{keys[0]})),"첫 단계 완료 후 후속 두 단계 해금 조건");
+        Probe(279,()=>Enumerable.Range(0,3).All(i=>{
+            var menu=Items(Stage(i),"AllowedDrinks").ToArray();
+            return menu.Length==new[]{3,5,0}[i] && menu.All(d=>d!=null && drinks.ContainsKey(Int(d,"Id")))
+                && menu.Distinct().Count()==menu.Length && Yes(Stage(i),"ExcludeSpecialGuests")== (i==0);
+        }),"스테이지별 메뉴 3종·5종·제한 없음과 특별 손님 제외 설정");
+        Probe(280,()=>{
+            var wall=Items(Stage(2),"Placements").Single(x=>(string)Get(x,"PlacementId")=="center_wall");
+            return (Component)Get(wall,"Prefab") && (Vector2)Get(wall,"LocalXZ")==Vector2.zero && Yes(wall,"InfiniteDurability");
+        },"중앙 장애물 프리팹·위치·무한 내구도");
+        Probe(281,()=>{
+            var progress=Activator.CreateInstance(Game("TrickCafeProgressData"));
+            return !Try(progress,"TryMarkCleared"," ") && !Try(progress,"TryMarkCleared"," "+keys[0])
+                && Try(progress,"TryMarkCleared",keys[0]) && !Try(progress,"TryMarkCleared",keys[0])
+                && Try(progress,"IsCleared",keys[0]) && !Try(progress,"IsCleared",keys[1])
+                && Items(progress,"clearedStageIds").Count()==1;
+        },"독립 진행 데이터에서 공백·중복 클리어 거부");
+        Probe(286,()=>new[]{Vector2.right,Vector2.up,new Vector2(-3,4)}.All(v=>
+            (Vector2)Call(Game("TrickCafePathSolver"),"ReflectMirror",v)==-v.normalized),"거울 수평·수직·대각선 역반사");
+        Probe(287,()=>{
+            var card=Resources.Load<GameObject>("Prefabs/UI/NewDayTransition").GetComponentInChildren(Game("CNewDayCard"),true);
+            return card && (CanvasGroup)Get(card,"_group") && (TMP_Text)Get(card,"_day") && (TMP_Text)Get(card,"_heading");
+        },"새날 전환 카드의 캔버스와 일차·제목 연결");
+        Probe(288,()=> (Transform)Get(floor,"_entranceDoor") && Math.Abs((float)Get(floor,"_doorOpenAngle"))>0,
+            "출입문 회전 대상과 열림 각도");
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        Probe(290,()=>!Yes(gm,"IsDebugDayTwelveMode") && !Yes(Get(ui,"Menu"),"IsDebugSelectionOpen"),
+            "기본 진입 시 12일차 디버그와 음료 선택창 비활성");
+#else
+        if(selected.Contains(290)) Skip(290,"개발 빌드 전용 디버그 메뉴");
+#endif
+    }
+
+    void OrderSetupChecks()
+    {
+        Probe(275,()=>{
+            var limits=Guests.Select(g=>Get(g,"CustomerData")).Where(d=>!Yes(d,"IsSpecialCustomer"))
+                .Select(d=>Int(d,"RequiredRegularCount")).ToArray();
+            return limits.Length==11 && Enumerable.Range(0,5).All(i=>limits.Count(n=>n<=i)==3+2*i);
+        },"단골 0~4명일 때 일반 손님 자격 3·5·7·9·11명");
+        Probe(289,()=>Items(orders,"_patienceGauges").Count(x=>x!=null)==6
+            && new[]{"Ring","Happy","Neutral","Upset"}.All(name=>Resources.Load<Sprite>("Icon/Patience/"+name)),
+            "주문 6칸 인내심 게이지와 감정 이미지 연결");
+    }
+
     void CheckFeverTiers()
     {
         Begin(218,"피버 단계별 수치");
@@ -340,10 +415,27 @@ public partial class MobileAutoTest
                 Call(gm,"RecordServedOrder",9,1,false);
                 Verify(224,on && Int(gm,"Balance")-balance==(int)Call(gm,"GetEffectiveSellPrice",9)+tip,label+"팁 "+tip+"G");
                 Verify(225,on && Near("CupLaunchSpeedMultiplier",new[]{1.15,1.25,1.5}[i]),label+"발사 배율");
-                Verify(226,on && Near("CustomerOrderInterval",2.5-.5*i),label+"주문 간격");
+                Verify(226,on && Near("CustomerOrderInterval",5.5-.5*i),label+"주문 간격");
+                Probe(269,()=>{
+                    double start=(double)Get(gm,"FeverStartedAt");
+                    double Delta(double a,double b)=>(double)Call(gm,"GetOrderPatienceDelta",a,b);
+                    return on && Delta(start-4,start)==4 && Delta(start,start+4)==2
+                        && Delta(end-2,end+2)==3 && Delta(start-2,end+2)==4+seconds*.5;
+                },label+"피버와 겹친 구간만 인내심 소모 절반");
+                Probe(285,()=>{
+                    int unit=(int)Call(gm,"GetEffectiveSellPrice",9);
+                    foreach(int rate in new[]{120,100,80})
+                    {
+                        int cashBefore=Int(gm,"Balance"),salesBefore=Int(gm,"DailyRevenue");
+                        Call(gm,"RecordServedOrder",9,1,false,rate);
+                        int reward=(unit*rate+99)/100+tip;
+                        if(Int(gm,"Balance")-cashBefore!=reward || Int(gm,"DailyRevenue")-salesBefore!=reward) return false;
+                    }
+                    return on;
+                },label+"인내심 배율 올림 후 팁 별도 가산");
                 Put(gm,"_feverDeadline",Time.timeAsDouble);
                 Verify(227,on && Near("CupLaunchSpeedMultiplier",1),label+"만료 후 속도");
-                Verify(228,on && Near("CustomerOrderInterval",3),label+"만료 후 3초");
+                Verify(228,on && Near("CustomerOrderInterval",6),label+"만료 후 6초");
                 Put(gm,"_feverDeadline",end);
                 bool during=Yes(gm,"IsFeverActive");
                 Call(gm,"CloseBusiness");
