@@ -2,27 +2,27 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// Boundary between the cafe's day loop / UI and the challenge system.
-/// Implemented and registered by the challenge system, not by the UI.
+/// 카페의 영업 흐름 및 UI와 묘기카페 시스템을 연결하는 인터페이스.
+/// UI가 아닌 묘기카페 시스템에서 구현하여 등록한다.
 /// </summary>
 public interface ITrickCafeIntegration
 {
     bool IsUnlocked { get; }
     IReadOnlyList<CTrickCafeStageView> Stages { get; }
 
-    // A locked, unknown, or currently unavailable stage must return false.
+    // 잠겨 있거나 존재하지 않거나 현재 도전할 수 없는 스테이지는 false를 반환한다.
     bool CanSelectStage(string stageId);
     IReadOnlyList<CDrinkSO> GetAllowedStageDrinks(string stageId);
     bool AllowsSpecialGuests(string stageId);
 
-    // One call per confirmed challenge day; never called for ordinary business.
+    // 묘기카페 영업이 확정될 때 하루에 한 번 호출한다. 일반 영업에서는 호출하지 않는다.
     void BeginDay(string stageId);
 
-    // Remove all day-local effects. Must be safe when called repeatedly.
+    // 해당 영업에만 적용된 효과를 모두 제거한다. 여러 번 호출해도 안전해야 한다.
     void EndDay();
 }
 
-/// <summary>Read-only, localized view data for the stage selection UI.</summary>
+/// <summary>스테이지 선택 UI에서 사용하는 읽기 전용 다국어 표시 데이터.</summary>
 public sealed class CTrickCafeStageView
 {
     public string Id { get; }

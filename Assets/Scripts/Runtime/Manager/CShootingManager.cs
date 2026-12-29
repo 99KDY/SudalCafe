@@ -12,6 +12,7 @@ using Touch = UnityEngine.InputSystem.EnhancedTouch.Touch;
 
 public class CShootingManager : MonoBehaviour
 {
+    // 드래그 상태: 조준 또는 레일 위 출발 위치 조절
     private enum DragMode
     {
         None,
@@ -19,6 +20,7 @@ public class CShootingManager : MonoBehaviour
         PlaceOnRail,
     }
 
+    // 경로 접촉 결과: 계속 이동, 레일 복귀, 반사 한도, 흡수
     private enum ContactResult
     {
         Continue,
@@ -27,15 +29,18 @@ public class CShootingManager : MonoBehaviour
         Absorbed, // 흡수 벽에서 바로 침수
     }
 
+    // 컵 반사 한도, 속도 감소율 및 침수 시간
     internal const int MaxWallContacts = 20;
     private const float ReflectionSpeedMultiplier = 0.99f;
     private const float SinkDuration = 0.32f;
     private const float SinkClearance = 0.03f;
+    // 조준 원형 표시 및 최대 발사 속도 배율
     private const int CupRingSegments = 40;
     private const float CupRingPadding = 0.075f;
     private const float CupRingHeight = 0.08f;
     private const float MaxLaunchSpeedMultiplier = 2f;
 
+    // 카메라, 컵 및 레일의 클릭 판정
     [SerializeField] private Camera _viewCamera;
     [SerializeField] private MeshCollider _cupCollider;
     [SerializeField] private BoxCollider _railCollider;
@@ -44,6 +49,7 @@ public class CShootingManager : MonoBehaviour
     [Header("물 경계")]
     [SerializeField] private BoxCollider _waterArea;
 
+    // 컵 크기, 기본 발사 속도 및 드래그 거리
     [Min(0.01f)][SerializeField] private float _launchSpeed = 3f;
     [Min(0.01f)][SerializeField] private float _cupRadius = 0.12f;
     [Min(0.001f)][SerializeField] private float _minimumDragDistance = 0.12f;
@@ -69,34 +75,41 @@ public class CShootingManager : MonoBehaviour
     [SerializeField] private bool _showPredictedDrink = true;
     [SerializeField, Range(0, MaxWallContacts)] private int _maxPreviewBounces = 10;
 
+    // 컵 위에 표시하는 재료 및 예상 음료 UI
     private RectTransform _cupHud;
     private TextMeshProUGUI _cupContentsLabel;
     private TextMeshProUGUI _predictedDrinkLabel;
     private Image _predictionIcon;
     private string _predictedDrinkText;
     private Sprite _predictedDrinkIcon;
+    // 튜토리얼 및 조준 경로에서 사용할 재료 목록
     private readonly List<CIngredientSO> _tutorialIngredients = new List<CIngredientSO>(MaxWallContacts);
     private bool _managingMachines;
     private readonly List<CIngredientSO> _predictedIngredients = new List<CIngredientSO>(MaxWallContacts);
     private readonly StringBuilder _predictionText = new StringBuilder();
+    // 모바일 터치 및 UI 클릭 판정에 재사용하는 데이터
     private readonly List<RaycastResult> _touchUiHits = new List<RaycastResult>();
     private PointerEventData _touchUiPointer;
     private EventSystem _touchEventSystem;
     private int? _activeTouchId;
     private bool _touchInputEnabled;
+    // 컵의 위치와 수면·레일 판정 범위
     private Vector2 _previewDirection;
     private Transform _cup;
     private Rect _centerBounds;
     private Plane _waterPlane;
     private Plane _railPlacementPlane;
     private Vector3 _startPosition;
+    // 조준 시작점, 발사 세기 및 실제 이동 속도
     private Vector2 _dragStart;
     private float _shotCharge;
     private float _activeLaunchSpeed;
     private float _launchDelay;
+    // 침수 애니메이션 진행 상태
     private Vector3 _sinkStart;
     private float _sinkDepth;
     private float _sinkTimeRemaining = -1f;
+    // 현재 드래그 상태와 경로·조준 표시용 라인
     private DragMode _dragMode;
     private LineRenderer _preview;
     private LineRenderer _dragFeedback;
@@ -114,24 +127,29 @@ public class CShootingManager : MonoBehaviour
         public bool Blocked => Target is CTrickCafeObstacle o && o.IsCurtain;
     }
 
+    // 계산된 경로의 좌표, 접촉한 벽 및 기믹 정보
     private Vector3[] _pathPoints = new Vector3[MaxWallContacts + 1];
     private CPoolReflection.Wall[] _pathWalls = new CPoolReflection.Wall[MaxWallContacts + 1];
     private TrickStep[] _steps = new TrickStep[MaxWallContacts + 1];
+    // 포탈 출구의 조준선과 기계 배치 검사에서 재사용하는 목록
     private readonly List<LineRenderer> _exitLines = new();
     private readonly List<Renderer> _machineRenderers = new();
     private int _shownBounces = -1;
+    // 묘기카페 고무벽 가속 상한 및 폭탄·경로 캐시 상태
     private float _rubberSpeedLimit;
     private const float RubberBoost = 1.20f; // 임시 밸런스 값
     private CTrickCafeField _flightBomb; // 발사 중인 컵에 부착된 폭탄
     private float _predictedLaunchSpeed; // 폭탄 만료 시각을 예상할 때 쓰는 발사 속도
     private CTrickCafeManager _previewTrickCafe;    // 현재 조준에서 사용 중인 묘기카페 매니저
     private int _previewGimmickRevision;            // 거울 내구도 또는 배치 변경을 감지하는 번호
+    // 현재 경로의 길이, 종료 결과 및 실제 이동 진행 상태
     private int _pathPointCount;
     private ContactResult _pathResult;
     private int _nextPathPoint;
     private int _shotBounceCount;
     private double _distanceAlongSegment;
 
+    // 초기화: 컵의 반지름과 수면 위치를 맞추고 조준선을 준비한다.
     private void Awake()
     {
         if (_viewCamera == null || _cupCollider == null || _cupCollider.sharedMesh == null || _waterArea == null)
@@ -171,6 +189,7 @@ public class CShootingManager : MonoBehaviour
         ResetCup(_startPosition);
     }
 
+    // 컵이 물 밖으로 벗어나지 않도록 컵 중심의 이동 범위를 계산한다.
     public bool TryGetCupCenterBounds(out Rect bounds, out Vector3 waterCenter)
     {
         bounds = default;
@@ -231,6 +250,7 @@ public class CShootingManager : MonoBehaviour
         return null;
     }
 
+    // 기믹 설치 시 슬롯 존재 여부 및 장막 설치 대상 확인
     internal bool HasTrickSlot(string id) => FindTrickSlot(id) != null;
 
     internal CMachineSlot GetCurtainTarget(string id)
@@ -240,6 +260,7 @@ public class CShootingManager : MonoBehaviour
             && slot.OutputCondition != EMachineAvailable.WhippedCream ? slot : null;
     }
 
+    // 기계 슬롯의 위치와 너비에 맞춰 장막을 배치한다.
     internal bool TryPlaceCurtain(CMachineSlot slot, CTrickCafeObstacle curtain)
     {
         if (!TryGetCupCenterBounds(out Rect pool, out Vector3 water)
@@ -255,6 +276,7 @@ public class CShootingManager : MonoBehaviour
         return true;
     }
 
+    // 컵을 준비하거나 기계를 배치할 수 있는 상태인지 확인한다.
     private bool IsSinking => _sinkTimeRemaining >= 0f;
     private bool CanPrepareCup => !IsSinking && (_finishedDrinks == null
         || (_finishedDrinks.HasFreeSlot && !_finishedDrinks.IsTransferring))
@@ -268,6 +290,7 @@ public class CShootingManager : MonoBehaviour
     public IReadOnlyList<CMachineSlot> MachineSlots => _machineSlots;
     public bool HasMachinePlacement => _machinePlacementUI != null;
 
+    // 현재 주문에 필요한 기계의 회수 가능 여부 확인
     private CCustomerOrderManager _customerOrders;
 
     internal void BindOrderManager(CCustomerOrderManager manager) => _customerOrders = manager;
@@ -275,6 +298,7 @@ public class CShootingManager : MonoBehaviour
     internal bool WouldRecoveryBreakOrder(CMachineSlot slot)
         => _customerOrders != null && _customerOrders.WouldRecoveryBreakOrder(slot);
 
+    // 설치된 기계에서 생산 가능한 재료 목록 수집
     public void CollectInstalledIngredientOptions(HashSet<CIngredientSO> ingredients)
         => CollectInstalledIngredientOptions(ingredients, null);
 
@@ -299,6 +323,7 @@ public class CShootingManager : MonoBehaviour
         if (_whippedCreamExperiment != null && _whippedCreamExperiment.CanUseHandWhip)
             ingredients.Add(_whippedCreamExperiment.HandWhipIngredient);
     }
+    // 오프닝 튜토리얼의 물·우유 기계 설치 위치
     public bool CanSetUpOpeningWater => _openingWaterUpperSlot != null && _openingWaterLowerSlot != null
         && _machinePlacementUI != null;
     public bool IsOpeningWaterSlot(CMachineSlot slot) => slot != null
@@ -336,6 +361,7 @@ public class CShootingManager : MonoBehaviour
     private static bool IsInstalledWater(CMachineSlot slot)
         => slot != null && slot.HasMachine && slot.MachineData?.InstallationCondition == EMachineAvailable.Water;
 
+    // 기계 설치 안내에 사용할 발판의 화면 좌표
     public bool TryGetOpeningMilkPoint(out Vector2 point)
     {
         point = default;
@@ -357,6 +383,7 @@ public class CShootingManager : MonoBehaviour
             && TryProjectTutorialPoint(lowerPad.bounds.center, out lower);
     }
 
+    // 기계 설치 모드 진입 및 종료
     public void BeginMachineInstallation()
     {
         _managingMachines = true;
@@ -372,6 +399,7 @@ public class CShootingManager : MonoBehaviour
         _managingMachines = false;
     }
 
+    // 튜토리얼 안내에 사용할 컵·보관대의 화면 좌표
     public bool TryGetTutorialCupPoint(out Vector3 world, out Vector2 screen)
     {
         world = default;
@@ -401,6 +429,7 @@ public class CShootingManager : MonoBehaviour
         return false;
     }
 
+    // 설치된 기계 종류를 플래그로 모아 필수 기계가 모두 있는지 검사한다.
     public bool HasInstalledMachines(EMachineAvailable required)
     {
         EMachineAvailable installed = EMachineAvailable.None;
@@ -412,6 +441,7 @@ public class CShootingManager : MonoBehaviour
         return (installed & required) == required;
     }
 
+    // 수동 휘핑 및 오프닝 음료 발사 위치 안내
     public bool TryGetTutorialWhipPoint(out Vector2 point)
     {
         point = default;
@@ -424,6 +454,7 @@ public class CShootingManager : MonoBehaviour
     public bool TryGetEspressoLaunchPosition(out Vector3 position)
         => TryGetTutorialLaunchPosition(CGameManager.OpeningEspressoId, out position);
 
+    // 초반 1~3일차에는 지정된 컵 출발 위치를 고정한다.
     private Vector3? _openingLaunchPosition;
     private bool IsOpeningLaunchLocked
     {
@@ -440,7 +471,7 @@ public class CShootingManager : MonoBehaviour
         if (IsOpeningLaunchLocked) SetTutorialLaunchPosition(_startPosition);
     }
 
-    // Pooltest4: all opening layouts can use the scene's default cup position.
+    // Pooltest4의 기본 컵 위치를 기준으로 튜토리얼 권장 발사 각도를 정한다.
     private int? GetOpeningTutorialAngle(int drinkId)
     {
         CGameManager manager = CGameManager.Instance;
@@ -466,6 +497,7 @@ public class CShootingManager : MonoBehaviour
         TryGetTutorialLaunchPosition(CGameManager.OpeningLatteId, out _)
         && TryGetAmericanoLaunchPosition(out _);
 
+    // 기본 위치부터 레일을 따라 음료를 완성할 수 있는 발사 위치를 찾는다.
     private bool TryGetTutorialLaunchPosition(int drinkId, out Vector3 position)
     {
         position = _startPosition;
@@ -493,6 +525,7 @@ public class CShootingManager : MonoBehaviour
         ResetCup(position);
     }
 
+    // 튜토리얼 시연 경로 탐색 및 필요 시 출발 위치 이동
     public bool TryGetTutorialDemonstration(Vector3 origin, int drinkId, bool allowRailMove,
         Vector3[] points, out int count)
     {
@@ -631,6 +664,7 @@ public class CShootingManager : MonoBehaviour
         => slot != null && slot.HasMachine && slot.MachineData.InstallationCondition == EMachineAvailable.Water
             && slot.TryGetContactDistance(wall, point, out _);
 
+    // 컵 발사 이벤트 및 외부에서 확인하는 조작 상태
     public event System.Action Launched;
     public bool InFlight => _nextPathPoint > 0;
     public bool IsAiming => _dragMode == DragMode.Aim;
@@ -672,6 +706,7 @@ public class CShootingManager : MonoBehaviour
         return true;
     }
 
+    // 프레임 갱신: 컵 이동·침수, 보관대, 조준 입력을 순서대로 처리한다.
     private void Update()
     {
         if ((CCafeRecipeBookUI.BlocksGameplayInput || CCafeFriendNotebookUI.BlocksGameplayInput || CCafeAchievementBoardUI.BlocksGameplayInput))
@@ -682,6 +717,7 @@ public class CShootingManager : MonoBehaviour
 
         bool sinking = IsSinking;
         bool flight = InFlight;
+        // 발사·침수·보관대 이동 중에는 새 조준 대신 보관대만 조작할 수 있다.
         bool trayInputOnly = sinking || flight || (_finishedDrinks != null && _finishedDrinks.IsTransferring);
 
         bool mobile = UnityEngine.Device.Application.isMobilePlatform;
@@ -729,6 +765,7 @@ public class CShootingManager : MonoBehaviour
             return;
         }
 
+        // 휘핑, 기계 배치, 보관대 드래그가 진행 중이면 해당 조작을 우선한다.
         if (_whippedCreamExperiment != null && _whippedCreamExperiment.IsDragging)
         {
             if (keys != null && keys.escapeKey.wasPressedThisFrame) _whippedCreamExperiment.CancelDrag();
@@ -754,6 +791,7 @@ public class CShootingManager : MonoBehaviour
         if (pressed && (CAudioSettingsUI.IsOverEntry(pointer)
             || (_whippedCreamExperiment != null && _whippedCreamExperiment.IsOverSource(pointer)))) return;
 
+        // 이미 시작한 기계 조작이나 보관대 드래그를 먼저 이어서 처리한다.
         if (!trayInputOnly && _machineManageUI != null && _machineManageUI.IsHolding)
         {
             if (keys != null && keys.escapeKey.wasPressedThisFrame)
@@ -837,6 +875,7 @@ public class CShootingManager : MonoBehaviour
         }
     }
 
+    // 기계 설치 모드에서 기계 선택 및 길게 누르기 처리
     private void UpdateMachineManagement(bool mobile)
     {
         if (_machineManageUI == null || InFlight || _machinePlacementUI.IsDragging) return;
@@ -860,6 +899,7 @@ public class CShootingManager : MonoBehaviour
         }
     }
 
+    // 리셋 버튼과 입력 취소 처리
     public void ResetFromUI()
     {
         if (!isActiveAndEnabled || _managingMachines || _cup == null || IsSinking
@@ -902,6 +942,7 @@ public class CShootingManager : MonoBehaviour
         if (_machinePlacementUI != null) _machinePlacementUI.CancelPlacement();
     }
 
+    // PC 마우스와 모바일 터치를 공통 포인터 입력으로 변환한다.
     private bool TryReadPointer(bool mobile, out Vector2 position, out bool pressed, out bool held, out bool released)
     {
         position = default;
@@ -951,6 +992,7 @@ public class CShootingManager : MonoBehaviour
         return false;
     }
 
+    // 게임 UI 위 입력인지 레이캐스트로 확인한다.
     private bool IsOverPointerUI(Vector2 position)
     {
         EventSystem events = EventSystem.current;
@@ -981,6 +1023,7 @@ public class CShootingManager : MonoBehaviour
         else EnhancedTouchSupport.Disable();
     }
 
+    // 조준 경로를 확정하고 발사 속도와 반사 횟수를 초기화한다.
     private void LaunchCup()
     {
         if (_dragMode != DragMode.Aim || _pathPointCount <= 1 || !CanPrepareCup)
@@ -1000,6 +1043,7 @@ public class CShootingManager : MonoBehaviour
         Launched?.Invoke();
     }
 
+    // 드래그를 시작한 대상에 따라 조준, 레일 이동, 기계 조작을 구분한다.
     private void BeginDrag(Ray ray, Vector2 pointer, bool held, bool mobile)
     {
         CancelDrag();
@@ -1033,6 +1077,7 @@ public class CShootingManager : MonoBehaviour
         }
     }
 
+    // 컵의 화면상 경계에 기기 해상도에 맞는 터치 여유를 더한다.
     private bool IsInsideMobileAimArea(Vector2 pointer)
     {
         if (_mobileAimPadding <= 0f || !_cupCollider.enabled || !_cupCollider.gameObject.activeInHierarchy
@@ -1051,12 +1096,14 @@ public class CShootingManager : MonoBehaviour
             max = Vector2.Max(max, projected);
         }
 
+        // 화면 짧은 변을 기준으로 터치 여유를 조정한다.
         Rect viewport = _viewCamera.pixelRect;
         float padding = _mobileAimPadding * Mathf.Min(viewport.width, viewport.height) / 1080f;
         Vector2 closest = new Vector2(Mathf.Clamp(pointer.x, min.x, max.x), Mathf.Clamp(pointer.y, min.y, max.y));
         return (pointer - closest).sqrMagnitude <= padding * padding;
     }
 
+    // 화면 클릭 위치에서 가장 가까운 설치 가능한 빈 기계 슬롯 찾기
     public CMachineSlot FindPlacementSlot(Vector2 screenPosition, bool openingWaterOnly = false, CMachineSlot onlySlot = null)
     {
         if (!CanPlaceMachine || _viewCamera == null)
@@ -1093,6 +1140,7 @@ public class CShootingManager : MonoBehaviour
         return selectedSlot;
     }
 
+    // 컵의 출발 위치를 레일의 Z축 범위 안에서 조절한다.
     private void MoveCupAlongRail(float z)
     {
         if (IsOpeningLaunchLocked) return;
@@ -1100,6 +1148,7 @@ public class CShootingManager : MonoBehaviour
         _cup.position = new Vector3(_startPosition.x, _startPosition.y, launchZ);
     }
 
+    // 앱 전환·일시정지·비활성화 시 진행 중인 입력과 컵 상태 정리
     private void OnApplicationFocus(bool hasFocus)
     {
         if (!hasFocus)
@@ -1136,6 +1185,7 @@ public class CShootingManager : MonoBehaviour
         if (_machineManageUI != null) _machineManageUI.CancelHold();
     }
 
+    // 생성한 조준 표시 오브젝트와 머티리얼 해제
     private void OnDestroy()
     {
         if (_dragFeedback != null)
@@ -1148,6 +1198,7 @@ public class CShootingManager : MonoBehaviour
         }
     }
 
+    // 드래그 방향과 거리를 발사 방향·세기로 변환하고 예상 경로를 계산한다.
     private void UpdateAim(Ray ray)
     {
         bool projected = TryProjectOnWater(ray, out Vector2 dragEnd);
@@ -1206,6 +1257,7 @@ public class CShootingManager : MonoBehaviour
         return speed * ReflectionSpeedMultiplier;
     }
 
+    // 레시피 폭탄: 발사 중인 컵의 첫 번째 재료와 만료 시간 관리
     private CIngredientSO FirstIngredient()
         => _drinkMaker != null && _drinkMaker.Ingredients.Count > 0 ? _drinkMaker.Ingredients[0] : null;
 
@@ -1319,6 +1371,7 @@ public class CShootingManager : MonoBehaviour
                 }
             }
 
+            // 반사 시 속도를 갱신하고 재료 획득·벽 반사 효과음을 재생한다.
             if (!isLastContact)
             {
                 // 남은 시간에는 접촉 후의 속도를 씁니다.
@@ -1382,6 +1435,7 @@ public class CShootingManager : MonoBehaviour
         }
     }
 
+    // 반사 한도 또는 흡수로 실패한 컵을 물에 가라앉힌다.
     private void StartSink()
     {
         // 침수로 음료가 폐기되면 해당 컵의 타이머도 정리합니다.
@@ -1409,6 +1463,7 @@ public class CShootingManager : MonoBehaviour
         _cup.position = _sinkStart + Vector3.down * (progress * _sinkDepth);
     }
 
+    // 보관대에 여유가 있고 다른 컵을 옮기는 중이 아닐 때 빈 컵 표시
     private void RefreshCupAvailability()
     {
         if (_finishedDrinks == null) return;
@@ -1417,6 +1472,7 @@ public class CShootingManager : MonoBehaviour
         if (_cup.gameObject.activeSelf != showCup) _cup.gameObject.SetActive(showCup);
     }
 
+    // 벽 접촉 위치와 가장 가까운 기계 슬롯을 기준으로 재료 획득 판정
     private CIngredientSO FindContactIngredient(CPoolReflection.Wall wall, Vector3 point, out bool hitMachine)
         => FindContactIngredient(wall, point, out hitMachine, out _, out _);
 
@@ -1447,6 +1503,7 @@ public class CShootingManager : MonoBehaviour
         return nearestSlot.OutputIngredient;
     }
 
+    // 저장된 예상 경로를 따라 재료를 수집하고 완성 음료를 예측한다.
     private void UpdatePredictedDrink()
     {
         _predictedIngredients.Clear();
@@ -1537,6 +1594,7 @@ public class CShootingManager : MonoBehaviour
         _predictedDrinkText = _predictionText.ToString();
     }
 
+    // 현재 재료와 예상 음료를 컵 위에 표시하고 화면 안전 영역 안에 배치한다.
     private void LateUpdate()
     {
         bool showContents = _showCupContents && !InFlight && !IsSinking && _dragMode != DragMode.Aim
@@ -1562,6 +1620,7 @@ public class CShootingManager : MonoBehaviour
         _cupContentsLabel.transform.parent.gameObject.SetActive(showContents);
         _predictedDrinkLabel.transform.parent.gameObject.SetActive(showPrediction);
 
+        // 화면 비율과 안전 영역에 맞춰 글자 크기와 위치를 계산한다.
         Rect safe = Screen.safeArea;
         float scale = Mathf.Clamp(Mathf.Min(safe.width / 1280f, safe.height / 720f), 0.65f, 1.25f);
         float margin = 8f * scale;
@@ -1619,6 +1678,7 @@ public class CShootingManager : MonoBehaviour
         return size;
     }
 
+    // 컵 위 안내 HUD와 음료 아이콘을 최초 사용 시 생성한다.
     private void CreateCupHud()
     {
         var hudObject = new GameObject("Cup Feedback HUD", typeof(RectTransform), typeof(Canvas));
@@ -1666,10 +1726,10 @@ public class CShootingManager : MonoBehaviour
         return label;
     }
 
+    // 풀 벽 충돌: 레일 복귀, 반사 한도 확인, 방향 반사
     private static ContactResult ResolveContact(CPoolReflection.Wall contact, ref Vector2 direction, ref int wallContacts)
     {
-        // X가 가장 작은 벽 -> 출발위치
-        // 나중에 사양 바뀌면 수정할 것
+        // X가 가장 작은 벽(MinX)은 컵이 돌아오는 출발 레일이다.
         if ((contact & CPoolReflection.Wall.MinX) != 0) return ContactResult.BlueRail;
         wallContacts++;
         if (wallContacts >= MaxWallContacts) return ContactResult.BounceLimit;
@@ -1678,6 +1738,7 @@ public class CShootingManager : MonoBehaviour
         return ContactResult.Continue;
     }
 
+    // 조준 경로와 드래그 피드백에 사용할 LineRenderer 생성
     private void SetupPreview()
     {
         Shader shader = Shader.Find("Sprites/Default");
@@ -1717,6 +1778,7 @@ public class CShootingManager : MonoBehaviour
         return line;
     }
 
+    // 드래그 상태에 맞춰 컵 주변 원 또는 레일 강조 표시
     private void SetDragMode(DragMode mode)
     {
         _dragMode = mode;
@@ -1737,7 +1799,7 @@ public class CShootingManager : MonoBehaviour
         }
     }
 
-    // 일단은 테스트용이니까 라인렌더러 재활용하기
+    // 라인렌더러를 재사용하여 조준 중인 컵의 둘레를 표시한다.
     private void ShowCupRing()
     {
         Vector3 center = _cup.position;
@@ -1808,6 +1870,7 @@ public class CShootingManager : MonoBehaviour
         // 폭탄 스테이지에만 속도를 캐시 조건으로 사용합니다.
         float predictedLaunchSpeed = trickCafe != null && trickCafe.HasBomb
             ? _launchSpeed * GetSpeedMultiplier() * (game?.CupLaunchSpeedMultiplier ?? 1f) : 0f;
+        // 조준 방향·출발 위치·기믹 상태가 같으면 이전 경로를 재사용한다.
         if (_pathPointCount > 1 && _previewDirection.Equals(direction)
             && _pathPoints[0].Equals(cupPosition) && ReferenceEquals(_previewTrickCafe, trickCafe)
             && _previewGimmickRevision == gimmickRevision && _predictedLaunchSpeed == predictedLaunchSpeed)
@@ -1871,7 +1934,7 @@ public class CShootingManager : MonoBehaviour
                     float speedRatio;
                     if (isEntering)
                     {
-                        // 빙판에서는 이전 일반 반사 손실을 2%에서 0.5%로 완화합니다.
+                        // 빙판에서는 이전 일반 반사의 속도 손실을 0.5% 기준으로 보정한다.
                         // 첫 직선에서도 효과를 느끼도록 10% 활주 보너스를 둡니다.
                         if (field.Kind == CTrickCafeField.Mode.Statue)
                             fieldSpeedMultiplier = CTrickCafeField.Slow;
@@ -1898,6 +1961,7 @@ public class CShootingManager : MonoBehaviour
                 wall = contact.Wall;
             }
 
+            // 접촉 좌표와 벽, 기믹을 동일한 경로 인덱스에 저장한다.
             int pathIndex = _pathPointCount++;
             Vector3 point = new Vector3(position.x, cupPosition.y, position.y);
             _pathPoints[pathIndex] = point;
@@ -1983,6 +2047,7 @@ public class CShootingManager : MonoBehaviour
         return _exitLines[index];
     }
 
+    // 업그레이드된 안내선 수만큼 경로를 표시하고 포탈에서는 선을 끊는다.
     private void DrawPreviewPath(bool pathChanged)
     {
         if (_preview == null) return;
@@ -2013,6 +2078,7 @@ public class CShootingManager : MonoBehaviour
         for (int i = used; i < _exitLines.Count; i++) _exitLines[i].positionCount = 0;
     }
 
+    // 조준 표시 숨기기 및 입력·경로 초기화
     private void HidePreview()
     {
         _shownBounces = -1;
@@ -2064,16 +2130,12 @@ public class CShootingManager : MonoBehaviour
         _predictedDrinkText = null;
         _pathResult = ContactResult.Continue;
 
-        // 기믹 변경 번호 초기화
         _previewGimmickRevision = 0;
 
-        // 컵 발사 속도 초기화
         _activeLaunchSpeed = 0f;
 
-        // 컵의 반사 횟수 초기화
         _shotBounceCount = 0;
 
-        // 발사 대기 시간 초기화
         _launchDelay = 0f;
 
         // 현재 컵에 담긴 재료를 제거합니다.
@@ -2087,7 +2149,6 @@ public class CShootingManager : MonoBehaviour
             return;
         }
 
-        // 기존 컵 초기화 함수 사용
         ResetCup(_startPosition);
 
         // ShootingManager가 활성 상태일 때
@@ -2096,6 +2157,7 @@ public class CShootingManager : MonoBehaviour
             RefreshCupAvailability();
     }
 
+    // 다음 발사를 위해 컵의 위치, 속도, 반사 및 침수 상태 초기화
     private void ResetCup(Vector3 position)
     {
         // 새 컵은 매번 새 발사 속도와 반사 횟수로 시작합니다.

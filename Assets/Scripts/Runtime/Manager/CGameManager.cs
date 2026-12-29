@@ -137,7 +137,8 @@ public class CGameManager : MonoBehaviour
     private TrickCafeProgressData _trickCafeProgress = new(); // 묘기카페 진행 기록
     public ITrickCafeIntegration TrickCafe { get; private set; }
     public string ActiveTrickCafeStageId { get; private set; }
-    // 묘기카페는 튜토리얼 완료 후 밤톨이의 단골 첫 대화로 해금한다.
+
+    // 묘기카페 조건 = 밤톨이 단골 + 튜토리얼 완료
     internal bool MeetsTrickCafeUnlockCondition
     {
         get
@@ -153,7 +154,7 @@ public class CGameManager : MonoBehaviour
 
     public bool IsTrickCafeUnlocked => MeetsTrickCafeUnlockCondition && TrickCafe?.IsUnlocked == true;
 
-    // 씬의 묘기카페 시스템이 등록될 때만 실제 도전을 허용합니다.
+    // 씬에 묘기카페 등록하기
     public bool RegisterTrickCafe(ITrickCafeIntegration integration)
     {
         if (integration == null || (TrickCafe != null && !ReferenceEquals(TrickCafe, integration))) return false;
@@ -168,10 +169,11 @@ public class CGameManager : MonoBehaviour
         TrickCafe = null;
     }
 
-    // null은 일반 영업입니다. 상세 해금 규칙 및 유효한 ID 판단은 등록된 시스템이 담당합니다.
+    // 특별손님 등장 여부
     public bool AllowsSpecialGuests => _activeTrickCafe == null
         || _activeTrickCafe.AllowsSpecialGuests(ActiveTrickCafeStageId);
 
+    // 묘기카페 메뉴 제한
     internal HashSet<CDrinkSO> RestrictTrickCafeMenu(string stageId, HashSet<CDrinkSO> menu)
     {
         if (string.IsNullOrEmpty(stageId)) return menu;
@@ -188,7 +190,7 @@ public class CGameManager : MonoBehaviour
         || (!string.IsNullOrEmpty(stageId) && IsTrickCafeUnlocked && TrickCafe.CanSelectStage(stageId));
 
     /// <summary>
-    /// [추가] 저장된 묘기카페 클리어를 확인합니다.
+    /// 저장된 묘기카페 클리어를 확인합니다.
     /// </summary>
     internal bool IsTrickStageCleared(string stageId)
     {
@@ -197,8 +199,7 @@ public class CGameManager : MonoBehaviour
     }
 
     /// <summary>
-    /// [추가] 최초 클리어 스테이지를 현재 슬롯에 기록합니다.
-    /// 실제 정상 마감 판정에서만 호출합니다.
+    /// 최초 클리어 스테이지를 현재 슬롯에 기록합니다.
     /// </summary>
     internal bool TryRecordTrickStageClear(string stageId)
     {
