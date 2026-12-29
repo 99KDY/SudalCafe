@@ -3,6 +3,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 [ExecuteAlways]
+[DefaultExecutionOrder(200)]
 public class COtterFurLighting : MonoBehaviour
 {
 #if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
@@ -41,6 +42,9 @@ public class COtterFurLighting : MonoBehaviour
     private void LateUpdate()
     {
         if (CFeverIntro.IsViewCovered(gameObject)) return;
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+        if (CScreenFinish.HasMenuBackground(gameObject)) return;
+#endif
 
         RenderKeyDepth();
     }
@@ -147,6 +151,14 @@ public class COtterFurLighting : MonoBehaviour
 
     private void AttachViewDepth(Camera target)
     {
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+        if (CScreenFinish.HasMenuBackground(target.gameObject))
+        {
+            if (_viewCameras.Remove(target)) target.RemoveCommandBuffer(CameraEvent.BeforeForwardOpaque, _viewCommands);
+
+            return;
+        }
+#endif
         if (_viewCommands == null || _viewCameras.Contains(target)) return;
 
         if (target.cameraType != CameraType.Game && target.cameraType != CameraType.SceneView) return;

@@ -15,7 +15,7 @@ Shader "SudalCafe/RoastHouse/Room Paint"
     }
     SubShader
     {
-        Tags { "RenderType"="Opaque" }
+        Tags { "RenderType"="Opaque" "RoomCut"="Height" }
 
         Pass
         {
@@ -29,7 +29,7 @@ Shader "SudalCafe/RoastHouse/Room Paint"
             #pragma multi_compile_fwdbase nolightmap nodynlightmap novertexlight
             #pragma multi_compile_fragment _ ROOM_SHADOW_LITE
             #pragma shader_feature_local_fragment _FLOOR_LIGHT
-            #pragma multi_compile_fragment _ ROOM_HEIGHT_CUT
+            #pragma multi_compile _ ROOM_HEIGHT_CUT
             #pragma multi_compile_fragment _ ROOM_SHADOW_GATHER
             #pragma target 4.5 ROOM_SHADOW_GATHER
             #include "UnityCG.cginc"
@@ -60,6 +60,9 @@ Shader "SudalCafe/RoastHouse/Room Paint"
                 float3 world : TEXCOORD1;
                 float3 normal : TEXCOORD2;
                 SHADOW_COORDS(3)
+            #if defined(ROOM_CLIP_DISTANCE)
+                float ceiling : SV_ClipDistance0;
+            #endif
             };
 
             v2f vert(appdata v)
@@ -70,6 +73,9 @@ Shader "SudalCafe/RoastHouse/Room Paint"
                 o.world = mul(unity_ObjectToWorld, v.vertex).xyz;
                 o.normal = UnityObjectToWorldNormal(v.normal);
                 TRANSFER_SHADOW(o);
+            #if defined(ROOM_CLIP_DISTANCE)
+                o.ceiling = _RoomCut.y - o.world.y;
+            #endif
 
                 return o;
             }
@@ -105,7 +111,7 @@ Shader "SudalCafe/RoastHouse/Room Paint"
 
             float4 frag(v2f i, float facing : VFACE) : SV_Target
             {
-            #if defined(ROOM_HEIGHT_CUT)
+            #if defined(ROOM_HEIGHT_CUT) && !defined(ROOM_CLIP_DISTANCE)
                 ClipAboveRoomCut(i.world.y);
             #endif
 
@@ -114,12 +120,13 @@ Shader "SudalCafe/RoastHouse/Room Paint"
                 float3 v = normalize(_WorldSpaceCameraPos - i.world);
                 float3 albedo = _Color.rgb * tex2D(_MainTex, i.uv).rgb;
                 float3 sunDir = _RoomSunDir.xyz;
-                float3 sunColor = _RoomSunColor.rgb;
+                float sunlight = 1 - smoothstep(1, 2.3, p.y) * RoomCeilingWeight();
+                float3 sunColor = _RoomSunColor.rgb * sunlight;
                 float nl = dot(n, sunDir);
                 float shadow = 0;
 
                 UNITY_BRANCH
-                if (nl > .015)
+                if (nl > .015 && sunlight > 0)
                 {
                     shadow = RoomSunShadow(i.world, n, SHADOW_ATTENUATION(i));
                 }
@@ -165,9 +172,6 @@ Shader "SudalCafe/RoastHouse/Room Paint"
                 e *= lerp(1, exp2((lq - lg) * .5), _RoomBand * .72);
                 e *= lerp(lerp(float3(1, 1, 1), float3(.86, .85, 1.05), _RoomShadowCool), float3(1.03, 1, .95),
                           smoothstep(.06, .55, le));
-
-                float shade = smoothstep(1, 2.3, p.y);
-                sunColor *= 1 - shade * RoomCeilingWeight();
 
                 float3 s = sunColor * lit * form;
                 float3 col = albedo * (e + s);

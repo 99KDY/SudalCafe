@@ -117,14 +117,18 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
                 float occ = 0;
 
             #if defined(SHADER_API_MOBILE)
-                const int samples = 8;
+                const int maxSamples = 8;
             #else
-                const int samples = 12;
+                const int maxSamples = 12;
             #endif
 
+                int samples = _InkOrtho > .5 ? 6 : maxSamples;
+
                 UNITY_UNROLL
-                for (int s = 0; s < samples; s++)
+                for (int s = 0; s < maxSamples; s++)
                 {
+                    if (s >= samples) break;
+
                     float k = (s + .5) / samples;
                     float2 o = direction * sqrt(k) * radius;
                     direction = mul(turn, direction);
@@ -306,6 +310,14 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
             float4 frag(v2f_img i) : SV_Target
             {
                 float2 t = _MainTex_TexelSize.xy;
+            #if defined(SHADER_API_MOBILE)
+                float2 d = t * (7.0 / 6.0);
+                float3 c = tex2D(_MainTex, i.uv).rgb;
+                c += tex2D(_MainTex, i.uv - d).rgb + tex2D(_MainTex, i.uv + d).rgb;
+                d.x = -d.x;
+                c += tex2D(_MainTex, i.uv - d).rgb + tex2D(_MainTex, i.uv + d).rgb;
+                c *= .2;
+            #else
                 float3 c = tex2D(_MainTex, i.uv).rgb * .25;
                 c += (tex2D(_MainTex, i.uv + t * float2(-1, -1)).rgb + tex2D(_MainTex, i.uv + t * float2(1, -1)).rgb +
                       tex2D(_MainTex, i.uv + t * float2(-1, 1)).rgb + tex2D(_MainTex, i.uv + t * float2(1, 1)).rgb) *
@@ -313,6 +325,7 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
                 c += (tex2D(_MainTex, i.uv + t * float2(-2, 0)).rgb + tex2D(_MainTex, i.uv + t * float2(2, 0)).rgb +
                       tex2D(_MainTex, i.uv + t * float2(0, -2)).rgb + tex2D(_MainTex, i.uv + t * float2(0, 2)).rgb) *
                      .0625;
+            #endif
 
                 return float4(c, 1);
             }

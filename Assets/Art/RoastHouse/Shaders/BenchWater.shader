@@ -178,6 +178,7 @@ Shader "SudalCafe/RoastHouse/Bench Water"
                 kind = 0;
                 nrm = float3(0, 1, 0);
 
+            #if defined(_FACE_SIDE)
                 if (rd.y < 0)
                 {
                     float tf = (-_WaterHalf.y - o.y) / rd.y;
@@ -201,6 +202,9 @@ Shader "SudalCafe/RoastHouse/Bench Water"
                         nrm = float3(0, -1, 0);
                     }
                 }
+            #else
+                t = (-_WaterHalf.y - o.y) / rd.y;
+            #endif
 
                 if (abs(rd.x) > 1e-4)
                 {
@@ -346,14 +350,18 @@ Shader "SudalCafe/RoastHouse/Bench Water"
                 float3 sunlight = _RoomSunColor.rgb * _CausticColor.rgb * vis * phase * .4;
                 sunlight *= exp(absorption * (o.y + rd.y * dt * jitter));
                 float3 scatter = 0;
+                float2 slope = sunIn.xz / sunIn.y;
+                float2 start = o.xz - slope * (_WaterHalf.y + o.y);
+                float2 stepUV = (rd.xz - slope * rd.y) * dt;
+                float2 scale = .5 / _WaterHalf.xz;
+                float2 firstUV = (start + stepUV * jitter) * scale + .5;
+                stepUV *= scale;
 
                 for (int i = 0; i < steps; i++)
                 {
-                    float3 q = o + rd * (dt * (i + jitter));
-                    float d = max(-q.y, 0);
-                    float3 qf = q + sunIn * ((-_WaterHalf.y - q.y) / sunIn.y);
-                    float2 uv = qf.xz / _WaterHalf.xz * .5 + .5;
-                    float inside = step(0, uv.x) * step(uv.x, 1) * step(0, uv.y) * step(uv.y, 1);
+                    float d = max(-(o.y + rd.y * dt * (i + jitter)), 0);
+                    float2 uv = firstUV + stepUV * i;
+                    float inside = all(abs(uv - .5) <= .5) ? 1 : 0;
                     float c = lerp(1, tex2Dbias(_Caustics, float4(uv, 0, .3)).r, inside);
                     float beam = lerp(1, c * c * .55, smoothstep(0, _WaterHalf.y, d) * .95);
                     scatter += sunlight * beam;
@@ -433,6 +441,15 @@ Shader "SudalCafe/RoastHouse/Bench Water"
 
             #if defined(_FACE_SIDE)
                 float3 faceN = i.faceNormal;
+                float d = -p.y;
+
+                UNITY_BRANCH
+                if (d < i.rimDepth)
+                {
+                    d += WaveHeight(p.xz) * RIM_WAVE_SCALE;
+                    clip(d);
+                }
+
                 float3 rd = refract(-v, faceN, 1 / 1.33);
 
                 if (dot(rd, rd) < .1) rd = -v;
@@ -443,14 +460,6 @@ Shader "SudalCafe/RoastHouse/Bench Water"
                 col = lerp(col, min(RoomEnv(reflected, paint), 2.2) * .7, f * .7);
 
                 float along = abs(faceN.x) > .5 ? p.z : p.x;
-                float d = -p.y;
-
-                UNITY_BRANCH
-                if (d < i.rimDepth)
-                {
-                    d += WaveHeight(p.xz) * RIM_WAVE_SCALE;
-                    clip(d);
-                }
 
                 UNITY_BRANCH
                 if (d < .008)

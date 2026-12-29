@@ -16,6 +16,7 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Normals"
             #pragma target 3.0
             #pragma vertex vert
             #pragma fragment frag
+            #pragma multi_compile _ ROOM_HEIGHT_CUT
             #include "UnityCG.cginc"
             #include "RoomLight.cginc"
 
@@ -25,7 +26,11 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Normals"
             {
                 float4 pos : SV_POSITION;
                 float3 viewNormal : TEXCOORD0;
-                float worldY : TEXCOORD1;
+            #if defined(ROOM_CLIP_DISTANCE)
+                float ceiling : SV_ClipDistance0;
+            #elif defined(ROOM_HEIGHT_CUT)
+                float ceiling : TEXCOORD1;
+            #endif
             };
 
             v2f vert(appdata_base v)
@@ -33,14 +38,19 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Normals"
                 v2f o;
                 o.pos = UnityObjectToClipPos(v.vertex);
                 o.viewNormal = mul((float3x3)UNITY_MATRIX_V, UnityObjectToWorldNormal(v.normal));
-                o.worldY = mul(unity_ObjectToWorld, v.vertex).y;
+            #if defined(ROOM_HEIGHT_CUT)
+                float worldY = mul(unity_ObjectToWorld, v.vertex).y;
+                o.ceiling = abs(_InkClassDraw - 2) > .5 ? _RoomCut.y - worldY : 1;
+            #endif
 
                 return o;
             }
 
             float4 frag(v2f i, float facing : VFACE) : SV_Target
             {
-                if (abs(_InkClassDraw - 2) > .5) ClipAboveRoomCut(i.worldY);
+            #if defined(ROOM_HEIGHT_CUT) && !defined(ROOM_CLIP_DISTANCE)
+                clip(i.ceiling);
+            #endif
 
                 return EncodeRoomInk(normalize(i.viewNormal) * (facing > 0 ? 1 : -1), _InkClassDraw);
             }

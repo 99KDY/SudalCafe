@@ -9,9 +9,32 @@ public sealed partial class CCafeTheme
     private RawImage _whippedCream;
     private Image _drawer;
     private Image _drawerButton;
-    private CMachinePlacementCard[] _machineCards;
+    private SMachineCard[] _machineCards;
+    private string _drawerLanguage;
     private float _drawerProgress;
     private CWhippedCreamExperiment _topping;
+
+    private struct SMachineCard
+    {
+        public RectTransform Panel;
+        public RawImage Artwork;
+        public Texture Icon;
+        public TMP_Text Count;
+        public string Stock;
+    }
+
+    private void RegisterMachineCards(Image drawer)
+    {
+        _drawer = drawer;
+        _drawerLanguage = null;
+        var cards = drawer.GetComponentsInChildren<CMachinePlacementCard>(true);
+        _machineCards = new SMachineCard[cards.Length];
+
+        for (int i = 0; i < cards.Length; i++)
+        {
+            _machineCards[i].Panel = (RectTransform)cards[i].transform;
+        }
+    }
 
     private void UpdateWorkControls()
     {
@@ -84,6 +107,7 @@ public sealed partial class CCafeTheme
 
         if (!opened)
         {
+            _drawerLanguage = null;
             ApplySprite(_drawerButton, "DrawerButton");
             Fit(drawerTab, 1192, 309, 84, 101, TextAnchor.MiddleRight);
 
@@ -104,34 +128,56 @@ public sealed partial class CCafeTheme
             firstCardCenter + (rowCount - 1) * rowStride + cardHeight * 0.5f + bottomPadding);
         panel.sizeDelta = new Vector2(282, drawerHeight);
         Fit(panel, 988 + move, 99, 282, drawerHeight, TextAnchor.MiddleRight);
-        HideText(panel, "Title/Label");
-        LayoutDecoration(panel, "Equipment", "DrawerTop", 0, 56f - drawerHeight * 0.5f, 246, 62);
+        bool refresh = _drawerLanguage != CLocale.Language;
+
+        if (refresh)
+        {
+            _drawerLanguage = CLocale.Language;
+            HideText(panel, "Title/Label");
+            LayoutDecoration(panel, "Equipment", "DrawerTop", 0, 56f - drawerHeight * 0.5f, 246, 62);
+        }
 
         for (int i = 0; i < _machineCards.Length; i++)
         {
-            if (_machineCards[i] == null)
-                continue;
+            SMachineCard view = _machineCards[i];
+            RectTransform card = view.Panel;
 
-            var card = (RectTransform)_machineCards[i].transform;
+            if (card == null) continue;
+
+            if (!refresh && view.Count != null && view.Artwork != null)
+            {
+                string stock = view.Count.isActiveAndEnabled ? view.Count.text : null;
+
+                if (stock == view.Stock && view.Icon == view.Artwork.texture) continue;
+            }
+
             float cardCenter = firstCardCenter + i / columns * rowStride;
             SetRect(card, -52.5f + i % columns * 105, cardCenter - drawerHeight * 0.5f, 105, cardHeight);
             SetBackground(card, "MachineBase");
             var art = LayoutChild(card, "Artwork", -0.5f, -10.5f, 65, 60);
 
-            if (art != null)
-                FitThumbnail(art, 65, 60);
-
-            var badge = LayoutChild(card, "Machine Stock Badge", 30.5f, -32, 38, 23);
-            bool stocked = false;
-
-            if (badge != null && badge.gameObject.activeSelf)
+            if (art != null && art.TryGetComponent(out view.Artwork))
             {
-                var count = LayoutLabel(badge, "Count", 0, 0, 34, 19, 14, _MILK);
-                stocked = count.text != "×0";
-                SetBackground(badge, stocked ? "PriceLit" : "PriceBase");
+                FitThumbnail(art, 65, 60);
+                view.Icon = view.Artwork.texture;
             }
 
+            var badge = LayoutChild(card, "Machine Stock Badge", 30.5f, -32, 38, 23);
+            view.Stock = null;
+
+            if (badge != null)
+            {
+                view.Count = LayoutLabel(badge, "Count", 0, 0, 34, 19, 14, _MILK);
+
+                if (view.Count != null && view.Count.isActiveAndEnabled) view.Stock = view.Count.text;
+            }
+
+            bool stocked = view.Stock != null && view.Stock != "×0";
+
+            if (view.Stock != null) SetBackground(badge, stocked ? "PriceLit" : "PriceBase");
+
             LayoutLabel(card, "Label", 0, 29.5f, 94, 21, 14.5f, stocked ? _INK : _HINT);
+            _machineCards[i] = view;
         }
     }
 

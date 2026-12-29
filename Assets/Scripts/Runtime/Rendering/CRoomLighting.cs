@@ -4,6 +4,7 @@ using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 
 [ExecuteAlways]
+[DefaultExecutionOrder(200)]
 public class CRoomLighting : MonoBehaviour
 {
     private const string _SHADOW_GATHER = "ROOM_SHADOW_GATHER";
@@ -13,6 +14,13 @@ public class CRoomLighting : MonoBehaviour
     private const int _MAX_SUN_POOLS = 8;
     private const int _MAX_LAMPS = 14;
 #if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+    private struct SWorkShadow
+    {
+        public MeshFilter Filter;
+        public Mesh Mesh;
+        public Matrix4x4 Matrix;
+    }
+
     private const int _SUN_DEPTH_SIZE = 1536;
 #else
     private const int _SUN_DEPTH_SIZE = 2048;
@@ -141,10 +149,13 @@ public class CRoomLighting : MonoBehaviour
     private bool _blendDepth;
     private bool _combineDepth;
     private bool _gatherShadows;
-    private int _restoreStart;
-    private int _restoreEnd;
+    private Vector4 _restoreBounds;
     private CommandBuffer _sunCommands;
     private Vector3 _sunForward;
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+    private readonly Dictionary<Renderer, SWorkShadow> _workShadows = new Dictionary<Renderer, SWorkShadow>();
+    private CCafeOtter _otter;
+#endif
     private readonly List<Renderer> _movers = new List<Renderer>();
     private RenderTexture _moverDepth;
     private CommandBuffer _moverCommands;
@@ -162,6 +173,9 @@ public class CRoomLighting : MonoBehaviour
     private Renderer[] _renderers;
     private bool _lightingDirty;
 
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+    internal bool IsWorking => _otter != null && _otter.IsWorking;
+#endif
     internal float Evening { get; private set; }
 
     public Bounds Interior => _interior;
@@ -196,6 +210,9 @@ public class CRoomLighting : MonoBehaviour
         _hasEvening = playing && TryGetComponent(out CCafeEvening _);
         CCustomerFloor floor = playing ? FindAnyObjectByType<CCustomerFloor>() : null;
         _customerRoot = floor != null ? floor.transform : null;
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+        _otter = playing ? FindAnyObjectByType<CCafeOtter>() : null;
+#endif
         _lightingDirty = true;
         PushGlobals();
         RenderSunDepth();
@@ -218,6 +235,9 @@ public class CRoomLighting : MonoBehaviour
     private void LateUpdate()
     {
         if (CFeverIntro.IsViewCovered(gameObject)) return;
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+        if (CScreenFinish.HasMenuBackground(gameObject)) return;
+#endif
 
         RenderMoverDepth();
     }
@@ -232,6 +252,9 @@ public class CRoomLighting : MonoBehaviour
         Shader.SetGlobalFloat(_ACTIVE_ID, 0f);
         Shader.SetGlobalFloat(_MOVER_READY_ID, 0f);
         _sunCaptureReady = false;
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+        _workShadows.Clear();
+#endif
         _renderers = null;
 
         if (_moverCommands != null)
@@ -490,11 +513,13 @@ public class CRoomLighting : MonoBehaviour
         Shader.SetGlobalFloat(_SUN_DEPTH_SIZE_ID, _sunDepth.width);
         Shader.SetGlobalMatrix(_SUN_MATRIX_ID, capture);
         Shader.SetGlobalFloat(_SUN_DEPTH_READY_ID, 1f);
-        _restoreStart = 0;
-        _restoreEnd = _SUN_DEPTH_SIZE;
+        _restoreBounds = new Vector4(0f, 0f, 1f, 1f);
         _sunCapture = capture;
         _sunBounds = bounds;
         _sunCaptureReady = true;
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+        _workShadows.Clear();
+#endif
         _nextMoverRefresh = 0f;
     }
 
@@ -510,37 +535,39 @@ public class CRoomLighting : MonoBehaviour
             return;
         }
 
-        int childCount = _customerRoot != null ? _customerRoot.childCount : 0;
+        _moverCommands ??= new CommandBuffer { name = "Room Mover Depth" };
+        _moverCommands.Clear();
 
-        if (childCount != _customerChildCount || Time.realtimeSinceStartup >= _nextMoverRefresh)
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+        bool resetShadows = _workShadows.Count > 0 && WorkShadowsChanged();
+
+        if (resetShadows)
+        {
+            Graphics.ExecuteCommandBuffer(_sunCommands);
+            _workShadows.Clear();
+            _nextMoverRefresh = 0f;
+        }
+#endif
+
+        int childCount = _customerRoot != null ? _customerRoot.childCount : 0;
+        bool refresh = childCount != _customerChildCount || Time.realtimeSinceStartup >= _nextMoverRefresh;
+
+        if (refresh)
         {
             _customerChildCount = childCount;
             CollectMovers();
             _nextMoverRefresh = Time.realtimeSinceStartup + _MOVER_REFRESH_SECONDS;
+
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+            if (IsWorking && !resetShadows) CacheWorkShadows(material);
+#endif
         }
 
-        int size = GetMoverDepthSize();
+        int size = GetMoverDepthSize(refresh);
         float scale = (float)_SUN_DEPTH_SIZE / size;
         _moverDepth = EnsureDepthTarget(_moverDepth, "Room Mover Depth", size);
-        _moverCommands ??= new CommandBuffer { name = "Room Mover Depth" };
-        _moverCommands.Clear();
 
-        if (_combineDepth)
-        {
-            if (!_moverDepth.IsCreated() || _restoreEnd - _restoreStart >= _SUN_DEPTH_SIZE)
-            {
-                _moverCommands.CopyTexture(_sunDepth, _moverDepth);
-            }
-
-            else if (_restoreEnd > _restoreStart)
-            {
-                _moverCommands.CopyTexture(_sunDepth, 0, 0, _restoreStart, 0, _restoreEnd - _restoreStart,
-                    _SUN_DEPTH_SIZE, _moverDepth, 0, 0, _restoreStart, 0);
-            }
-
-            _restoreStart = _SUN_DEPTH_SIZE;
-            _restoreEnd = 0;
-        }
+        if (_combineDepth) RestoreSunDepth();
 
         _moverCommands.SetRenderTarget(_moverDepth);
 
@@ -553,14 +580,9 @@ public class CRoomLighting : MonoBehaviour
         {
             if (mover == null || !CastsSunShadow(mover)) continue;
 
-            if (_combineDepth) IncludeShadow(mover.bounds);
+            if (_combineDepth) IncludeShadow(ref _restoreBounds, mover.bounds);
 
-            int submeshCount = GetSubmeshCount(mover);
-
-            for (int submesh = 0; submesh < submeshCount; submesh++)
-            {
-                _moverCommands.DrawRenderer(mover, material, submesh, 0);
-            }
+            DrawMover(mover, material);
         }
 
         Shader.SetGlobalVector(_MOVER_UV_ID, new Vector4(scale, (1f - scale) * 0.5f, 0f, 0f));
@@ -570,7 +592,77 @@ public class CRoomLighting : MonoBehaviour
         Shader.SetGlobalFloat(_MOVER_READY_ID, 1f);
     }
 
-    private int GetMoverDepthSize()
+    private void DrawMover(Renderer target, Material material)
+    {
+        int count = GetSubmeshCount(target);
+
+        for (int submesh = 0; submesh < count; submesh++)
+        {
+            _moverCommands.DrawRenderer(target, material, submesh, 0);
+        }
+    }
+
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+    private bool WorkShadowsChanged()
+    {
+        if (!IsWorking) return true;
+
+        foreach (KeyValuePair<Renderer, SWorkShadow> pair in _workShadows)
+        {
+            Renderer target = pair.Key;
+            SWorkShadow shadow = pair.Value;
+
+            if (target == null || !CastsSunShadow(target) || shadow.Filter == null
+                || shadow.Filter.sharedMesh != shadow.Mesh || target.localToWorldMatrix != shadow.Matrix)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void CacheWorkShadows(Material material)
+    {
+        bool drawing = false;
+
+        for (int i = _movers.Count - 1; i >= 0; i--)
+        {
+            Renderer target = _movers[i];
+
+            if (_workShadows.ContainsKey(target))
+            {
+                _movers.RemoveAt(i);
+
+                continue;
+            }
+
+            if (target is not MeshRenderer || target.transform.IsChildOf(_otter.transform)
+                || (_customerRoot != null && target.transform.IsChildOf(_customerRoot))
+                || target.GetComponentInParent<Animator>() != null
+                || !target.TryGetComponent(out MeshFilter filter) || filter.sharedMesh == null) continue;
+
+            if (!drawing)
+            {
+                _moverCommands.SetRenderTarget(_sunDepth);
+                _moverCommands.SetGlobalMatrix(_SUN_CAPTURE_ID, _sunCapture);
+                _moverCommands.SetGlobalFloat(_CAPTURE_SCALE_ID, 1f);
+                drawing = true;
+            }
+
+            _workShadows.Add(target, new SWorkShadow
+            {
+                Filter = filter,
+                Mesh = filter.sharedMesh,
+                Matrix = target.localToWorldMatrix
+            });
+            _movers.RemoveAt(i);
+            DrawMover(target, material);
+        }
+    }
+#endif
+
+    private int GetMoverDepthSize(bool refresh)
     {
 #if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
         Vector4 rect = new Vector4(1f, 1f, 0f, 0f);
@@ -579,21 +671,13 @@ public class CRoomLighting : MonoBehaviour
         {
             if (mover == null || !CastsSunShadow(mover)) continue;
 
-            Bounds bounds = mover.bounds;
-            Vector3 center = _sunCapture.MultiplyPoint3x4(bounds.center);
-
-            for (int axis = 0; axis < 2; axis++)
-            {
-                Vector3 offset = Vector3.Scale(_sunCapture.GetRow(axis), bounds.extents);
-                float radius = Mathf.Abs(offset.x) + Mathf.Abs(offset.y) + Mathf.Abs(offset.z);
-                rect[axis] = Mathf.Min(rect[axis], center[axis] - radius);
-                rect[axis + 2] = Mathf.Max(rect[axis + 2], center[axis] + radius);
-            }
+            IncludeShadow(ref rect, mover.bounds);
         }
 
         Shader.SetGlobalVector(_MOVER_BOUNDS_ID, rect);
 
-        if (_moverDepth != null && _moverDepth.width == _SUN_DEPTH_SIZE) return _SUN_DEPTH_SIZE;
+        if (_moverDepth != null && _moverDepth.width == _SUN_DEPTH_SIZE
+            && (!refresh || _workShadows.Count == 0)) return _SUN_DEPTH_SIZE;
 
         const float margin = 0.25f + 2f / _SUN_DEPTH_SIZE;
 
@@ -606,16 +690,37 @@ public class CRoomLighting : MonoBehaviour
         return _SUN_DEPTH_SIZE;
     }
 
-    private void IncludeShadow(Bounds bounds)
+    private void IncludeShadow(ref Vector4 rect, Bounds bounds)
     {
-        Vector3 axis = _sunCapture.GetRow(0);
-        Vector3 offset = Vector3.Scale(axis, bounds.extents);
-        float radius = Mathf.Abs(offset.x) + Mathf.Abs(offset.y) + Mathf.Abs(offset.z);
-        float center = Vector3.Dot(axis, bounds.center) + _sunCapture.m03;
-        int start = Mathf.FloorToInt((center - radius) * _SUN_DEPTH_SIZE) - 1;
-        int end = Mathf.CeilToInt((center + radius) * _SUN_DEPTH_SIZE) + 1;
-        _restoreStart = Mathf.Max(0, Mathf.Min(_restoreStart, start));
-        _restoreEnd = Mathf.Min(_SUN_DEPTH_SIZE, Mathf.Max(_restoreEnd, end));
+        Vector3 center = _sunCapture.MultiplyPoint3x4(bounds.center);
+
+        for (int axis = 0; axis < 2; axis++)
+        {
+            Vector3 offset = Vector3.Scale(_sunCapture.GetRow(axis), bounds.extents);
+            float radius = Mathf.Abs(offset.x) + Mathf.Abs(offset.y) + Mathf.Abs(offset.z);
+            rect[axis] = Mathf.Min(rect[axis], center[axis] - radius);
+            rect[axis + 2] = Mathf.Max(rect[axis + 2], center[axis] + radius);
+        }
+    }
+
+    private void RestoreSunDepth()
+    {
+        Vector4 pixels = _restoreBounds * _SUN_DEPTH_SIZE;
+        _restoreBounds = new Vector4(1f, 1f, 0f, 0f);
+        int x = Mathf.Max(0, Mathf.FloorToInt(pixels.x) - 1);
+        int y = Mathf.Max(0, Mathf.FloorToInt(pixels.y) - 1);
+        int width = Mathf.Min(_SUN_DEPTH_SIZE, Mathf.CeilToInt(pixels.z) + 1) - x;
+        int height = Mathf.Min(_SUN_DEPTH_SIZE, Mathf.CeilToInt(pixels.w) + 1) - y;
+
+        if (!_moverDepth.IsCreated() || (width == _SUN_DEPTH_SIZE && height == _SUN_DEPTH_SIZE))
+        {
+            _moverCommands.CopyTexture(_sunDepth, _moverDepth);
+        }
+
+        else if (width > 0 && height > 0)
+        {
+            _moverCommands.CopyTexture(_sunDepth, 0, 0, x, y, width, height, _moverDepth, 0, 0, x, y);
+        }
     }
 
     private void CollectRenderers()

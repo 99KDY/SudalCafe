@@ -10,7 +10,7 @@ public class CBenchWater : MonoBehaviour
     private const float _WAVE_HEIGHT_PER_LENGTH = 0.0045f;
     private const float _WAVE_PHASE_STEP = 1.7f;
     private const float _GRAVITY = 9.8f;
-    private const int _GRID_STRIP_WIDTH = 8;
+    private const int _GRID_STRIP_WIDTH = 4;
     private const float _CAUSTIC_SHIFT = 1.6f;
     private const int _MOBILE_CAUSTIC_RESOLUTION = 512;
     private const int _MOBILE_CAUSTIC_GRID = 192;
@@ -21,6 +21,7 @@ public class CBenchWater : MonoBehaviour
     private static readonly int _SUN_LOCAL_ID = Shader.PropertyToID("_SunLocal");
     private static readonly int _TANK_DEPTH_ID = Shader.PropertyToID("_TankDepth");
     private static readonly int _TANK_HALF_ID = Shader.PropertyToID("_TankHalf");
+    private static readonly int _CAUSTIC_DENSITY_ID = Shader.PropertyToID("_CausticDensity");
     private static readonly int _CAUSTICS_ID = Shader.PropertyToID("_Caustics");
     private static readonly int _CAUSTIC_SHIFT_ID = Shader.PropertyToID("_CausticShift");
     private static readonly int _WATER_HALF_ID = Shader.PropertyToID("_WaterHalf");
@@ -212,11 +213,13 @@ public class CBenchWater : MonoBehaviour
 
         if (!EnsureCausticResources()) return;
 
+        float texelsPerUnit = _caustics.width / (2f * _tankHalf.x);
         _causticMaterial.SetVectorArray(_WAVES_ID, _waves);
         _causticMaterial.SetFloat(_WAVE_AMP_ID, _waveHeight);
         _causticMaterial.SetVector(_SUN_LOCAL_ID, sunLocal);
         _causticMaterial.SetFloat(_TANK_DEPTH_ID, _tankHalf.y);
         _causticMaterial.SetFloat(_TANK_HALF_ID, _tankHalf.x);
+        _causticMaterial.SetFloat(_CAUSTIC_DENSITY_ID, texelsPerUnit * texelsPerUnit);
 
         _causticCommands.Clear();
         _causticCommands.SetRenderTarget(_caustics);

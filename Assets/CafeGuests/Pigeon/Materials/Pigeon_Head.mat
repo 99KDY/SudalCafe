@@ -8,10 +8,11 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Pigeon_Head
-  m_Shader: {fileID: 4800000, guid: f6bf3339596858240b76bb50fb8925cc, type: 3}
+  m_Shader: {fileID: 4800000, guid: 522b8b29e87caa64cacb6b0951327278, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
-  m_ValidKeywords: []
+  m_ValidKeywords:
+  - _STYLE_PIGEON
   m_InvalidKeywords: []
   m_LightmapFlags: 4
   m_EnableInstancingVariants: 0
@@ -39,6 +40,7 @@ Material:
     - _InkClass: 8
     - _Rim: 0.046
     - _Step: 0.165
+    - _Style: 4
     m_Colors:
     - _InkColor: {r: 0.045, g: 0.014, b: 0.024, a: 1}
     - _Key: {r: 0.611, g: 0.588, b: 0.531, a: 0}

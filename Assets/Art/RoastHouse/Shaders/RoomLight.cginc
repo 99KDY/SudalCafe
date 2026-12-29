@@ -42,6 +42,10 @@ float _RoomMoverReady;
 float4 _RoomMoverBounds;
 float2 _RoomMoverUV;
 
+#if defined(ROOM_HEIGHT_CUT) && defined(SHADER_API_D3D11) && !defined(SHADER_API_MOBILE)
+    #define ROOM_CLIP_DISTANCE
+#endif
+
 #if defined(ROOM_SHADOW_GATHER) && defined(SHADER_API_VULKAN)
     #define ROOM_GATHER_PAIRS
     UNITY_DECLARE_TEX2D(_RoomSunDepth);
@@ -140,6 +144,10 @@ float RoomSunCompare(float2 uv, float z, bool includeMovers)
     float2 f = frac(p);
 
     #if defined(ROOM_COMBINED_DEPTH)
+        #if defined(ROOM_FULL_SHADOW_FILTER)
+            uv = (floor(p) + 1) / _RoomSunDepthSize;
+        #endif
+
         float4 lit = step(z, _RoomMoverDepth.GatherRed(sampler_RoomMoverDepth, uv));
     #elif defined(ROOM_GATHER_PAIRS)
         float2 center = (floor(p) + 1) / _RoomSunDepthSize;
@@ -183,6 +191,7 @@ float FilterSunShadow(float2 center, float z, float search, float uvPerMeter, fl
 
     const float searchRadius = (searchSize - 1) * .5;
 
+    UNITY_UNROLL
     for (int y = 0; y < searchSize; y++)
     {
         UNITY_UNROLL
@@ -209,7 +218,7 @@ float FilterSunShadow(float2 center, float z, float search, float uvPerMeter, fl
         float lit = 0;
         bool refine = true;
 
-        #if defined(ROOM_COMBINED_DEPTH)
+        #if defined(ROOM_COMBINED_DEPTH) && !defined(ROOM_FULL_SHADOW_FILTER)
             for (int row = -1; row <= 1; row++)
             {
                 UNITY_UNROLL
@@ -233,7 +242,7 @@ float FilterSunShadow(float2 center, float z, float search, float uvPerMeter, fl
                 UNITY_UNROLL
                 for (uint u = 0; u < filterSize; u++)
                 {
-                    #if defined(ROOM_COMBINED_DEPTH)
+                    #if defined(ROOM_COMBINED_DEPTH) && !defined(ROOM_FULL_SHADOW_FILTER)
                         if (v % 3u == 0u && u % 3u == 0u) continue;
                     #endif
 

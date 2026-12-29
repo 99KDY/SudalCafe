@@ -9,6 +9,9 @@ using UnityEngine.SceneManagement;
 [RequireComponent(typeof(MeshRenderer))]
 public class CCreekReflection : MonoBehaviour
 {
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+    private const float _REFLECTION_TOLERANCE_PIXELS = .125f;
+#endif
     private static readonly int _REFLECTION_ID = Shader.PropertyToID("_ReflectionTex");
 
     [SerializeField, Min(64)] private int _width = 672;
@@ -56,6 +59,8 @@ public class CCreekReflection : MonoBehaviour
         _windows ??= new CWindowCulling(_exterior, room.transform, _glass, _entranceGlass,
             _entranceFrame, _panes);
         _windows.Cull(source);
+
+        if (finish.isActiveAndEnabled) finish.Windows = _windows;
     }
 
     private void EndView(Camera source)
@@ -82,9 +87,8 @@ public class CCreekReflection : MonoBehaviour
         position.y = 2f * surfaceY - position.y;
         Vector3 forward = Vector3.Reflect(source.transform.forward, Vector3.up);
 
-        if (Time.time < _nextUpdate && _mirror.transform.position == position &&
-            _mirror.transform.forward == forward &&
-            _projection == source.projectionMatrix) return;
+        if (Time.time < _nextUpdate && _reflection.IsCreated() && _projection == source.projectionMatrix
+            && CanReuseReflection(position, forward, surfaceY)) return;
 
         _mirror.transform.SetPositionAndRotation(position, Quaternion.LookRotation(forward));
         _projection = source.projectionMatrix;
@@ -98,7 +102,7 @@ public class CCreekReflection : MonoBehaviour
 
         bool throughWindow = source == _source;
 
-        if (throughWindow) _mirror.cullingMatrix = _windows.ReflectionCulling(_mirror, source);
+        if (throughWindow) _mirror.cullingMatrix = _windows.ReflectionCulling(_mirror);
 
         else _mirror.ResetCullingMatrix();
 
@@ -119,6 +123,23 @@ public class CCreekReflection : MonoBehaviour
 
             _surface.forceRenderingOff = false;
         }
+    }
+
+    private bool CanReuseReflection(Vector3 position, Vector3 forward, float surfaceY)
+    {
+        Transform view = _mirror.transform;
+
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+        float height = surfaceY - position.y;
+        float shift = Vector3.Distance(view.position, position) / height;
+        float turn = Vector3.Distance(view.forward, forward);
+        float pixelScale = .5f * Mathf.Max(_reflection.width * Mathf.Abs(_projection.m00),
+            _reflection.height * Mathf.Abs(_projection.m11));
+
+        return (shift + turn) * pixelScale < _REFLECTION_TOLERANCE_PIXELS;
+#else
+        return view.position == position && view.forward == forward;
+#endif
     }
 
     private void CreateMirror()
