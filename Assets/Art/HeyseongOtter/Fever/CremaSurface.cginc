@@ -31,21 +31,25 @@ half Glimmer(float2 p, float t)
 
 half4 Skim(float2 p, half2 tilt)
 {
+    const float skimTime = 0.293;
     half4 foam = 0;
 
     for (int i = 0; i < CREMA_COUNT; i++)
     {
-        float4 run = _CremaRuns[i];
         float4 timing = _CremaTimes[i];
+
+        if (_CremaClock.x - timing.y > skimTime) break;
+
+        float4 run = _CremaRuns[i];
         float span = max(0.001, timing.z);
         float2 axis = (run.zw - run.xy) / span;
         float s = dot(p - run.xy, axis);
         float age = _CremaClock.x - lerp(timing.x, timing.y, saturate(s / span));
 
-        if (age < -0.03 || age > 0.293 || s < -0.16 || s > span + 0.12) continue;
+        if (age < -0.03 || age > skimTime || s < -0.16 || s > span + 0.12) continue;
 
         float x = dot(p - run.xy, Perpendicular(axis));
-        float life = saturate(age / 0.293);
+        float life = saturate(age / skimTime);
         half fade = smoothstep(-0.022, 0.016, age) * (1.0 - smoothstep(0.143, 1.0, life));
         fade *= smoothstep(-0.064, 0.172, s) * (1.0 - smoothstep(span - 0.026, span + 0.12, s));
         half endFade = smoothstep(0.01, 0.124, _CremaClock.x - timing.y);

@@ -5,6 +5,7 @@ internal class CWindowCulling
 {
     private readonly Renderer[] _exterior;
     private readonly Renderer _entrance;
+    private readonly Bounds[] _panes;
     private readonly List<Renderer> _windows = new List<Renderer>();
     private readonly List<Renderer> _hidden = new List<Renderer>();
     private readonly List<Bounds> _visible = new List<Bounds>();
@@ -12,10 +13,11 @@ internal class CWindowCulling
     private Vector3 _eye;
 
     internal CWindowCulling(Transform exterior, Transform room, Material glass,
-        Material entrance, Renderer entranceFrame)
+        Material entrance, Renderer entranceFrame, Bounds[] panes)
     {
         _exterior = exterior.GetComponentsInChildren<Renderer>(true);
         _entrance = entranceFrame;
+        _panes = panes;
         var materials = new List<Material>();
 
         foreach (MeshRenderer target in room.GetComponentsInChildren<MeshRenderer>(true))
@@ -28,7 +30,7 @@ internal class CWindowCulling
         }
     }
 
-    internal void Cull(Camera camera, Renderer water)
+    internal void Cull(Camera camera)
     {
         _visible.Clear();
 
@@ -46,10 +48,12 @@ internal class CWindowCulling
                 return;
             }
 
-            Bounds bounds = window.bounds;
-            bounds.Expand(.2f);
+            if (_panes == null || _panes.Length == 0) AddWindow(window.bounds);
+        }
 
-            if (GeometryUtility.TestPlanesAABB(_planes, bounds)) _visible.Add(bounds);
+        if (_panes != null)
+        {
+            foreach (Bounds pane in _panes) AddWindow(pane);
         }
 
         if (_entrance != null)
@@ -61,18 +65,24 @@ internal class CWindowCulling
             if (GeometryUtility.TestPlanesAABB(_planes, door)) _visible.Add(door);
         }
 
-        // 수면에 비치는 물체는 창의 직접 시야 밖에도 있을 수 있다.
-        if (GeometryUtility.TestPlanesAABB(_planes, water.bounds) && InView(water.bounds)) return;
-
         foreach (Renderer target in _exterior)
         {
             if (target == null || target.forceRenderingOff || !target.enabled) continue;
 
-            if (target != water && InView(target.bounds)) continue;
+            Bounds bounds = target.bounds;
+
+            if (!GeometryUtility.TestPlanesAABB(_planes, bounds) || InView(bounds)) continue;
 
             target.forceRenderingOff = true;
             _hidden.Add(target);
         }
+    }
+
+    private void AddWindow(Bounds bounds)
+    {
+        bounds.Expand(.2f);
+
+        if (GeometryUtility.TestPlanesAABB(_planes, bounds)) _visible.Add(bounds);
     }
 
     private bool InView(Bounds bounds)
@@ -157,13 +167,17 @@ internal class CWindowCulling
         return crop * view;
     }
 
-    internal void Restore()
+    internal void SetHidden(bool hidden)
     {
         foreach (Renderer target in _hidden)
         {
-            if (target != null) target.forceRenderingOff = false;
+            if (target != null) target.forceRenderingOff = hidden;
         }
+    }
 
+    internal void Restore()
+    {
+        SetHidden(false);
         _hidden.Clear();
     }
 }

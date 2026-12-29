@@ -8,13 +8,15 @@ public class CBenchWater : MonoBehaviour
     private const int _WAVE_COUNT = 24;
     private const int _WAVE_SEED = 5;
     private const float _WAVE_HEIGHT_PER_LENGTH = 0.0045f;
+    private const float _WAVE_PHASE_STEP = 1.7f;
+    private const float _GRAVITY = 9.8f;
+    private const int _GRID_STRIP_WIDTH = 8;
     private const float _CAUSTIC_SHIFT = 1.6f;
     private const int _MOBILE_CAUSTIC_RESOLUTION = 512;
     private const int _MOBILE_CAUSTIC_GRID = 192;
 
     private static readonly int _WAVES_ID = Shader.PropertyToID("_Waves");
     private static readonly int _WAVE_AMP_ID = Shader.PropertyToID("_WaveAmp");
-    private static readonly int _WAVE_SPEED_ID = Shader.PropertyToID("_WaveSpeed");
     private static readonly int _WATER_TIME_ID = Shader.PropertyToID("_WaterTime");
     private static readonly int _SUN_LOCAL_ID = Shader.PropertyToID("_SunLocal");
     private static readonly int _TANK_DEPTH_ID = Shader.PropertyToID("_TankDepth");
@@ -32,48 +34,36 @@ public class CBenchWater : MonoBehaviour
     private static readonly int _SCATTER_ID = Shader.PropertyToID("_Scatter");
     private static readonly int _ROOM_SUN_DIR_ID = Shader.PropertyToID("_RoomSunDir");
 
-    [Tooltip("수면(Bench Water 재질, Tank Face = Surface)")]
     [SerializeField] private MeshRenderer _surface;
-    [Tooltip("수조 유리 너머 물 옆면(Bench Water 재질, Tank Face = Side)")]
     [SerializeField] private MeshRenderer _sides;
     [SerializeField] private Shader _causticShader;
     [Tooltip("x = 수조 안쪽 반 너비, y = 물 깊이, z = 반 길이 (수면 가운데 기준, m)")]
     [SerializeField] private Vector3 _tankHalf = new Vector3(1.575f, 0.879f, 1.58f);
 
     [Header("물빛")]
-    [Tooltip("물속에서 흩어지는 빛 색")]
     [SerializeField] private Color _scatterColor = new Color32(0x40, 0xb4, 0xdc, 0xff);
     [Tooltip("물속을 1m 통과한 빛의 색상")]
     [SerializeField] private Color _clarityColor = new Color32(0x9f, 0xe2, 0xf4, 0xff);
-    [Tooltip("수조 바닥 모래 색")]
     [SerializeField] private Color _floorColor = new Color32(0xd8, 0xd4, 0xc4, 0xff);
-    [Tooltip("바닥에 모이는 빛 무늬 색")]
     [SerializeField] private Color _causticColor = Color.white;
     [SerializeField, Min(0f)] private float _brightness = 1f;
-    [Tooltip("탁한 정도(1 = 기본)")]
     [SerializeField, Min(0f)] private float _murk = 1f;
-    [Tooltip("바닥 빛 무늬 세기")]
     [SerializeField, Min(0f)] private float _causticStrength = 1f;
-    [Tooltip("물속 빛줄기 세기")]
     [SerializeField, Min(0f)] private float _shaftStrength = 0.2f;
 
     [Header("물결")]
-    [Tooltip("물결 높이 배율")]
     [SerializeField, Min(0f)] private float _waveHeight = 1f;
-    [Tooltip("물결 빠르기 배율")]
     [SerializeField, Min(0f)] private float _waveSpeed = 0.45f;
-    [Tooltip("가장 긴 물결 길이(m)")]
     [SerializeField, Min(0.01f)] private float _longestWave = 0.534f;
-    [Tooltip("가장 짧은 물결 길이(m)")]
     [SerializeField, Min(0.01f)] private float _shortestWave = 0.0747f;
 
     [Header("바닥 빛 무늬")]
-    [Tooltip("수조 바닥 굴절광 텍스처 해상도")]
     [SerializeField] private int _causticResolution = 1024;
     [Tooltip("햇빛을 굴절시키는 수면 격자 칸 수")]
     [SerializeField, Range(32, 320)] private int _causticGrid = 256;
 
     private readonly Vector4[] _waves = new Vector4[_WAVE_COUNT];
+    private readonly float[] _frequencies = new float[_WAVE_COUNT];
     private MaterialPropertyBlock _properties;
     private Material _causticMaterial;
     private RenderTexture _caustics;
@@ -144,8 +134,10 @@ public class CBenchWater : MonoBehaviour
             float length = _longestWave * Mathf.Pow(_shortestWave / _longestWave, i / (float)(_WAVE_COUNT - 1));
             seed = seed * 16807 % 2147483647;
             float angle = seed / 2147483647f * Mathf.PI * 2f;
-            _waves[i] = new Vector4(Mathf.Cos(angle), Mathf.Sin(angle), 2f * Mathf.PI / length,
-                _WAVE_HEIGHT_PER_LENGTH * length);
+            float waveNumber = 2f * Mathf.PI / length;
+            _frequencies[i] = Mathf.Sqrt(_GRAVITY * waveNumber);
+            _waves[i] = new Vector4(Mathf.Cos(angle) * waveNumber, Mathf.Sin(angle) * waveNumber,
+                0f, _WAVE_HEIGHT_PER_LENGTH * length);
         }
     }
 
@@ -180,7 +172,13 @@ public class CBenchWater : MonoBehaviour
 
         _lastTime = time;
         _lastSun = sunLocal;
-        RenderCaustics(time, sunLocal);
+
+        for (int i = 0; i < _WAVE_COUNT; i++)
+        {
+            _waves[i].z = i * _WAVE_PHASE_STEP - time * _frequencies[i] * _waveSpeed;
+        }
+
+        RenderCaustics(sunLocal);
 
         float flat = new Vector2(sunLocal.x, sunLocal.z).magnitude;
 
@@ -190,7 +188,6 @@ public class CBenchWater : MonoBehaviour
         _properties.SetVector(_CAUSTIC_SHIFT_ID, new Vector4(sunLocal.x / flat * shift, sunLocal.z / flat * shift));
         _properties.SetVectorArray(_WAVES_ID, _waves);
         _properties.SetFloat(_WAVE_AMP_ID, _waveHeight);
-        _properties.SetFloat(_WAVE_SPEED_ID, _waveSpeed);
         _properties.SetFloat(_WATER_TIME_ID, time);
         _properties.SetVector(_WATER_HALF_ID, _tankHalf);
 
@@ -209,7 +206,7 @@ public class CBenchWater : MonoBehaviour
         _sides.SetPropertyBlock(_properties);
     }
 
-    private void RenderCaustics(float time, Vector3 sunLocal)
+    private void RenderCaustics(Vector3 sunLocal)
     {
         if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null || _causticMesh == null) return;
 
@@ -217,8 +214,6 @@ public class CBenchWater : MonoBehaviour
 
         _causticMaterial.SetVectorArray(_WAVES_ID, _waves);
         _causticMaterial.SetFloat(_WAVE_AMP_ID, _waveHeight);
-        _causticMaterial.SetFloat(_WAVE_SPEED_ID, _waveSpeed);
-        _causticMaterial.SetFloat(_WATER_TIME_ID, time);
         _causticMaterial.SetVector(_SUN_LOCAL_ID, sunLocal);
         _causticMaterial.SetFloat(_TANK_DEPTH_ID, _tankHalf.y);
         _causticMaterial.SetFloat(_TANK_HALF_ID, _tankHalf.x);
@@ -358,17 +353,22 @@ public class CBenchWater : MonoBehaviour
 
         int index = 0;
 
-        for (int z = 0; z < cells; z++)
+        for (int start = 0; start < cells; start += _GRID_STRIP_WIDTH)
         {
-            for (int x = 0; x < cells; x++)
+            int end = Mathf.Min(start + _GRID_STRIP_WIDTH, cells);
+
+            for (int z = 0; z < cells; z++)
             {
-                int corner = z * row + x;
-                indices[index++] = corner;
-                indices[index++] = corner + row;
-                indices[index++] = corner + row + 1;
-                indices[index++] = corner;
-                indices[index++] = corner + row + 1;
-                indices[index++] = corner + 1;
+                for (int x = start; x < end; x++)
+                {
+                    int corner = z * row + x;
+                    indices[index++] = corner;
+                    indices[index++] = corner + row;
+                    indices[index++] = corner + row + 1;
+                    indices[index++] = corner;
+                    indices[index++] = corner + row + 1;
+                    indices[index++] = corner + 1;
+                }
             }
         }
 
@@ -381,7 +381,6 @@ public class CBenchWater : MonoBehaviour
         mesh.vertices = vertices;
         mesh.triangles = indices;
 
-        // 정점 셰이더에서 이동한 격자가 기본 메시 경계를 벗어날 수 있음
         mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 1000f);
         mesh.UploadMeshData(true);
 

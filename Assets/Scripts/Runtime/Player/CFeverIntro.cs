@@ -12,15 +12,25 @@ public class CFeverIntro : MonoBehaviour
     private const float _FADE_IN = 0.09f;
     private const float _FADE_OUT = 0.12f;
     private const float _LOAD_LIMIT = 2f;
+    private const float _PREPARE_CHARGE = 0.7f;
 
     private static CFeverIntro _current;
+    private Camera _coveredCamera;
     private double _lastStart = -1d;
     private double _stopAt;
     private float _previousScale;
     private bool _preparing;
+    private bool _prepareNext;
+    private bool _preparedOnCharge;
 
     public static bool IsPlaying => _current != null;
     public bool IsPreparing => _preparing && !_video.isPrepared;
+
+    internal static bool IsViewCovered(GameObject target)
+    {
+        return _current != null && _current._coveredCamera != null && _current.gameObject.scene == target.scene
+            && Camera.allCamerasCount == 0;
+    }
 
     public void PrepareForFever()
     {
@@ -37,6 +47,40 @@ public class CFeverIntro : MonoBehaviour
         _video.Stop();
     }
 
+    private void PrepareNextFever(CGameManager game)
+    {
+        if (game == null || !game.IsTakingOrders)
+        {
+            _prepareNext = false;
+
+            if (_preparedOnCharge) ReleaseNextFever();
+
+            return;
+        }
+
+        if (_preparedOnCharge)
+        {
+            if (IsPreparing && Time.realtimeSinceStartupAsDouble >= _stopAt) ReleaseNextFever();
+
+            return;
+        }
+
+        if (game.FeverProgress < _PREPARE_CHARGE) return;
+
+        _prepareNext = false;
+        _stopAt = Time.realtimeSinceStartupAsDouble + _LOAD_LIMIT;
+        PrepareForFever();
+        _preparedOnCharge = _preparing || _video.isPrepared;
+    }
+
+    private void ReleaseNextFever()
+    {
+        if (_preparedOnCharge && _video.isPrepared) _video.Stop();
+
+        _preparedOnCharge = false;
+        CancelPreparation();
+    }
+
     private void OnVideoPrepared(VideoPlayer video) => _preparing = false;
 
     private void OnEnable()
@@ -48,7 +92,9 @@ public class CFeverIntro : MonoBehaviour
 
     private void OnDisable()
     {
-        CancelPreparation();
+        if (_preparedOnCharge) _prepareNext = true;
+
+        ReleaseNextFever();
         _video.prepareCompleted -= OnVideoPrepared;
         _video.errorReceived -= OnVideoError;
         _video.loopPointReached -= OnVideoEnd;
@@ -62,16 +108,22 @@ public class CFeverIntro : MonoBehaviour
 
         if (_current == this)
         {
-            if (active) UpdatePicture();
-
-            else Finish();
+            if (!active) Finish();
 
             return;
         }
 
-        if (!active || IsPlaying || _lastStart == game.FeverStartedAt || Time.timeScale <= 0f) return;
+        if (!active)
+        {
+            if (_prepareNext || _preparedOnCharge) PrepareNextFever(game);
+
+            return;
+        }
+
+        if (IsPlaying || _lastStart == game.FeverStartedAt || Time.timeScale <= 0f) return;
 
         _lastStart = game.FeverStartedAt;
+        _preparedOnCharge = false;
 
         if (!_video.isActiveAndEnabled || _video.clip == null) return;
 
@@ -86,26 +138,76 @@ public class CFeverIntro : MonoBehaviour
         _video.Play();
     }
 
+    private void Update()
+    {
+        if (_current == this) UpdatePicture();
+    }
+
     private void UpdatePicture()
     {
-        if (Time.realtimeSinceStartupAsDouble >= _stopAt)
+        if (Time.realtimeSinceStartupAsDouble >= _stopAt || !_video.isActiveAndEnabled || _video.clip == null
+            || !_overlay.isActiveAndEnabled || !_picture.isActiveAndEnabled)
         {
             Finish();
 
             return;
         }
 
-        if (!_video.isPrepared || _video.frame < 0 || _video.texture == null) return;
+        Texture frame = _video.isPrepared && _video.frame >= 0 ? _video.texture : null;
+
+        if (frame == null)
+        {
+            RestoreCamera();
+
+            return;
+        }
 
         if (_picture.texture == null)
-        {
-            _picture.texture = _video.texture;
             _stopAt = Time.realtimeSinceStartupAsDouble + _video.clip.length + _LOAD_LIMIT;
-        }
+
+        if (_picture.texture != frame) _picture.texture = frame;
 
         float time = (float)_video.time;
         float remaining = (float)_video.clip.length - time;
         _overlay.alpha = Mathf.SmoothStep(0f, 1f, Mathf.Min(time / _FADE_IN, remaining / _FADE_OUT));
+
+        UpdateCamera();
+    }
+
+    private void UpdateCamera()
+    {
+        Canvas canvas = _picture.canvas;
+
+        if (_overlay.alpha < 1f || canvas == null || !canvas.isActiveAndEnabled
+            || canvas.renderMode != RenderMode.ScreenSpaceOverlay)
+        {
+            RestoreCamera();
+
+            return;
+        }
+
+        if (_coveredCamera != null || Camera.allCamerasCount != 1) return;
+
+        Camera camera = Camera.main;
+
+        if (camera == null || camera.gameObject.scene != gameObject.scene || camera.targetTexture != null
+            || camera.targetDisplay != canvas.targetDisplay || !camera.TryGetComponent(out CScreenFinish _)) return;
+
+        _coveredCamera = camera;
+        camera.enabled = false;
+    }
+
+    private void RestoreCamera()
+    {
+        if (_coveredCamera == null) return;
+
+        _coveredCamera.enabled = true;
+        _coveredCamera = null;
+    }
+
+    private void OnApplicationPause(bool paused)
+    {
+        if (paused) RestoreCamera();
     }
 
     private void OnVideoEnd(VideoPlayer video) => Finish();
@@ -113,6 +215,7 @@ public class CFeverIntro : MonoBehaviour
     private void OnVideoError(VideoPlayer video, string message)
     {
         _preparing = false;
+        _preparedOnCharge = false;
         Debug.LogWarning(message, this);
         Finish();
     }
@@ -121,8 +224,10 @@ public class CFeverIntro : MonoBehaviour
     {
         if (_current != this) return;
 
+        RestoreCamera();
         _current = null;
         _preparing = false;
+        _prepareNext = true;
 
         if (Time.timeScale == 0f) Time.timeScale = _previousScale;
 

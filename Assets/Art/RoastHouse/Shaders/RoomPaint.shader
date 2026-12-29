@@ -38,7 +38,6 @@ Shader "SudalCafe/RoastHouse/Room Paint"
 
             sampler2D _MainTex;
             sampler2D _RoomFloorLight;
-            float4 _RoomFloorBounds;
             float4 _MainTex_ST;
             float4 _Color;
             float4 _Emission;
@@ -75,6 +74,35 @@ Shader "SudalCafe/RoastHouse/Room Paint"
                 return o;
             }
 
+            float3 PendantLight(float3 p, float3 n, float3 v, float4 lamp, float3 albedo)
+            {
+                float3 l = lamp.xyz * rsqrt(max(.001, lamp.w));
+                float h = saturate(dot(reflect(-v, n), l));
+                float highlight = .43 * smoothstep(.94, .996, h) + smoothstep(.992, .997, h);
+                float shine = (.57 * _Spec + .038 + .43 * _Metal) * highlight * saturate(dot(n, l));
+                float3 light = float3(1, .57, .25) * shine * (5 / (.55 + lamp.w));
+                light += float3(.514, .295, .128) * albedo * exp2(-.315 * lamp.w);
+
+                if (lamp.w < .108 && p.y > 2.3 && p.y < 2.93)
+                {
+                    float glow = (1 - smoothstep(.089, .108, lamp.w)) * smoothstep(.14, .63, -n.y);
+                    light += float3(.77, .303, .087) * glow * smoothstep(0, .32, -v.y);
+                }
+
+                float2 local = p.xz - _RoomCenter;
+                float2 gap = max(abs(local - float2(2.35, .16)) - float2(.39, 2.75), 0);
+                float counter = exp2(-.952 * dot(gap, gap) - .693 * abs(p.y - .96));
+                light += float3(.64, .414, .203) * counter * saturate(.72 + .34 * n.y - .15 * n.x) * (albedo + .01);
+
+                if (local.x > 1.9 && local.x < 2.06 && p.y < .91)
+                {
+                    float strip = exp2(-7.5 * abs(p.y - .855)) * (1 - smoothstep(3.4, 3.68, abs(local.y - .15)));
+                    light += (albedo + .014) * float3(1.25, .61, .202) * strip * saturate(-n.x);
+                }
+
+                return light;
+            }
+
             float4 frag(v2f i, float facing : VFACE) : SV_Target
             {
             #if defined(ROOM_HEIGHT_CUT)
@@ -100,19 +128,36 @@ Shader "SudalCafe/RoastHouse/Room Paint"
                 float form = lerp(.72, 1, smoothstep(.06, .62, nl));
 
                 float3 e;
+                float4 lamp = 0;
 
             #if defined(_FLOOR_LIGHT)
                 UNITY_BRANCH
                 if (_RoomFloorBounds.z > 0 && abs(i.world.y) < .0001 && n.y > .9999)
                 {
                     float2 uv = (i.world.xz - _RoomFloorBounds.xy) / _RoomFloorBounds.zw;
-                    e = tex2Dlod(_RoomFloorLight, float4(uv, 0, 0)).rgb;
+                    UNITY_BRANCH
+                    if (_RoomEvening >= 1)
+                    {
+                        e = tex2Dlod(_RoomEveningFloor, float4(uv, 0, 0)).rgb;
+                    }
+
+                    else
+                    {
+                        e = tex2Dlod(_RoomFloorLight, float4(uv, 0, 0)).rgb;
+
+                        UNITY_BRANCH
+                        if (_RoomEvening > 0)
+                        {
+                            float3 night = tex2Dlod(_RoomEveningFloor, float4(uv, 0, 0)).rgb;
+                            e = lerp(e, night, _RoomEvening);
+                        }
+                    }
                 }
 
                 else
             #endif
                 {
-                    e = RoomIndirect(p, n);
+                    e = RoomIndirect(p, n, lamp);
                 }
                 float le = max(RoomLuma(e), 1e-4);
                 float lg = log2(le) * 2;
@@ -120,6 +165,9 @@ Shader "SudalCafe/RoastHouse/Room Paint"
                 e *= lerp(1, exp2((lq - lg) * .5), _RoomBand * .72);
                 e *= lerp(lerp(float3(1, 1, 1), float3(.86, .85, 1.05), _RoomShadowCool), float3(1.03, 1, .95),
                           smoothstep(.06, .55, le));
+
+                float shade = smoothstep(1, 2.3, p.y);
+                sunColor *= 1 - shade * RoomCeilingWeight();
 
                 float3 s = sunColor * lit * form;
                 float3 col = albedo * (e + s);
@@ -155,7 +203,14 @@ Shader "SudalCafe/RoastHouse/Room Paint"
                 }
 
                 col += albedo * (_RoomSkyColor.rgb * .55 + sunColor * .25) * RoomPoolShimmer(p, n);
+                UNITY_BRANCH
+                if (_RoomEvening > 0 && lamp.w > 0)
+                {
+                    col += PendantLight(p, n, v, lamp, albedo) * _RoomEvening;
+                }
+
                 col += _Emission.rgb;
+                col += _RoomEvening * smoothstep(1.1, 1.4, _Emission.g) * float3(4.3, 1.68, 0);
 
                 return float4(col, 1);
             }
@@ -195,45 +250,6 @@ Shader "SudalCafe/RoastHouse/Room Paint"
                 if (all(unity_LightShadowBias == 0)) ClipAboveRoomCut(i.worldY);
 
                 SHADOW_CASTER_FRAGMENT(i)
-            }
-            ENDCG
-        }
-
-        Pass
-        {
-            Name "RoomDepth"
-            Tags { "LightMode"="RoomDepth" }
-            Cull [_Cull]
-            ColorMask 0
-            ZWrite On
-
-            CGPROGRAM
-            #pragma target 3.5
-            #pragma vertex vert
-            #pragma fragment frag
-            #include "UnityCG.cginc"
-            #include "RoomLight.cginc"
-
-            struct v2f
-            {
-                float4 pos : SV_POSITION;
-                float worldY : TEXCOORD0;
-            };
-
-            v2f vert(float4 vertex : POSITION)
-            {
-                v2f o;
-                o.pos = UnityObjectToClipPos(vertex);
-                o.worldY = mul(unity_ObjectToWorld, vertex).y;
-
-                return o;
-            }
-
-            float4 frag(v2f i) : SV_Target
-            {
-                ClipAboveRoomCut(i.worldY);
-
-                return 0;
             }
             ENDCG
         }

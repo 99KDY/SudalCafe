@@ -11,7 +11,11 @@ float2 _CremaDrop;
 float4 _CremaRuns[4];
 float4 _CremaTimes[4];
 
+#if defined(SUDAL_CUP_WAKE)
+#define CREMA_TIME (_CremaClock.x + 3.0)
+#else
 #define CREMA_TIME (_CremaClock.x + 2.01)
+#endif
 #define CREMA_COUNT ((int)_CremaClock.z)
 #define CREMA_HALF _CremaPool.w
 
@@ -27,6 +31,11 @@ half Falloff(float x)
 float2 Perpendicular(float2 v)
 {
     return float2(-v.y, v.x);
+}
+
+float2 BankNormal(float2 p)
+{
+    return abs(p.x) > abs(p.y) ? float2(-sign(p.x), 0) : float2(0, -sign(p.y));
 }
 
 half Temperature(float2 p, float t)
@@ -61,11 +70,15 @@ half Arrival(float2 p)
 {
     float age = CREMA_TIME - 1.975;
 
+    if (age >= 0.72) return 0;
+
     return Falloff((length(p - _CremaDrop) - 0.15 - 6.24 * age) * 3.69) * (1.0 - smoothstep(0.37, 0.72, age));
 }
 
 half Impact(float radius, float age)
 {
+    if (age >= 0.478) return 0;
+
     half beat = 1.0 - smoothstep(0.09, 0.478, age);
 
     return beat * (0.58 * Falloff(2.52 * radius) + Falloff((radius - 0.139 - 2.78 * age) * 7.37));

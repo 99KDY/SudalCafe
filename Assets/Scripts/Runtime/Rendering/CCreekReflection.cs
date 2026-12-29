@@ -1,4 +1,10 @@
 using UnityEngine;
+#if UNITY_EDITOR
+using System.Collections.Generic;
+using UnityEditor;
+using UnityEditor.Callbacks;
+using UnityEngine.SceneManagement;
+#endif
 
 [RequireComponent(typeof(MeshRenderer))]
 public class CCreekReflection : MonoBehaviour
@@ -14,6 +20,8 @@ public class CCreekReflection : MonoBehaviour
     [SerializeField] private Material _glass;
     [SerializeField] private Material _entranceGlass;
     [SerializeField] private Renderer _entranceFrame;
+
+    [SerializeField, HideInInspector] private Bounds[] _panes;
 
     private CWindowCulling _windows;
     private Camera _source;
@@ -45,8 +53,9 @@ public class CCreekReflection : MonoBehaviour
         }
 
         _source = source;
-        _windows ??= new CWindowCulling(_exterior, room.transform, _glass, _entranceGlass, _entranceFrame);
-        _windows.Cull(source, _surface);
+        _windows ??= new CWindowCulling(_exterior, room.transform, _glass, _entranceGlass,
+            _entranceFrame, _panes);
+        _windows.Cull(source);
     }
 
     private void EndView(Camera source)
@@ -87,7 +96,9 @@ public class CCreekReflection : MonoBehaviour
         _mirror.projectionMatrix = _mirror.CalculateObliqueMatrix(plane);
         _mirror.cullingMask = 1 << gameObject.layer;
 
-        if (source == _source) _mirror.cullingMatrix = _windows.ReflectionCulling(_mirror, source);
+        bool throughWindow = source == _source;
+
+        if (throughWindow) _mirror.cullingMatrix = _windows.ReflectionCulling(_mirror, source);
 
         else _mirror.ResetCullingMatrix();
 
@@ -97,11 +108,15 @@ public class CCreekReflection : MonoBehaviour
 
         try
         {
+            if (throughWindow) _windows.SetHidden(false);
+
             _mirror.Render();
         }
 
         finally
         {
+            if (throughWindow) _windows.SetHidden(true);
+
             _surface.forceRenderingOff = false;
         }
     }
@@ -148,4 +163,82 @@ public class CCreekReflection : MonoBehaviour
         Destroy(_reflection);
         _mirror = null;
     }
+
+#if UNITY_EDITOR
+    [PostProcessScene(-100)]
+    private static void BuildWindowBounds()
+    {
+        if (!BuildPipeline.isBuildingPlayer && !EditorApplication.isPlayingOrWillChangePlaymode) return;
+
+        GameObject[] roots = SceneManager.GetActiveScene().GetRootGameObjects();
+
+        foreach (GameObject root in roots)
+        {
+            foreach (CCreekReflection creek in root.GetComponentsInChildren<CCreekReflection>(true))
+            {
+                if (creek._glass != null) creek.CollectWindows(roots);
+            }
+        }
+    }
+
+    private void CollectWindows(GameObject[] roots)
+    {
+        var panes = new List<Bounds>();
+        var materials = new List<Material>();
+
+        foreach (GameObject root in roots)
+        {
+            foreach (MeshRenderer target in root.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                target.GetSharedMaterials(materials);
+
+                if (!materials.Contains(_glass)) continue;
+
+                if (!target.TryGetComponent(out MeshFilter filter) || filter.sharedMesh == null) return;
+
+                Mesh mesh = filter.sharedMesh;
+
+                for (int i = 0; i < materials.Count; i++)
+                {
+                    if (materials[i] != _glass) continue;
+
+                    if (i >= mesh.subMeshCount || mesh.GetTopology(i) != MeshTopology.Triangles) return;
+
+                    Vector3[] vertices = mesh.vertices;
+                    int[] triangles = mesh.GetTriangles(i);
+
+                    if (vertices.Length != mesh.vertexCount || triangles.Length == 0) return;
+
+                    AddPanes(panes, target.localToWorldMatrix, vertices, triangles);
+                }
+            }
+        }
+
+        _panes = panes.ToArray();
+    }
+
+    private static void AddPanes(List<Bounds> panes, Matrix4x4 matrix, Vector3[] vertices, int[] triangles)
+    {
+        int start = panes.Count;
+
+        for (int i = 0; i < triangles.Length; i += 3)
+        {
+            Bounds pane = new Bounds(matrix.MultiplyPoint3x4(vertices[triangles[i]]), Vector3.zero);
+            pane.Encapsulate(matrix.MultiplyPoint3x4(vertices[triangles[i + 1]]));
+            pane.Encapsulate(matrix.MultiplyPoint3x4(vertices[triangles[i + 2]]));
+
+            pane.Expand(.001f);
+
+            for (int j = panes.Count - 1; j >= start; j--)
+            {
+                if (!pane.Intersects(panes[j])) continue;
+
+                pane.Encapsulate(panes[j]);
+                panes.RemoveAt(j);
+            }
+
+            panes.Add(pane);
+        }
+    }
+#endif
 }

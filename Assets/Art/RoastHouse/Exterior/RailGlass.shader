@@ -21,6 +21,7 @@ Shader "SudalCafe/RoastHouse/Rail Glass"
             #pragma fragment frag
             #include "UnityCG.cginc"
 
+            float _RoomEvening;
             samplerCUBE _Environment;
 
             struct appdata
@@ -68,6 +69,8 @@ Shader "SudalCafe/RoastHouse/Rail Glass"
                 half3 sky = lerp(half3(0.072, 0.132, 0.133), half3(0.58, 0.85, 0.9), smoothstep(-0.19, 0.48, ray.y));
                 half3 reflection = view * 0.84 + sky * 0.34 + half3(0.46, 0.55, 0.59) * gleam;
                 half light = smoothstep(-0.18, 0.32, ray.y);
+                half3 night = half3(.089, .18, .379) * (.31 + .87 * light) + half3(.094, .18, .25) * gleam;
+                reflection = lerp(reflection, night + view * .09, _RoomEvening);
                 half alpha = 0.135 + 0.15 * light + 0.56 * fresnel + 0.092 * seal + 0.11 * gleam;
 
                 return half4(reflection * (1 - 0.72 * seal), min(alpha, 0.84));

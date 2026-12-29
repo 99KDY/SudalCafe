@@ -91,30 +91,71 @@ Shader "SudalCafe/Heyseong/Otter Fur"
             sampler2D _MainTex, _Mask, _Occlusion, _MaterialMap, _DetailNormal;
             UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
             #include "../RoastHouse/Shaders/RoomLight.cginc"
-            float3 ViewPoint(float2 uv)
+
+            float EyeDistance(float raw)
             {
-                float raw = SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture, uv);
-                float2 ndc = uv * 2 - 1;
-                ndc.y *= _ProjectionParams.x;
                 float z = LinearEyeDepth(raw);
             #if !defined(UNITY_REVERSED_Z)
                 raw = 1 - raw;
             #endif
-                z = lerp(z, lerp(_ProjectionParams.z, _ProjectionParams.y, raw), unity_OrthoParams.w);
+
+                return lerp(z, lerp(_ProjectionParams.z, _ProjectionParams.y, raw), unity_OrthoParams.w);
+            }
+
+            float3 ViewPoint(float2 uv)
+            {
+                float z = EyeDistance(SAMPLE_DEPTH_TEXTURE(_CameraDepthTexture, uv));
+                float2 ndc = uv * 2 - 1;
+                ndc.y *= _ProjectionParams.x;
                 float2 xy =
                     ndc * lerp(z, 1, unity_OrthoParams.w) / float2(UNITY_MATRIX_P._m00, abs(UNITY_MATRIX_P._m11));
 
                 return float3(xy, -z);
             }
+
             float4 _Color;
             float4 _ShadeColor;
             float4 _KeyLight;
             float4x4 _OtterKeyMatrix;
             float4 _OtterKeyParams;
             float _ScreenAO, _RoomReceive, _DRim, _OtterViewReady;
-            sampler2D _OtterViewDepth;
-            sampler2D _OtterKeyDepth;
+            UNITY_DECLARE_DEPTH_TEXTURE(_OtterViewDepth);
+            UNITY_DECLARE_DEPTH_TEXTURE(_OtterKeyDepth);
             float _Head, _Painted, _SkyFill, _KeyShadow;
+
+            float KeyVisibility(float3 key)
+            {
+                float texel = _OtterKeyParams.z;
+                float2 grid = key.xy / texel - .5;
+                float2 start = (floor(grid) - .5) * texel;
+                float2 f = frac(grid);
+                float4 weightX = float4(1 - f.x, 1, 1, f.x);
+                float4 weightY = float4(1 - f.y, 1, 1, f.y);
+                float z = key.z - _OtterKeyParams.y;
+                float light = 0;
+
+                UNITY_UNROLL
+                for (int y = 0; y < 4; y++)
+                {
+                    float row = 0;
+
+                    UNITY_UNROLL
+                    for (int x = 0; x < 4; x++)
+                    {
+                        float2 uv = start + float2(x, y) * texel;
+                        float depth = SAMPLE_DEPTH_TEXTURE_LOD(_OtterKeyDepth, float4(uv, 0, 0));
+                    #if defined(UNITY_REVERSED_Z)
+                        depth = 1 - depth;
+                    #endif
+                        row += weightX[x] * step(z, depth);
+                    }
+
+                    light += row * weightY[y];
+                }
+
+                return light / 9;
+            }
+
             struct Output
             {
                 float4 pos : SV_POSITION;
@@ -171,25 +212,7 @@ Shader "SudalCafe/Heyseong/Otter Fur"
 
                 if (_OtterKeyParams.x > .5)
                 {
-                    float lighter = 0;
-
-                    for (int sx = -1; sx <= 1; sx++)
-                    {
-                        for (int sy = -1; sy <= 1; sy++)
-                        {
-                            float2 grid = (i.key.xy + float2(sx, sy) * _OtterKeyParams.z) / _OtterKeyParams.z - .5;
-                            float2 f = frac(grid);
-                            float2 at = (floor(grid) + .5) * _OtterKeyParams.z;
-                            float z = i.key.z - _OtterKeyParams.y, t = _OtterKeyParams.z;
-                            float a = step(z, tex2Dlod(_OtterKeyDepth, float4(at, 0, 0)).r);
-                            float b = step(z, tex2Dlod(_OtterKeyDepth, float4(at + float2(t, 0), 0, 0)).r);
-                            float c = step(z, tex2Dlod(_OtterKeyDepth, float4(at + float2(0, t), 0, 0)).r);
-                            float d = step(z, tex2Dlod(_OtterKeyDepth, float4(at + t, 0, 0)).r);
-                            lighter += lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
-                        }
-                    }
-
-                    keyShadow = lerp(1, lighter / 9, _KeyShadow);
+                    keyShadow = lerp(1, KeyVisibility(i.key), _KeyShadow);
                 }
 
                 if (_RoomReceive > 0 && _RoomSunDepthReady > .5)
@@ -236,8 +259,7 @@ Shader "SudalCafe/Heyseong/Otter Fur"
                     UNITY_BRANCH
                     if (_OtterViewReady > .5)
                     {
-                        float otter = tex2Dlod(_OtterViewDepth, float4(off, 0, 0)).r;
-                        behind = otter > 0 ? otter : 1e4;
+                        behind = EyeDistance(SAMPLE_DEPTH_TEXTURE_LOD(_OtterViewDepth, float4(off, 0, 0)));
                     }
 
                     else

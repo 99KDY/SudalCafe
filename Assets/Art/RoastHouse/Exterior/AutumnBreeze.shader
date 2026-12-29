@@ -21,6 +21,8 @@ Shader "SudalCafe/RoastHouse/Autumn Breeze"
             #pragma fragment frag
             #include "UnityCG.cginc"
 
+            float _RoomEvening;
+            float3 _RoomTram;
             float _Glow;
             float _Speed;
 
@@ -49,7 +51,32 @@ Shader "SudalCafe/RoastHouse/Autumn Breeze"
                 float radius;
                 float2 corner = v.corner;
 
-                if (kind < 1.5)
+                if (kind > 6.5)
+                {
+                    float phase = r.x + t * (.48 + r.z * .42);
+                    float life = smoothstep(.24, .98, sin(7 * r.x + phase * 1.55));
+                    radius = (.135 + .192 * r.y) * step(.001, life);
+
+                    UNITY_BRANCH
+                    if (radius > 0)
+                    {
+                        world += float3(-.28 * sin(phase), .123 * cos(1.87 * phase) + .034 * sin(phase * 4),
+                            .224 * cos(.9 * phase)) * 1.0675;
+                    }
+
+                    o.tint = half4(1, .79, .204, .79 * life * _RoomEvening);
+                }
+
+                else if (kind > 4.5)
+                {
+                    if (kind > 5.5) world += _RoomTram;
+
+                    world += normalize(_WorldSpaceCameraPos - world) * r.z;
+                    radius = r.x;
+                    o.tint = half4(1, .422, .096, r.y * _RoomEvening);
+                }
+
+                else if (kind < 1.5)
                 {
                     radius = kind < 0.5 ? 0.106 : 0.6;
                     world += UNITY_MATRIX_V[2].xyz * (kind < 0.5 ? 0.035 : 0.16);
@@ -61,22 +88,32 @@ Shader "SudalCafe/RoastHouse/Autumn Breeze"
                     bool riverside = kind < 2.5;
                     float cycle = frac(t * (riverside ? 0.057 + 0.042 * r.x : 0.088 + 0.037 * r.x) + r.y);
                     float phase = t * (1.31 + r.z) + r.x * (riverside ? 44 : 39);
-                    float drift = cycle * 0.77 + 0.35 * sin(phase);
-                    float3 offset = r.x >= 0.36 && r.x < 0.68 ? float3(0, 0, drift) : float3(-drift, 0, 0);
-                    offset.y = -cycle * 4.12 + 0.1 * cos(phase * 1.35);
+                    float3 offset;
 
+                    UNITY_BRANCH
                     if (riverside)
                     {
-                        offset.x = -0.39 * cos(phase);
+                        float phaseSin, phaseCos;
+                        sincos(phase, phaseSin, phaseCos);
+                        offset.x = -0.39 * phaseCos;
                         offset.y = -4.5 * cycle + 0.08 * sin(1.37 * phase);
-                        offset.z = 1.92 * cycle + 0.27 * sin(phase);
+                        offset.z = 1.92 * cycle + 0.27 * phaseSin;
+                    }
+
+                    else
+                    {
+                        float drift = cycle * 0.77 + 0.35 * sin(phase);
+                        offset = r.x >= 0.36 && r.x < 0.68 ? float3(0, 0, drift) : float3(-drift, 0, 0);
+                        offset.y = -cycle * 4.12 + 0.1 * cos(phase * 1.35);
                     }
 
                     world += offset * 1.0675;
                     radius = riverside ? 0.039 * (0.45 + 0.51 * r.z) : 0.045 * (0.45 + 0.49 * r.y);
                     float angle = phase + 0.6 * cos(0.81 * phase);
-                    corner.y /= 1.23 + 1.47 * abs(sin(angle));
-                    corner = mul(float2x2(cos(angle), -sin(angle), sin(angle), cos(angle)), corner);
+                    float sine, cosine;
+                    sincos(angle, sine, cosine);
+                    corner.y /= 1.23 + 1.47 * abs(sine);
+                    corner = mul(float2x2(cosine, -sine, sine, cosine), corner);
                     half3 leaf = lerp(half3(0.97, 0.235, 0.049), half3(1.42, 0.81, 0.17), r.z);
                     o.tint = half4(leaf, 0.85 * smoothstep(0, 0.18, cycle) * (1 - smoothstep(0.79, 1, cycle)));
                 }
@@ -100,11 +137,32 @@ Shader "SudalCafe/RoastHouse/Autumn Breeze"
 
             half4 frag(v2f i) : SV_Target
             {
-                float d = length(i.uv);
+                float distanceSquared = dot(i.uv, i.uv);
+                float d = sqrt(distanceSquared);
+
+                if (i.kind > 4.5)
+                {
+                    half falloff;
+
+                    UNITY_BRANCH
+                    if (i.kind > 6.5)
+                    {
+                        falloff = .51 * exp2(-7.36 * d) + 3.4 * (1 - smoothstep(.024, .102, d));
+                    }
+
+                    else
+                    {
+                        falloff = exp2(-8.08 * d) + .45 * exp2(-25.97 * distanceSquared)
+                            + .15 * exp2(-8.66 * distanceSquared);
+                    }
+
+                    return half4(i.tint.rgb * (i.tint.a * falloff), 0);
+                }
 
                 if (i.kind < 1.5)
                 {
-                    half light = pow(saturate(1 - d), 3) * i.tint.a;
+                    float falloff = saturate(1 - d);
+                    half light = falloff * falloff * falloff * i.tint.a;
 
                     return half4(i.tint.rgb * light, 0);
                 }

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 internal static class CCremaSpray
 {
@@ -33,14 +34,18 @@ internal static class CCremaSpray
         }
     }
 
-    internal static Mesh BuildMesh(int segments)
+    internal static Mesh BuildMesh(int segments, out SubMeshDescriptor[] ranges)
     {
         List<Vector3> vertices = new List<Vector3>();
         List<Vector2> uv = new List<Vector2>();
         List<int> triangles = new List<int>();
 
+        ranges = new SubMeshDescriptor[segments + 1];
+
         for (int i = segments - 1; i >= 0; i--)
         {
+            ranges[i + 1] = new SubMeshDescriptor(triangles.Count, 0) { firstVertex = vertices.Count };
+
             for (int side = -1; side <= 1; side += 2)
             {
                 AddStrip(i, 0, side, 44);
@@ -55,6 +60,8 @@ internal static class CCremaSpray
             }
         }
 
+        ranges[0] = new SubMeshDescriptor(triangles.Count, 0) { firstVertex = vertices.Count };
+
         for (int j = 0; j < _AMBIENT_DROPS; j++)
         {
             AddStrip(0, 5, j, 1);
@@ -65,7 +72,13 @@ internal static class CCremaSpray
         mesh.SetUVs(0, uv);
         mesh.SetTriangles(triangles, 0, false);
         mesh.bounds = new Bounds(Vector3.zero, new Vector3(3.4f, 1.2f, 3.4f));
-        mesh.UploadMeshData(true);
+
+        for (int i = 0; i < ranges.Length; i++)
+        {
+            ranges[i].indexCount = triangles.Count - ranges[i].indexStart;
+            ranges[i].vertexCount = vertices.Count - ranges[i].firstVertex;
+            ranges[i].bounds = mesh.bounds;
+        }
 
         return mesh;
 

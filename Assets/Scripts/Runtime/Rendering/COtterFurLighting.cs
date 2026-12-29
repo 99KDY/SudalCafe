@@ -40,6 +40,8 @@ public class COtterFurLighting : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (CFeverIntro.IsViewCovered(gameObject)) return;
+
         RenderKeyDepth();
     }
 
@@ -119,14 +121,13 @@ public class COtterFurLighting : MonoBehaviour
         _commands ??= new CommandBuffer { name = "Otter Key Depth" };
         _commands.Clear();
         _commands.SetRenderTarget(_depth);
-        _commands.ClearRenderTarget(true, true, Color.white);
+        _commands.ClearRenderTarget(true, false, Color.clear);
 
         _viewCommands ??= new CommandBuffer { name = "Otter View Depth" };
         _viewCommands.Clear();
-        _viewCommands.GetTemporaryRT(_VIEW_DEPTH_ID, -1, -1, 24, FilterMode.Point, RenderTextureFormat.RFloat,
-            RenderTextureReadWrite.Linear);
+        _viewCommands.GetTemporaryRT(_VIEW_DEPTH_ID, -1, -1, 24, FilterMode.Point, RenderTextureFormat.Depth);
         _viewCommands.SetRenderTarget(_VIEW_DEPTH_ID);
-        _viewCommands.ClearRenderTarget(true, true, Color.clear);
+        _viewCommands.ClearRenderTarget(true, false, Color.clear);
 
         for (int i = 0; i < _casters.Count; i++)
         {
@@ -224,10 +225,7 @@ public class COtterFurLighting : MonoBehaviour
     {
         if (_depth != null) return;
 
-        RenderTextureFormat format = SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.RFloat)
-            ? RenderTextureFormat.RFloat
-            : RenderTextureFormat.RHalf;
-        _depth = new RenderTexture(_DEPTH_SIZE, _DEPTH_SIZE, 24, format, RenderTextureReadWrite.Linear)
+        _depth = new RenderTexture(_DEPTH_SIZE, _DEPTH_SIZE, 24, RenderTextureFormat.Depth)
         {
             name = "Otter Key Depth",
             filterMode = FilterMode.Point,

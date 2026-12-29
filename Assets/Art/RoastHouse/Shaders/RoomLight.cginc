@@ -6,6 +6,7 @@
 #define ROOM_MAX_LAMPS 14
 
 float4 _RoomSunDir;
+float _RoomCeilingHeight;
 float4 _RoomSunColor;
 float4 _RoomSkyColor;
 float4 _RoomAmbTop;
@@ -27,6 +28,11 @@ float4 _RoomPoolShape;
 float _RoomBand;
 float _RoomShadowCool;
 float _RoomUnit;
+float _RoomEvening;
+float3 _RoomTram;
+float2 _RoomCenter;
+float4 _RoomFloorBounds;
+sampler2D _RoomEveningFloor;
 float4 _RoomCut;
 
 float4x4 _RoomSunMatrix;
@@ -67,6 +73,11 @@ float3 ToPaintSpace(float3 world)
 void ClipAboveRoomCut(float worldY)
 {
     if (_RoomCut.x > .5) clip(_RoomCut.y - worldY);
+}
+
+float RoomCeilingWeight()
+{
+    return _RoomCeilingHeight > 0 ? (1 - _RoomEvening) * (1 - _RoomCut.x) : 0;
 }
 
 float RoomSunVisibility(float3 world, float bias)
@@ -320,8 +331,10 @@ float RoomPoolShimmer(float3 p, float3 n)
     return lines * spots * fall * face * _RoomPool.w * 1.8;
 }
 
-float3 RoomIndirect(float3 p, float3 n)
+float3 RoomIndirect(float3 p, float3 n, out float4 nearest)
 {
+    nearest = float4(0, 0, 0, 10000);
+    float4 beam = lerp(float4(.05, .75, .22, .78), float4(.588, .89, .061, .919), _RoomEvening);
     float3 e = lerp(_RoomAmbBottom.rgb, _RoomAmbTop.rgb, saturate(n.y * .5 + .5));
 
     float windowLight = 0;
@@ -363,13 +376,48 @@ float3 RoomIndirect(float3 p, float3 n)
         float3 d = _RoomLamps[k].xyz - p;
         float d2 = dot(d, d);
         float3 l = d * rsqrt(max(d2, 1e-4));
-        float cone = lerp(1, .22 + .78 * smoothstep(.05, .75, l.y), _RoomLampColors[k].w);
+        nearest = d2 < nearest.w ? float4(d, d2) : nearest;
+        float cone = lerp(1, beam.z + beam.w * smoothstep(beam.x, beam.y, l.y), _RoomLampColors[k].w);
+
+    #if defined(ROOM_FLOOR_BAKE)
+        float3 lamp = _RoomLamps[k].xyz;
+
+        if (_RoomEvening > 0 && lamp.x < _RoomCenter.x && _RoomLampColors[k].w > .5)
+        {
+            float2 shade = abs(d.xz) * (lamp.y - .76) / max(.1, d.y);
+            float2 size = _RoomCenter.x - lamp.x > 6 ? float2(.46, .76) : float2(.69, .445);
+            float gap = lamp.z - _RoomCenter.y > 2 ? length(shade) - .465 : max(shade.x - size.x, shade.y - size.y);
+            cone *= lerp(.106, 1, smoothstep(-.09, .17, gap));
+        }
+    #endif
+
         float falloff = cone * max(dot(n, l) * .8 + .2, 0) / (d2 + .35);
         e += _RoomLampColors[k].rgb * falloff;
     }
 
     return e;
 }
+
+float3 RoomIndirect(float3 p, float3 n)
+{
+    float4 nearest;
+
+    return RoomIndirect(p, n, nearest);
+}
+
+#if defined(SHADER_API_MOBILE)
+float RoomLampReflection(float3 p, float3 ray)
+{
+    if (_RoomFloorBounds.z <= 0 || abs(ray.y) < .001) return 0;
+
+    float distance = (2.56 - p.y) / ray.y;
+    float2 world = (p.xz + ray.xz * distance) / _RoomUnit;
+    float2 uv = (world - _RoomFloorBounds.xy) / _RoomFloorBounds.zw;
+    float spot = tex2Dlod(_RoomEveningFloor, float4(uv, 0, 0)).a;
+
+    return spot * smoothstep(.1, 1, distance) / (1 + .045 * distance * distance);
+}
+#endif
 
 float3 RoomEnv(float3 r, float3 p)
 {
