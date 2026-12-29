@@ -908,7 +908,7 @@ public class CCafeOtter : MonoBehaviour
         SetWorkView(false);
         SetMotion(EMotion.Idle);
 
-        if (_nightFade != null && manager.IsFeverUnlocked) yield return WarmUpFever();
+        if (_nightFade != null) yield return WarmUpFever();
         while (Time.realtimeSinceStartupAsDouble < revealAt) yield return null;
         if (_newDayCard != null) yield return _newDayCard.FadeTo(0f, 0.25f);
         yield return FadeNight(1f, 0f);
@@ -934,7 +934,7 @@ public class CCafeOtter : MonoBehaviour
 
     private IEnumerator WarmUpFever()
     {
-        CFeverIntro intro = FindObjectOfType<CFeverIntro>();
+        CFeverIntro intro = CGameManager.Instance.IsFeverUnlocked ? FindObjectOfType<CFeverIntro>() : null;
         intro?.PrepareForFever();
         double deadline = Time.realtimeSinceStartupAsDouble + 2d;
 

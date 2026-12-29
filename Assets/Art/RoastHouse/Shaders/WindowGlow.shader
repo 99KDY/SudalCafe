@@ -10,11 +10,12 @@ Shader "SudalCafe/RoastHouse/Window Glow"
     }
     SubShader
     {
-        Tags { "RenderType"="Opaque" }
+        Tags { "RenderType"="Opaque" "Queue"="AlphaTest+49" }
 
         Pass
         {
             Cull Off
+            Blend One OneMinusSrcAlpha
 
             CGPROGRAM
             #pragma target 3.0
@@ -32,6 +33,7 @@ Shader "SudalCafe/RoastHouse/Window Glow"
             {
                 float4 pos : SV_POSITION;
                 float3 world : TEXCOORD0;
+                half reflection : TEXCOORD1;
             };
 
             float Hash(float2 p)
@@ -54,6 +56,9 @@ Shader "SudalCafe/RoastHouse/Window Glow"
                 v2f o;
                 o.pos = UnityObjectToClipPos(v.vertex);
                 o.world = mul(unity_ObjectToWorld, v.vertex).xyz;
+                float3 view = normalize(UnityWorldSpaceViewDir(o.world));
+                float angle = 1 - saturate(abs(dot(view, UnityObjectToWorldNormal(v.normal))));
+                o.reflection = .06 + .65 * angle * angle * angle;
 
                 return o;
             }
@@ -69,7 +74,12 @@ Shader "SudalCafe/RoastHouse/Window Glow"
                 float low = 1 - smoothstep(.15, .75, y);
                 c = lerp(c, _Hint.rgb, smoothstep(.45, .8, leaves) * low * .28);
 
-                return float4(c * _Power, 1);
+                float daylight = 1 - _RoomEvening;
+                float opacity = lerp(1, i.reflection, _RoomEvening);
+                float3 glass = lerp(_RoomEnvMid.rgb, _RoomSkyColor.rgb, y) * .36;
+                float3 color = c * _Power * daylight * daylight + glass * i.reflection * _RoomEvening;
+
+                return float4(color, opacity);
             }
             ENDCG
         }

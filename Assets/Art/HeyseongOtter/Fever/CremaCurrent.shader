@@ -10,11 +10,119 @@ Shader "Hidden/SudalCafe/Crema Current"
 
             CGPROGRAM
             #pragma target 3.5
+            #pragma multi_compile __ SUDAL_CUP_WAKE
             #pragma vertex vert_img
             #pragma fragment frag
             #include "UnityCG.cginc"
             #include "CremaCommon.cginc"
 
+            #if defined(SUDAL_CUP_WAKE)
+            float3 _CupWake;
+
+            void Swirl(float2 p, float2 drift, float4 run, float4 timing, float travel, inout float4 flow)
+            {
+                float2 dir = (run.zw - run.xy) / timing.z;
+                float2 side = Perpendicular(dir);
+                float2 local = p - run.xy;
+                float along = dot(local, dir);
+                float y = dot(local, side);
+                float elapsed = _CremaClock.x - timing.x;
+                float speed = timing.z / max(0.001, timing.y - timing.x);
+                float behind = speed * elapsed - along;
+
+                if (along < -0.095 || along > timing.z + 0.12 || behind < -0.23 || behind > 2.82 || abs(y) > 0.69)
+                {
+                    return;
+                }
+
+                float life = max(0.0, behind) / max(0.001, speed * 0.261);
+
+                if (life >= 1.0) return;
+
+                float weight = smoothstep(-0.09, 0.11, along) * (1.0 - smoothstep(-0.019, 0.12, along - timing.z));
+                weight *= smoothstep(0.0, 0.032, elapsed) * (1.0 - smoothstep(0.135, 1.0, life));
+                float phase = 12.1 * (travel + along) + 3.74 * life + drift.y;
+                float flick = 0.5 + 0.5 * cos(phase);
+                float jitter = 0.75 * dot(drift, side) + 0.2 * sin(6.8 * along + 1.34 * life + 1.6 * drift.y);
+                float offset = y + jitter * (0.013 + 0.067 * life * life);
+                float spread = 0.129 * sqrt(life) + 0.043 * life + 0.035 * life * flick;
+                float width = 0.166 + clamp(0.182 * speed, 0.76, 1.31) * spread * 0.795;
+                width += 0.043 * sin(7.35 * life + sign(offset) * 0.81) * sin(UNITY_PI * life);
+                float d = length(float2(min(0.0, behind), offset)) - width;
+                half crest = Falloff(d / (0.026 + 0.012 * flick + 0.015 * life));
+                half inner = Falloff((d + 0.042) / (0.048 + 0.031 * life));
+                half outer = Falloff((d - 0.046 - 0.016 * flick) / 0.012);
+                float2 normal = normalize(side * offset + dir * max(0.001, -behind));
+                flow.xy += weight * normal * (0.112 * crest - 0.069 * inner + 0.031 * outer);
+                half band = weight * smoothstep(-0.075, 0.064, behind) * (crest + 0.27 * outer + 0.217 * inner);
+                flow.zw += offset < 0.0 ? half2(0, band) : half2(band, 0);
+            }
+
+            void Splash(float2 p, float2 drift, float2 contact, float2 velocity, float age, float power,
+                inout float4 flow)
+            {
+                if (age >= _CupWake.z || age <= 0.0) return;
+
+                float2 axis = BankNormal(contact);
+                float2 side = -Perpendicular(axis);
+                float slide = dot(velocity, side) / 6.0;
+                float inset = 0.128 * step(0.001, dot(velocity, velocity));
+                inset -= 0.108 * step(0.025, abs(dot(velocity, axis)));
+                float2 v = p - contact + inset * axis;
+                v -= side * (0.19 * age * slide + 0.085 * dot(v, side));
+                float r = length(v);
+
+                if (r < 0.004 || r > 1.43) return;
+
+                float2 n = v / r;
+                float fan = abs(dot(n, side));
+                float arc = 0.39 + 0.61 * smoothstep(0.06, 0.67, fan);
+                float life = power * smoothstep(0.0, 0.03, age) * (1.0 - smoothstep(0.055, _CupWake.z, age));
+                float roll = r - 0.165 - 1.61 * age + 0.117 * dot(drift, n);
+                roll += 0.011 * sin(9.0 * fan - 4.76 * age + 2.8 * slide);
+                half rim = Falloff(roll / (0.022 + 0.045 * age));
+                half lip = Falloff((roll + 0.112) / (0.022 + 0.042 * age));
+                half bore = Falloff((roll + 0.052) / 0.068);
+                half tap = Falloff((roll - 0.062) / (0.092 + 0.11 * age)) * (1.0 - smoothstep(0.05, 0.34, age));
+                flow.xy += life * n * (0.114 * rim - 0.077 * bore + 0.044 * lip + 0.023 * tap);
+                half light = life * arc * (0.7 + 0.3 * dot(n, axis));
+                flow.zw += light * (0.72 * rim + 0.1 * bore + 0.351 * lip + 0.132 * tap) * half2(0.78, 0.89);
+            }
+
+            half4 frag(v2f_img input) : SV_Target
+            {
+                float2 p = (input.uv * 2.0 - 1.0) * CREMA_HALF;
+                float t = _CremaClock.x;
+                float2 drift = float2(0.023 * sin(15.0 * p.y + 3.0 * t), 0.024 * cos(16.0 * p.x - 3.8 * t));
+                float4 flow = 0;
+                float travel = _CupWake.x;
+                float power = 0.65 + 0.35 * _CupWake.y;
+
+                for (int i = 0; i < CREMA_COUNT; i++)
+                {
+                    float4 timing = _CremaTimes[i];
+
+                    if (t - timing.y >= _CupWake.z) break;
+
+                    if (i > 0) travel -= timing.z;
+
+                    if (timing.z < 0.001) continue;
+
+                    float4 run = _CremaRuns[i];
+
+                    if (t - timing.y < 0.261) Swirl(p, drift, run, timing, travel, flow);
+
+                    if (timing.w == 0) Splash(p, drift, run.xy, 0, t - timing.x, power * 0.49, flow);
+
+                    if (i == 0 && _CremaCup.z > 0) continue;
+
+                    float2 velocity = (run.zw - run.xy) / max(0.001, timing.y - timing.x);
+                    Splash(p, drift, run.zw, velocity, t - timing.y, i == 0 ? power * 0.52 : power, flow);
+                }
+
+                return flow;
+            }
+            #else
             void Pulse(float2 d, float radius, half strength, half width, inout float4 flow)
             {
                 float r = length(d);
@@ -44,6 +152,9 @@ Shader "Hidden/SudalCafe/Crema Current"
 
                 float span = timing.z;
                 float duration = timing.y - timing.x;
+
+                if (age - duration > 0.96) return;
+
                 float2 along = (run.zw - run.xy) / max(0.002, span);
                 float2 side = Perpendicular(along);
                 float distanceAlong = dot(q, along);
@@ -95,19 +206,27 @@ Shader "Hidden/SudalCafe/Crema Current"
                 {
                     float2 here = ps - _CremaDrop;
                     float age = t - 1.975;
-                    Pulse(here, 0.15 + age * 6.24, 0.83 * (1.0 - smoothstep(0.36, 0.72, age)), 0.128, flow);
-                    Pulse(here, 0.06 + age * 5.84, 0.46 * (1.0 - smoothstep(0.39, 0.74, age)), 0.081, flow);
+
+                    if (age < 0.74)
+                    {
+                        Pulse(here, 0.15 + age * 6.24, 0.83 * (1.0 - smoothstep(0.36, 0.72, age)), 0.128, flow);
+                        Pulse(here, 0.06 + age * 5.84, 0.46 * (1.0 - smoothstep(0.39, 0.74, age)), 0.081, flow);
+                    }
+
                     float front = (t - 1.841) * 2.92;
                     Pulse(here, front, 0.88, 0.102, flow);
                     Pulse(here, front - 0.29, 0.47, 0.086, flow);
                 }
 
-                float2 q = ps - _CremaCup.xy;
-                float radius = length(q);
-                float radial = radius - 0.178;
-                flow.xy += 0.17 * _CremaCup.z * q * Falloff(radial * 24.0) / max(radius, 0.01);
-                flow.z += _CremaCup.z * 0.93 * Falloff(radial * 52.0);
-                flow.w += _CremaCup.z * exp(-abs(radial) * 9.0);
+                if (_CremaCup.z > 0)
+                {
+                    float2 q = ps - _CremaCup.xy;
+                    float radius = length(q);
+                    float radial = radius - 0.178;
+                    flow.xy += 0.17 * _CremaCup.z * q * Falloff(radial * 24.0) / max(radius, 0.01);
+                    flow.z += _CremaCup.z * 0.93 * Falloff(radial * 52.0);
+                    flow.w += _CremaCup.z * exp(-abs(radial) * 9.0);
+                }
 
                 for (int i = 0; i < CREMA_COUNT; i++)
                 {
@@ -116,6 +235,7 @@ Shader "Hidden/SudalCafe/Crema Current"
 
                 return flow * (0.52 * _CremaClock.y);
             }
+            #endif
             ENDCG
         }
     }

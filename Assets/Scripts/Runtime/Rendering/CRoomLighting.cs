@@ -22,9 +22,13 @@ public class CRoomLighting : MonoBehaviour
     private const float _SUN_MOVE_THRESHOLD = 0.9999f;
     private const float _MOVER_REFRESH_SECONDS = 0.5f;
 
+    private static readonly int _CENTER_ID = Shader.PropertyToID("_RoomCenter");
+    private static readonly int _EVENING_ID = Shader.PropertyToID("_RoomEvening");
+    private static readonly int _EVENING_FLOOR_ID = Shader.PropertyToID("_RoomEveningFloor");
     private static readonly int _FLOOR_LIGHT_ID = Shader.PropertyToID("_RoomFloorLight");
     private static readonly int _FLOOR_BOUNDS_ID = Shader.PropertyToID("_RoomFloorBounds");
     private static readonly int _SUN_DIR_ID = Shader.PropertyToID("_RoomSunDir");
+    private static readonly int _CEILING_HEIGHT_ID = Shader.PropertyToID("_RoomCeilingHeight");
     private static readonly int _SUN_COLOR_ID = Shader.PropertyToID("_RoomSunColor");
     private static readonly int _SKY_COLOR_ID = Shader.PropertyToID("_RoomSkyColor");
     private static readonly int _AMB_TOP_ID = Shader.PropertyToID("_RoomAmbTop");
@@ -62,6 +66,8 @@ public class CRoomLighting : MonoBehaviour
     [Header("햇빛")]
     [Tooltip("실내 그림자의 방향을 결정하는 광원")]
     [SerializeField] private Light _sun;
+    [Tooltip("창으로 들어오는 햇빛의 위쪽 경계를 정할 천장")]
+    [SerializeField] private Renderer _ceiling;
     [SerializeField, ColorUsage(false, true)] private Color _sunColor = new Color(1.85f, 1.4738f, 1.0428f);
     [Tooltip("창으로 들어오는 하늘빛")]
     [SerializeField, ColorUsage(false, true)] private Color _skyColor = new Color(2.4746f, 3.0741f, 3.4893f);
@@ -128,6 +134,9 @@ public class CRoomLighting : MonoBehaviour
     private readonly List<MeshRenderer> _childRenderers = new List<MeshRenderer>();
     private RenderTexture _sunDepth;
     private RenderTexture _floorLight;
+    private RenderTexture _eveningFloor;
+    private int _lampCount;
+    private bool _hasEvening;
     private Material _sunDepthMaterial;
     private bool _blendDepth;
     private bool _combineDepth;
@@ -143,6 +152,8 @@ public class CRoomLighting : MonoBehaviour
     private Bounds _sunBounds;
     private bool _sunCaptureReady;
     private float _nextMoverRefresh;
+    private Transform _customerRoot;
+    private int _customerChildCount;
     private readonly List<GameObject> _sceneRoots = new List<GameObject>();
     private readonly List<Renderer> _rootRenderers = new List<Renderer>();
     private readonly List<Renderer> _sceneRenderers = new List<Renderer>();
@@ -150,6 +161,8 @@ public class CRoomLighting : MonoBehaviour
     private readonly List<Material> _previousMaterials = new List<Material>();
     private Renderer[] _renderers;
     private bool _lightingDirty;
+
+    internal float Evening { get; private set; }
 
     public Bounds Interior => _interior;
 
@@ -179,6 +192,10 @@ public class CRoomLighting : MonoBehaviour
 
     private void OnEnable()
     {
+        bool playing = Application.IsPlaying(gameObject);
+        _hasEvening = playing && TryGetComponent(out CCafeEvening _);
+        CCustomerFloor floor = playing ? FindAnyObjectByType<CCustomerFloor>() : null;
+        _customerRoot = floor != null ? floor.transform : null;
         _lightingDirty = true;
         PushGlobals();
         RenderSunDepth();
@@ -200,6 +217,8 @@ public class CRoomLighting : MonoBehaviour
 
     private void LateUpdate()
     {
+        if (CFeverIntro.IsViewCovered(gameObject)) return;
+
         RenderMoverDepth();
     }
 
@@ -207,6 +226,9 @@ public class CRoomLighting : MonoBehaviour
     {
         if (_gatherShadows) Shader.DisableKeyword(_SHADOW_GATHER);
 
+        Shader.SetGlobalFloat(_CEILING_HEIGHT_ID, 0f);
+        Evening = 0f;
+        Shader.SetGlobalFloat(_EVENING_ID, 0f);
         Shader.SetGlobalFloat(_ACTIVE_ID, 0f);
         Shader.SetGlobalFloat(_MOVER_READY_ID, 0f);
         _sunCaptureReady = false;
@@ -234,6 +256,14 @@ public class CRoomLighting : MonoBehaviour
         }
 
         Shader.SetGlobalVector(_FLOOR_BOUNDS_ID, Vector4.zero);
+
+        if (_eveningFloor != null)
+        {
+            Shader.SetGlobalTexture(_EVENING_FLOOR_ID, null);
+            _eveningFloor.Release();
+            ReleaseObject(_eveningFloor);
+            _eveningFloor = null;
+        }
 
         if (_floorLight != null)
         {
@@ -263,51 +293,84 @@ public class CRoomLighting : MonoBehaviour
 
         if (!_lightingDirty)
         {
-            if (_floorLight != null && !_floorLight.IsCreated()) RenderFloorLight();
+            if ((_floorLight != null && !_floorLight.IsCreated()) ||
+                (_eveningFloor != null && !_eveningFloor.IsCreated()))
+            {
+                RenderFloorLight();
+            }
 
             return;
         }
 
         _lightingDirty = false;
-        Shader.SetGlobalVector(_SUN_COLOR_ID, (Vector4)_sunColor);
-        Shader.SetGlobalVector(_SKY_COLOR_ID, (Vector4)_skyColor);
-        Shader.SetGlobalVector(_AMB_TOP_ID, (Vector4)_ambientTop);
-        Shader.SetGlobalVector(_AMB_BOTTOM_ID, (Vector4)_ambientBottom);
-        Shader.SetGlobalVector(_PATCH_COLOR_ID, (Vector4)_sunPoolColor);
-        Shader.SetGlobalVector(_ENV_LOW_ID, (Vector4)_reflectLow);
-        Shader.SetGlobalVector(_ENV_MID_ID, (Vector4)_reflectMiddle);
-        Shader.SetGlobalVector(_ENV_HIGH_ID, (Vector4)_reflectHigh);
-
+        Shader.SetGlobalFloat(_CEILING_HEIGHT_ID, _ceiling != null ? _ceiling.bounds.min.y : 0f);
         int windowCount = Mathf.Min(CopyPadded(_windows, _windowBuffer),
             CopyPadded(_windowFacings, _windowFacingBuffer));
         int poolCount = CopyPadded(_sunPools, _sunPoolBuffer);
-        int lampCount = Mathf.Min(CopyPadded(_lamps, _lampBuffer), CopyPadded(_lampColors, _lampColorBuffer));
-
-        for (int i = 0; i < lampCount; i++)
-        {
-            Vector4 color = _lampColorBuffer[i];
-            float intensity = _lampBuffer[i].w;
-            _lampColorBuffer[i] = new Vector4(color.x * intensity, color.y * intensity, color.z * intensity, color.w);
-        }
+        _lampCount = Mathf.Min(CopyPadded(_lamps, _lampBuffer), CopyPadded(_lampColors, _lampColorBuffer));
 
         Shader.SetGlobalVectorArray(_WINDOWS_ID, _windowBuffer);
         Shader.SetGlobalVectorArray(_WINDOW_NORMALS_ID, _windowFacingBuffer);
         Shader.SetGlobalVectorArray(_PATCHES_ID, _sunPoolBuffer);
         Shader.SetGlobalVectorArray(_LAMPS_ID, _lampBuffer);
-        Shader.SetGlobalVectorArray(_LAMP_COLORS_ID, _lampColorBuffer);
         Shader.SetGlobalFloat(_WINDOW_COUNT_ID, windowCount);
         Shader.SetGlobalFloat(_PATCH_COUNT_ID, poolCount);
-        Shader.SetGlobalFloat(_LAMP_COUNT_ID, lampCount);
+        Shader.SetGlobalFloat(_LAMP_COUNT_ID, _lampCount);
 
+        Vector3 center = _interior.center * _roomUnit;
+        Shader.SetGlobalVector(_CENTER_ID, new Vector4(center.x, center.z, 0f, 0f));
         Shader.SetGlobalVector(_POOL_ID, _poolCenter);
         Shader.SetGlobalVector(_POOL_SHAPE_ID, _poolShape);
-        Shader.SetGlobalFloat(_BAND_ID, _band);
         Shader.SetGlobalFloat(_SHADOW_COOL_ID, _shadowCool);
         Shader.SetGlobalFloat(_UNIT_ID, _roomUnit);
         Shader.SetGlobalFloat(_ACTIVE_ID, 1f);
+        ApplyLight(Evening);
         RenderFloorLight();
 
         Shader.SetGlobalVector(_CUT_ID, Vector4.zero);
+    }
+
+    internal void SetEvening(float amount)
+    {
+        Evening = amount;
+        ApplyLight(amount);
+    }
+
+    private void ApplyLight(float amount)
+    {
+        Shader.SetGlobalFloat(_EVENING_ID, amount);
+        Shader.SetGlobalVector(_SUN_COLOR_ID, Color.Lerp(_sunColor, new Color(.058f, .133f, .314f), amount));
+        Shader.SetGlobalVector(_SKY_COLOR_ID, Color.Lerp(_skyColor, new Color(.113f, .362f, .908f), amount));
+        Shader.SetGlobalVector(_AMB_TOP_ID, Color.Lerp(_ambientTop, new Color(.357f, .257f, .245f), amount));
+        Shader.SetGlobalVector(_AMB_BOTTOM_ID, Color.Lerp(_ambientBottom, new Color(.287f, .186f, .141f), amount));
+        Shader.SetGlobalVector(_PATCH_COLOR_ID, Color.Lerp(_sunPoolColor, new Color(.018f, .034f, .075f), amount));
+        Shader.SetGlobalVector(_ENV_LOW_ID, Color.Lerp(_reflectLow, new Color(.31f, .159f, .083f), amount));
+        Shader.SetGlobalVector(_ENV_MID_ID, Color.Lerp(_reflectMiddle, new Color(.72f, .423f, .219f), amount));
+        Shader.SetGlobalVector(_ENV_HIGH_ID, Color.Lerp(_reflectHigh, new Color(.418f, .298f, .284f), amount));
+        Shader.SetGlobalFloat(_BAND_ID, Mathf.Lerp(_band, .67f, amount));
+
+        for (int i = 0; i < _lampCount; i++)
+        {
+            Vector4 lamp = _lampBuffer[i];
+            Vector4 color = _lampColors[i];
+            Vector3 morning = (Vector3)color * lamp.w;
+            Vector3 evening = color.w > .5f
+                ? new Vector3(1f, .639f, .344f) * PendantPower(lamp.x)
+                : new Vector3(1f, .249f, .048f) * 3.19f;
+            Vector3 light = Vector3.Lerp(morning, evening, amount);
+            _lampColorBuffer[i] = new Vector4(light.x, light.y, light.z, color.w);
+        }
+
+        Shader.SetGlobalVectorArray(_LAMP_COLORS_ID, _lampColorBuffer);
+    }
+
+    private float PendantPower(float x)
+    {
+        float offset = x - _interior.center.x * _roomUnit;
+
+        if (offset > 5f) return 4.32f;
+
+        return offset > 0f ? 6.38f : 6.86f;
     }
 
     private void RenderFloorLight()
@@ -338,7 +401,31 @@ public class CRoomLighting : MonoBehaviour
         Vector4 bounds = new Vector4(min.x, min.z, size.x, size.z);
         Shader.SetGlobalVector(_FLOOR_BOUNDS_ID, bounds);
         RenderTexture previous = RenderTexture.active;
+
+        if (_hasEvening)
+        {
+            if (_eveningFloor == null)
+            {
+                _eveningFloor = new RenderTexture(_FLOOR_LIGHT_SIZE / 2, _FLOOR_LIGHT_SIZE / 2, 0,
+                    RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear)
+                {
+                    name = "Evening Floor Light",
+                    wrapMode = TextureWrapMode.Clamp,
+                    filterMode = FilterMode.Bilinear,
+                    hideFlags = HideFlags.HideAndDontSave
+                };
+            }
+
+            ApplyLight(1f);
+            Graphics.Blit(null, _eveningFloor, material, _FLOOR_LIGHT_PASS);
+            Shader.SetGlobalTexture(_EVENING_FLOOR_ID, _eveningFloor);
+            ApplyLight(0f);
+        }
+
         Graphics.Blit(null, _floorLight, material, _FLOOR_LIGHT_PASS);
+
+        if (Evening > 0f) ApplyLight(Evening);
+
         RenderTexture.active = previous;
         Shader.SetGlobalTexture(_FLOOR_LIGHT_ID, _floorLight);
     }
@@ -423,8 +510,11 @@ public class CRoomLighting : MonoBehaviour
             return;
         }
 
-        if (Time.realtimeSinceStartup >= _nextMoverRefresh)
+        int childCount = _customerRoot != null ? _customerRoot.childCount : 0;
+
+        if (childCount != _customerChildCount || Time.realtimeSinceStartup >= _nextMoverRefresh)
         {
+            _customerChildCount = childCount;
             CollectMovers();
             _nextMoverRefresh = Time.realtimeSinceStartup + _MOVER_REFRESH_SECONDS;
         }

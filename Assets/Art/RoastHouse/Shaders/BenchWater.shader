@@ -1,5 +1,4 @@
-// Clear-water light model (refraction, absorption, caustic map, under-surface mirror) follows the approach of
-// ScottieFox/caustic-volume (MIT) — see Assets/Art/HeyseongCafe/caustic-volume-LICENSE.txt.
+// ScottieFox/caustic-volume (MIT) - Assets/Art/HeyseongCafe/caustic-volume-LICENSE.txt
 Shader "SudalCafe/RoastHouse/Bench Water"
 {
     Properties
@@ -26,7 +25,7 @@ Shader "SudalCafe/RoastHouse/Bench Water"
             #pragma target 3.5
             #pragma vertex vert
             #pragma fragment frag
-            #pragma multi_compile __ SUDAL_CREMA_WAVE
+            #pragma multi_compile __ SUDAL_CREMA_WAVE SUDAL_CUP_WAKE
             #pragma shader_feature_local _FACE_SURFACE _FACE_SIDE
             #include "UnityCG.cginc"
             #include "RoomLight.cginc"
@@ -35,6 +34,8 @@ Shader "SudalCafe/RoastHouse/Bench Water"
 
             #if defined(SUDAL_CREMA_WAVE)
             #include "../../HeyseongOtter/Fever/CremaSurface.cginc"
+            #elif defined(SUDAL_CUP_WAKE)
+            sampler2D _CremaField;
             #endif
 
             static const float RIM_WIDTH = .03;
@@ -52,7 +53,6 @@ Shader "SudalCafe/RoastHouse/Bench Water"
 
             float4 _Waves[WAVE_COUNT];
             float _WaveAmp;
-            float _WaveSpeed;
             float _WaterTime;
             sampler2D _Caustics;
             float4 _CausticShift;
@@ -75,7 +75,7 @@ Shader "SudalCafe/RoastHouse/Bench Water"
             #endif
             };
 
-            float2 WaveSlope(float2 p, float t)
+            float2 WaveSlope(float2 p)
             {
             #if defined(SUDAL_CREMA_WAVE)
                 p.y = -p.y;
@@ -86,7 +86,7 @@ Shader "SudalCafe/RoastHouse/Bench Water"
                 for (int k = 0; k < WAVE_COUNT; k++)
                 {
                     float4 w = _Waves[k];
-                    g += w.xy * (w.w * w.z * cos(dot(w.xy, p) * w.z - t * sqrt(9.8 * w.z) * _WaveSpeed + k * 1.7));
+                    g += w.xy * (w.w * cos(dot(w.xy, p) + w.z));
                 }
 
             #if defined(SUDAL_CREMA_WAVE)
@@ -96,14 +96,14 @@ Shader "SudalCafe/RoastHouse/Bench Water"
                 return g * _WaveAmp;
             }
 
-            float WaveHeight(float2 p, float t)
+            float WaveHeight(float2 p)
             {
                 float h = 0;
 
                 for (int k = 0; k < WAVE_COUNT; k++)
                 {
                     float4 w = _Waves[k];
-                    h += w.w * sin(dot(w.xy, p) * w.z - t * sqrt(9.8 * w.z) * _WaveSpeed + k * 1.7);
+                    h += w.w * sin(dot(w.xy, p) + w.z);
                 }
 
                 return h * _WaveAmp;
@@ -256,7 +256,9 @@ Shader "SudalCafe/RoastHouse/Bench Water"
                 float3 ambient = IndirectAt(float3(hit.x, 0, hit.z), float3(0, 1, 0)) *
                                  exp(-Absorption() * -hit.y * .6);
 
-                return sun + ambient * .42;
+                float3 moon = caustic * float3(.085, .303, .47) * trans * max(ndl, .2);
+
+                return sun + ambient * .42 + moon * _RoomEvening;
             }
 
             float3 ShadeEnd(float3 hit, float3 nrm, float kind, float3 rd, float3 sunLocal)
@@ -322,7 +324,8 @@ Shader "SudalCafe/RoastHouse/Bench Water"
                 float3 ambient = waterLight.xyz;
                 float g = .55;
                 float mu = dot(rd, sunIn);
-                float phase = (1 - g * g) / pow(1 + g * g - 2 * g * mu, 1.5);
+                float phaseBase = 1 + g * g - 2 * g * mu;
+                float phase = (1 - g * g) * rsqrt(phaseBase) / phaseBase;
             #if defined(SHADER_API_MOBILE)
                 const int steps = 6;
             #else
@@ -337,8 +340,12 @@ Shader "SudalCafe/RoastHouse/Bench Water"
             #endif
                 float3 extinction = k + .8 * _Scatter;
                 float3 stepTransmit = exp(-extinction * dt);
-                float3 transmit = 1;
-                float3 acc = 0;
+                float3 transmit = exp(-extinction * t0);
+                float3 absorption = k / -sunIn.y;
+                float3 sunStep = exp((absorption * rd.y - extinction) * dt);
+                float3 sunlight = _RoomSunColor.rgb * _CausticColor.rgb * vis * phase * .4;
+                sunlight *= exp(absorption * (o.y + rd.y * dt * jitter));
+                float3 scatter = 0;
 
                 for (int i = 0; i < steps; i++)
                 {
@@ -349,17 +356,16 @@ Shader "SudalCafe/RoastHouse/Bench Water"
                     float inside = step(0, uv.x) * step(uv.x, 1) * step(0, uv.y) * step(uv.y, 1);
                     float c = lerp(1, tex2Dbias(_Caustics, float4(uv, 0, .3)).r, inside);
                     float beam = lerp(1, c * c * .55, smoothstep(0, _WaterHalf.y, d) * .95);
-                    float3 sunLight = _RoomSunColor.rgb * _CausticColor.rgb * vis * exp(-k * d / -sunIn.y) * beam *
-                                      phase * .4;
-                    acc += transmit * (1 - stepTransmit) * _DeepColor.rgb * (sunLight + ambient);
-                    transmit *= stepTransmit;
+                    scatter += sunlight * beam;
+                    sunlight *= sunStep;
                 }
 
+                float3 acc = _DeepColor.rgb * (scatter * (1 - stepTransmit) + ambient * (1 - transmit));
                 float3 col = 0;
 
                 if (kind > 1.5)
                 {
-                    float2 gw = WaveSlope(hit.xz, _WaterTime);
+                    float2 gw = WaveSlope(hit.xz);
                     float3 nDown = -normalize(float3(-gw.x, 1, -gw.y));
                     float3 tr = refract(rd, nDown, 1.33);
                     float f = 1;
@@ -442,7 +448,7 @@ Shader "SudalCafe/RoastHouse/Bench Water"
                 UNITY_BRANCH
                 if (d < i.rimDepth)
                 {
-                    d += WaveHeight(p.xz, _WaterTime) * RIM_WAVE_SCALE;
+                    d += WaveHeight(p.xz) * RIM_WAVE_SCALE;
                     clip(d);
                 }
 
@@ -466,17 +472,18 @@ Shader "SudalCafe/RoastHouse/Bench Water"
                 return float4(col * _Bright, 1);
             #else
                 float t = _WaterTime;
-                float2 g = WaveSlope(p.xz, t);
+                float2 g = WaveSlope(p.xz);
 
-            #if defined(SUDAL_CREMA_WAVE)
+            #if defined(SUDAL_CREMA_WAVE) || defined(SUDAL_CUP_WAKE)
                 float2 uv = p.xz / (2.0 * _WaterHalf.xz) * float2(1, -1) + 0.5;
                 float4 swell = tex2D(_CremaField, uv);
+            #if defined(SUDAL_CUP_WAKE)
+                g += clamp(swell.xy, -0.23, 0.23) * float2(1, -1);
+            #else
                 g += swell.xy * float2(1, -1);
             #endif
+            #endif
 
-                float2 gs = float2(ValueNoise(p.xz * 90 + t * 1.7) - ValueNoise(p.xz * 90 + float2(.13, 0) + t * 1.7),
-                                   ValueNoise(p.xz * 90 - t * 1.5 + 7) -
-                                   ValueNoise(p.xz * 90 + float2(0, .13) - t * 1.5 + 7));
                 float3 n = normalize(float3(-g.x, 1, -g.y));
                 float3 rd = refract(-v, n, 1 / 1.33);
                 float3 under = UnderColor(p, rd, sunLocal, i.pos.xy, i.waterLight);
@@ -486,22 +493,62 @@ Shader "SudalCafe/RoastHouse/Bench Water"
                 float3 env = min(RoomEnv(LocalToWorldDir(r), paint), 2.2) * .75;
                 float3 col = lerp(under, env, f);
 
-                float3 n2 = normalize(float3(-g.x - gs.x * .25, 1, -g.y - gs.y * .25));
-                float rs = max(dot(r, sunLocal), 0);
-                float highlight = pow(rs, 2500) * 1.6 + pow(rs, 250) * .08;
-                float2 cell = floor(p.xz * 80);
-                float twinkle = step(.6, Hash21(cell + floor(t * 7 + Hash21(cell) * 7)));
-                float spark = smoothstep(.993, .999, dot(reflect(-v, n2), sunLocal)) * twinkle * 5;
+                UNITY_BRANCH
+                if (_RoomEvening > 0)
+                {
+                    float3 reflected = LocalToWorldDir(r);
+                #if defined(SHADER_API_MOBILE)
+                    float glow = RoomLampReflection(paint, reflected);
+                    float lamps = glow * (.35 + 1.18 * glow);
+                #else
+                    float lamps = 0;
+
+                    for (int k = 0; k < ROOM_MAX_LAMPS; k++)
+                    {
+                        if (k >= (int)_RoomLampCount) break;
+
+                        float3 delta = _RoomLamps[k].xyz - paint;
+                        float alignment = saturate(dot(normalize(delta), reflected));
+                        float edge = (alignment - 1) * 133;
+                        lamps += .31 * exp2(edge) + 2.2 * exp2(edge * 6.8);
+                    }
+
+                #endif
+                    col += float3(1, .61, .21) * lamps * _RoomEvening * (f + .17);
+                }
+
+                float rs = dot(r, sunLocal);
+                const float minGlintAlignment = .65;
 
                 UNITY_BRANCH
-                if (highlight + spark > 0)
+                if (rs > minGlintAlignment)
                 {
-                    float vis = SunVisibility(i.world);
-                    col += _RoomSunColor.rgb * vis * (highlight + spark) * (f * 3 + .3);
+                    float2 gs;
+                    gs.x = ValueNoise(p.xz * 90 + t * 1.7) - ValueNoise(p.xz * 90 + float2(.13, 0) + t * 1.7);
+                    gs.y = ValueNoise(p.xz * 90 - t * 1.5 + 7) - ValueNoise(p.xz * 90 + float2(0, .13) - t * 1.5 + 7);
+                    float3 n2 = normalize(float3(-g.x - gs.x * .25, 1, -g.y - gs.y * .25));
+                    float highlight = pow(rs, 2500) * 1.6 + pow(rs, 250) * .08;
+                    float2 cell = floor(p.xz * 80);
+                    float twinkle = step(.6, Hash21(cell + floor(t * 7 + Hash21(cell) * 7)));
+                    float spark = smoothstep(.993, .999, dot(reflect(-v, n2), sunLocal)) * twinkle * 5;
+
+                    UNITY_BRANCH
+                    if (highlight + spark > 0)
+                    {
+                        float vis = SunVisibility(i.world);
+                        col += _RoomSunColor.rgb * vis * (highlight + spark) * (f * 3 + .3);
+                    }
                 }
 
             #if defined(SUDAL_CREMA_WAVE)
                 col = CremaSurface(col, p.xz, g, r, swell.zw);
+            #elif defined(SUDAL_CUP_WAKE)
+                half3 tint = swell.z * half3(.303, .942, .807) + swell.w * half3(.199, .819, .947);
+                half sheen = smoothstep(.018, .094, length(swell.xy));
+                half edge = 1 - exp(-(swell.z + swell.w) * 1.17);
+                col = lerp(col, col * half3(.41, .61, .55) + .055 * env, .43 * sheen);
+                col *= 1 - .23 * edge;
+                col += tint * (.357 + .078 * i.waterLight.w) + .038 * sheen * lerp(_RoomEnvLow, _RoomEnvHigh, .35).rgb;
             #endif
 
                 float e = min(_WaterHalf.x - abs(p.x), _WaterHalf.z - abs(p.z));

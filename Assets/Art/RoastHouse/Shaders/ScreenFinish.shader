@@ -49,6 +49,32 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
         return ViewPosition(uv) * _RoomUnit;
     }
 
+    float4 _BlurDirection;
+
+    float2 BlurShade(float2 centerUV)
+    {
+        float2 center = tex2D(_MainTex, centerUV).rg;
+        float d0 = center.g;
+        float depthScale = 30 / max(abs(d0), .2);
+        float sum = center.r;
+        float weights = 1;
+
+        UNITY_UNROLL
+        for (int s = -4; s <= 4; s++)
+        {
+            if (s == 0) continue;
+
+            float2 uv = centerUV + _BlurDirection.xy * s;
+            float2 tap = tex2D(_MainTex, uv).rg;
+            float dz = (tap.g - d0) * depthScale;
+            float w = exp(-0.1 * s * s - dz * dz);
+            sum += tap.r * w;
+            weights += w;
+        }
+
+        return float2(sum / weights, d0);
+    }
+
     float Noise(float2 pixel)
     {
         return frac(52.9829189 * frac(dot(pixel, float2(.06711056, .00583715))));
@@ -126,30 +152,9 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
             #pragma vertex vert_img
             #pragma fragment frag
 
-            float4 _BlurDirection;
-
             float4 frag(v2f_img i) : SV_Target
             {
-                float2 center = tex2D(_MainTex, i.uv).rg;
-                float d0 = center.g;
-                float depthScale = 30 / max(abs(d0), .2);
-                float sum = center.r;
-                float weights = 1;
-
-                UNITY_UNROLL
-                for (int s = -4; s <= 4; s++)
-                {
-                    if (s == 0) continue;
-
-                    float2 uv = i.uv + _BlurDirection.xy * s;
-                    float2 tap = tex2D(_MainTex, uv).rg;
-                    float dz = (tap.g - d0) * depthScale;
-                    float w = exp(-0.1 * s * s - dz * dz);
-                    sum += tap.r * w;
-                    weights += w;
-                }
-
-                return float4(sum / weights, d0, 0, 1);
+                return float4(BlurShade(i.uv), 0, 1);
             }
             ENDCG
         }
@@ -160,6 +165,7 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
             #pragma target 3.5
             #pragma vertex vert_img
             #pragma fragment frag
+            #pragma multi_compile_local_fragment _ SEPARATE_CONTACT_SHADE
 
             float4 _RoomMin;
             float4 _RoomMax;
@@ -168,6 +174,14 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
             float _ShaftForward;
             float _ShaftBias;
 
+            float2 WindowClearance(float3 world)
+            {
+                float2 wall = lerp(_RoomMin.xz, _RoomMax.xz, step(0, _RoomSunDir.xz));
+                float2 toWall = abs(wall - world.xz);
+
+                return (_RoomCeilingHeight - world.y) * abs(_RoomSunDir.xz) - toWall * _RoomSunDir.y;
+            }
+
             float SunLit(float3 c)
             {
                 if (c.x < 0 || c.y < 0 || c.x > 1 || c.y > 1 || c.z > 1) return 0;
@@ -175,7 +189,7 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
                 return step(c.z - _ShaftBias, tex2Dlod(_RoomSunDepth, float4(c.xy, 0, 0)).r);
             }
 
-            float4 frag(v2f_img i) : SV_Target
+            float3 RoomFog(v2f_img i)
             {
                 if (_RoomSunDepthReady < .5) return 0;
 
@@ -200,6 +214,7 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
 
                 if (b <= a) return 0;
 
+                float cover = RoomCeilingWeight();
                 float3 haze = _Haze.rgb * (b - a) * _RoomUnit;
             #if defined(SHADER_API_MOBILE)
                 const int steps = 8;
@@ -210,14 +225,35 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
                 float dt = (b - a) / steps;
                 float jitter = Noise(i.pos.xy);
                 float3 start = ro + rd * (a + jitter * dt);
-                float3 sunStart = mul(_RoomSunMatrix, float4(start, 1)).xyz;
-                float3 sunStep = mul((float3x3)_RoomSunMatrix, rd * dt);
-                float acc = 0;
+                float2 opening = 0;
+                float2 last = 0;
 
-                UNITY_UNROLL
-                for (int s = 0; s < steps; s++)
+                UNITY_BRANCH
+                if (cover > 0)
                 {
-                    acc += SunLit(sunStart + s * sunStep);
+                    opening = WindowClearance(ro + rd * a);
+                    last = WindowClearance(ro + rd * b);
+                }
+
+                const float scatter = .68;
+                float acc = steps * scatter;
+
+                UNITY_BRANCH
+                if (cover < 1 || any(max(opening, last) > 0))
+                {
+                    float2 openingStep = (last - opening) / steps;
+                    opening += openingStep * jitter;
+                    float3 sunStart = mul(_RoomSunMatrix, float4(start, 1)).xyz;
+                    float3 sunStep = mul((float3x3)_RoomSunMatrix, rd * dt);
+                    acc = 0;
+
+                    UNITY_UNROLL
+                    for (int s = 0; s < steps; s++)
+                    {
+                        float2 gapToRoof = opening + s * openingStep;
+                        float blocked = saturate(1 - max(gapToRoof.x, gapToRoof.y) * 8);
+                        acc += lerp(SunLit(sunStart + s * sunStep), scatter, blocked * cover);
+                    }
                 }
 
                 float mu = dot(rd, _RoomSunDir.xyz);
@@ -227,7 +263,16 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
                 float phase = lerp(.0796, hg, .75);
                 float3 shafts = _RoomSunColor.rgb * acc * dt * _RoomUnit * _ShaftDensity * phase * 12.566;
 
-                return float4(shafts + haze, 1);
+                return shafts + haze;
+            }
+
+            float4 frag(v2f_img i) : SV_Target
+            {
+            #if defined(SEPARATE_CONTACT_SHADE)
+                return float4(RoomFog(i), 1);
+            #else
+                return float4(RoomFog(i), BlurShade(i.uv).r);
+            #endif
             }
             ENDCG
         }
@@ -304,6 +349,7 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
             #pragma target 3.5
             #pragma vertex vert_img
             #pragma fragment frag
+            #pragma multi_compile_local_fragment _ SEPARATE_CONTACT_SHADE
 
             static const float BACKGROUND_INK_CLASS = 6;
             static const float GUEST_INK_CLASS = 8;
@@ -403,9 +449,15 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
                     col = lerp(col, col * _LineTone.rgb, ink);
                 }
 
+                float4 fog = tex2D(_FogTex, uv);
+
                 if (cls > .5 && cls != BACKGROUND_INK_CLASS)
                 {
+                #if defined(SEPARATE_CONTACT_SHADE)
                     float ao = tex2D(_ShadeTex, uv).r;
+                #else
+                    float ao = fog.a;
+                #endif
                     col *= lerp(_AOTint.rgb, 1, lerp(1, ao, _AOStrength));
                 }
 
@@ -415,7 +467,7 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Finish"
                 }
 
                 float3 raw = col;
-                col += tex2D(_FogTex, uv).rgb;
+                col += fog.rgb;
                 col += tex2D(_GlowTex, uv).rgb * _Glow;
                 col *= _Exposure;
                 col = Shoulder(col);
