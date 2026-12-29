@@ -51,8 +51,7 @@ internal static class CCustomerProgressStore
 
     public static double GetAffinity(int id)
     {
-        CustomerSaveData progress = Find(id);
-        return (progress?.affinity ?? 0) + (progress?.affinityHalf == true ? 0.5 : 0.0);
+        return Find(id)?.affinity ?? 0f;
     }
 
     public static void IncreaseAffinity(int id, double amount, int maximum = int.MaxValue)
@@ -61,11 +60,9 @@ internal static class CCustomerProgressStore
         double affinity = GetAffinity(id);
         if (affinity >= maximum) return;
 
-        // 0.5 단위만 필요하므로 기존 정수 필드를 보존하고 반 칸만 따로 저장한다.
         double next = System.Math.Min(maximum, affinity + amount);
         CustomerSaveData progress = GetOrCreate(id);
-        progress.affinity = (int)next;
-        progress.affinityHalf = next > progress.affinity;
+        progress.affinity = (float)next;
     }
 
     public static int GetServedCount(int customerId, int drinkId)

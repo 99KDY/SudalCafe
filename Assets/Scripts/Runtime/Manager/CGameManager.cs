@@ -426,6 +426,7 @@ public class CGameManager : MonoBehaviour
         foreach (CustomerSaveData customer in data.customers)
         {
             if (customer == null || customer.customerId <= 0 || customer.affinity < 0
+                || float.IsNaN(customer.affinity) || float.IsInfinity(customer.affinity)
                 || !customerIds.Add(customer.customerId)) return false;
         }
 

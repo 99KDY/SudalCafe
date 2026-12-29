@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.ComponentModel;
 using System.Text;
 using TMPro;
@@ -28,7 +28,7 @@ public class CShootingManager : MonoBehaviour
     }
 
     internal const int MaxWallContacts = 20;
-    private const float ReflectionSpeedMultiplier = 0.98f;
+    private const float ReflectionSpeedMultiplier = 0.99f;
     private const float SinkDuration = 0.32f;
     private const float SinkClearance = 0.03f;
     private const int CupRingSegments = 40;
