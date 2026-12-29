@@ -1,4 +1,4 @@
-using System.Collections;
+﻿using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -22,57 +22,66 @@ public enum ECafeUpgrade
 public class CGameManager : MonoBehaviour
 {
     public const float OpeningPreparationDuration = 10f;
-    private double _preparationDeadline;
+    private double _preparationDeadline; // 누적 시간의 정밀도를 높이기 위해 double 사용
 
     public const float DefaultOrderInterval = 6f;
-    // 1% = 100 단위. 18.75% 같은 강화 적용값도 오차 없이 누적한다.
+
+    // 피버 관련
     private const int FullFeverCharge = 10000;
     private const int ServeFeverCharge = 1000;
     private const int MinimumBounceCharge = 500;
+
+    // 튜토리얼 관련
     public const int OpeningEspressoId = 1;
     public const int OpeningAmericanoId = 3;
     public const int OpeningLatteId = 4;
     public const int OpeningConPannaId = 8;
     public const int WhippedCreamUnlockNight = 4;
     public const int OpeningTutorialLastDay = 5;
-    internal const int FurnitureUnlockNight = 3;
+    public const int FurnitureUnlockNight = 3;
     public const int ShopUnlockNight = 5;
     public const int ChocolateUnlockNight = 6;
     public const int MatchaAndSteamUnlockNight = 7;
     public const int SparklingModeUnlockNight = 8;
     public const int IcedTeaUnlockNight = 9;
     public const int FruitJuicerUnlockNight = 11;
+
+    // 디버그 관련
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
     private const int DebugDayTwelveNight = 12;
     private bool _debugUnlockAllMachines;
 #endif
-    public const EMachineAvailable OpeningMachines = EMachineAvailable.Coffee | EMachineAvailable.Water;
-    public const int ExtraMachinePrice = 100;
-    public const int MachineUpgradePrice = 50;
-    public const int MachinePurchaseLimit = 2;
-    public const int StartingBalance = 10_000; // 테스트용 시작 자금
 
+    // 첫날 기계
+    public const EMachineAvailable OpeningMachines = EMachineAvailable.Coffee | EMachineAvailable.Water;
+    public const int ExtraMachinePrice = 100; // 기계 구매비용
+    public const int MachineUpgradePrice = 50; // 기계 강화비용
+    public const int MachinePurchaseLimit = 2; // 기계 갯수제한
+    public const int StartingBalance = 10000; // 테스트용 시작 자금
+
+    // 씬별 초기 설정
     [SerializeField] private EMachineAvailable _availableMachine = EMachineAvailable.None;
     [SerializeField] private bool _useOpeningTutorial;
     [Header("영업 시간")]
-    [SerializeField, Min(1f)] private float _firstDayDuration = 30f;
-    [SerializeField, Min(1f)] private float _secondDayDuration = 40f;
-    [SerializeField, Min(1f)] private float _thirdDayDuration = 50f;
-    [SerializeField, Min(1f)] private float _fourthDayDuration = 60f;
-    [SerializeField, Min(1f)] private float _fifthDayDuration = 75f;
-    [SerializeField, Min(1f)] private float _sixthDayDuration = 90f;
-    [SerializeField, Min(1f)] private float _seventhDayDuration = 105f;
-    [SerializeField, Min(1f)] private float _eighthDayDuration = 120f;
-    [SerializeField, Min(1f)] private float _ninthDayDuration = 150f;
-    [SerializeField, Min(1f)] private float _businessDuration = 180f;
+    [SerializeField, Min(1f)] private List<float> _businessDurations = new List<float>
+    {
+        30f, 40f, 50f, 60f, 75f,
+        90f, 105f, 120f, 150f, 180f
+    };
     [SerializeField, Min(0f)] private float _closingDuration = 15f;
 
+    // 업그레이드 설정 SO
     private CCafeUpgradeCatalogSO _upgradeCatalog;
 
+    // 저장할 기계 슬롯
     private IReadOnlyList<CMachineSlot> _saveSlots;
+
+    // 보유 가구와 업적 진행
     private readonly List<CFurnitureSaveData> _furniture = new List<CFurnitureSaveData>();
-    internal IReadOnlyList<CFurnitureSaveData> Furniture => _furniture;
+    public IReadOnlyList<CFurnitureSaveData> Furniture => _furniture;
     internal CAchievementStore Achievements { get; } = new CAchievementStore();
+
+    // 단골에 따른 콘텐츠 해금
     private CCustomerSO[] _friendContentSources;
     private readonly HashSet<EFriendUnlockContent> _friendContents = new HashSet<EFriendUnlockContent>();
     public bool IsFriendNotebookUnlocked => IsFriendContentUnlocked(EFriendUnlockContent.FriendNotebook);
@@ -82,8 +91,8 @@ public class CGameManager : MonoBehaviour
     public bool IsFriendContentUnlocked(EFriendUnlockContent content)
         => content != EFriendUnlockContent.None && _friendContents.Contains(content);
 
-    // A completed regular-first dialogue is already persisted per customer.
-    // Derive the contents from the SO so a saved unlock is sticky even if furniture is removed.
+    // 단골 첫 대화 완료 기록과 손님 SO를 기준으로 콘텐츠를 해금한다.
+    // 이후 가구를 회수하더라도 이미 해금된 콘텐츠는 유지한다.
     internal void RefreshFriendContentUnlocks(bool resetInstruments = false)
     {
         if (_friendContentSources == null)
@@ -97,30 +106,55 @@ public class CGameManager : MonoBehaviour
 
         CSoundManager.Instance?.RefreshFriendInstrumentUnlocks(resetInstruments);
     }
+
+    // 가구 변경 상태 및 음악 선택 정보
     internal int FurnitureRevision { get; private set; }
     private string _cafeOpenTrackId, _cafeClosedTrackId;
     private readonly HashSet<string> _purchasedCafeTrackIds = new HashSet<string>();
+
+    // 가구 해금 및 관리 조건
     internal bool AreFurnitureUnlocked => !UsesStoryProgression
         || CompletedStoryDays > FurnitureUnlockNight
         || (CompletedStoryDays == FurnitureUnlockNight && AcknowledgedUnlockDay >= FurnitureUnlockNight);
     internal bool CanManageFurniture => BusinessState == EBusinessState.Closed && AreFurnitureUnlocked;
+
+    // 기계 보관함
     private readonly List<MachineSaveData> _storedMachines = new List<MachineSaveData>();
+
+    // 저장 경로 및 저장 가능 조건
     private string _savePath;
     private bool _canSave;
     private int? _startedSceneHandle;
     public bool SupportsSaveSlots => _useOpeningTutorial;
+
+    // 구매한 업그레이드 레벨
     private readonly int[] _upgradeLevels = new int[CCafeUpgradeCatalogSO.UpgradeCount];
 
+    // 당일 영업 메뉴 및 묘기카페 상태
     private HashSet<CDrinkSO> _dailyMenu;
     private ITrickCafeIntegration _activeTrickCafe;
 
-    private TrickCafeProgressData _trickCafeProgress = new();       // [추가] 현재 저장 슬롯의 묘기카페 영구 진행 기록입니다.
+    private TrickCafeProgressData _trickCafeProgress = new(); // 묘기카페 진행 기록
     public ITrickCafeIntegration TrickCafe { get; private set; }
     public string ActiveTrickCafeStageId { get; private set; }
-    public bool IsTrickCafeUnlocked => (!UsesStoryProgression || CompletedStoryDays >= OpeningTutorialLastDay)
-        && TrickCafe?.IsUnlocked == true;
 
-    // 씬의 묘기카페 시스템이 등록될 때만 실제 도전을 허용합니다.
+    // 묘기카페 조건 = 밤톨이 단골 + 튜토리얼 완료
+    internal bool MeetsTrickCafeUnlockCondition
+    {
+        get
+        {
+            if (!UsesStoryProgression) return true;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (IsDebugDayTwelveMode) return true;
+#endif
+            return CompletedStoryDays >= OpeningTutorialLastDay
+                && IsFriendContentUnlocked(EFriendUnlockContent.TrickCafe);
+        }
+    }
+
+    public bool IsTrickCafeUnlocked => MeetsTrickCafeUnlockCondition && TrickCafe?.IsUnlocked == true;
+
+    // 씬에 묘기카페 등록하기
     public bool RegisterTrickCafe(ITrickCafeIntegration integration)
     {
         if (integration == null || (TrickCafe != null && !ReferenceEquals(TrickCafe, integration))) return false;
@@ -135,16 +169,17 @@ public class CGameManager : MonoBehaviour
         TrickCafe = null;
     }
 
-    // null은 일반 영업입니다. 상세 해금 규칙 및 유효한 ID 판단은 등록된 시스템이 담당합니다.
+    // 특별손님 등장 여부
     public bool AllowsSpecialGuests => _activeTrickCafe == null
         || _activeTrickCafe.AllowsSpecialGuests(ActiveTrickCafeStageId);
 
+    // 묘기카페 메뉴 제한
     internal HashSet<CDrinkSO> RestrictTrickCafeMenu(string stageId, HashSet<CDrinkSO> menu)
     {
         if (string.IsNullOrEmpty(stageId)) return menu;
         IReadOnlyList<CDrinkSO> allowed = TrickCafe?.GetAllowedStageDrinks(stageId);
         if (allowed == null || allowed.Count == 0) return menu;
-        // Keep the day/unlock filtering already performed by the order manager.
+        // 현재 일차에 해금된 메뉴와 스테이지의 허용 메뉴를 교집합으로 제한한다.
         var restricted = menu != null ? new HashSet<CDrinkSO>(menu) : new HashSet<CDrinkSO>(allowed);
         restricted.IntersectWith(allowed);
         restricted.RemoveWhere(drink => drink == null || drink.SellPrice <= 0);
@@ -155,7 +190,7 @@ public class CGameManager : MonoBehaviour
         || (!string.IsNullOrEmpty(stageId) && IsTrickCafeUnlocked && TrickCafe.CanSelectStage(stageId));
 
     /// <summary>
-    /// [추가] 저장된 묘기카페 클리어를 확인합니다.
+    /// 저장된 묘기카페 클리어를 확인합니다.
     /// </summary>
     internal bool IsTrickStageCleared(string stageId)
     {
@@ -164,8 +199,7 @@ public class CGameManager : MonoBehaviour
     }
 
     /// <summary>
-    /// [추가] 최초 클리어 스테이지를 현재 슬롯에 기록합니다.
-    /// 실제 정상 마감 판정에서만 호출합니다.
+    /// 최초 클리어 스테이지를 현재 슬롯에 기록합니다.
     /// </summary>
     internal bool TryRecordTrickStageClear(string stageId)
     {
@@ -183,17 +217,24 @@ public class CGameManager : MonoBehaviour
         try { integration.EndDay(); }
         catch (System.Exception exception) { Debug.LogException(exception, this); }
     }
+
+    // 영업 및 피버 종료 시각
     private double _orderDeadline;
     private double _closeDeadline;
     private double _feverDeadline;
     private int _feverCharge;
+
+    // 튜토리얼 기계 설치 완료 기록
     private bool _openingWaterPlaced;
     private bool _openingMilkPlaced;
 
+    // 싱글톤 및 현재 영업 진행 상태
     public static CGameManager Instance { get; private set; }
     public EBusinessState BusinessState { get; private set; }
     public int CurrentDay { get; private set; }
     public int AcknowledgedUnlockDay { get; private set; }
+
+    // 튜토리얼 일차 및 기계 해금 조건
     public bool IsOpeningNight => _useOpeningTutorial && CurrentDay == 0 && BusinessState == EBusinessState.Closed;
     public bool IsOpeningDay => _useOpeningTutorial && CurrentDay == 1 && BusinessState != EBusinessState.Closed;
     public bool IsPreparingSecondDay => _useOpeningTutorial && CurrentDay == 1 && BusinessState == EBusinessState.Closed;
@@ -230,26 +271,35 @@ public class CGameManager : MonoBehaviour
         if (days >= FruitJuicerUnlockNight) available |= EMachineAvailable.FruitJuicer;
         return available;
     }
-    private float ActiveBusinessDuration => Mathf.Max(1f, CurrentDay switch
+
+    // 일차별 영업시간 계산
+    private float ActiveBusinessDuration
     {
-        1 when IsOpeningDay => _firstDayDuration,
-        2 => _secondDayDuration,
-        3 => _thirdDayDuration,
-        4 => _fourthDayDuration,
-        5 => _fifthDayDuration,
-        6 => _sixthDayDuration,
-        7 => _seventhDayDuration,
-        8 => _eighthDayDuration,
-        9 => _ninthDayDuration,
-        _ => _businessDuration
-    });
+        get
+        {
+            if (_businessDurations == null || _businessDurations.Count == 0) return 180f;
+
+            int lastIndex = _businessDurations.Count - 1;
+            // 0일차 또는 튜토리얼 영업이 아닌 1일차는 기본 영업시간을 사용한다.
+            if (CurrentDay <= 0 || (CurrentDay == 1 && !IsOpeningDay))
+                return Mathf.Max(1f, _businessDurations[lastIndex]);
+
+            int dayIndex = Mathf.Min(CurrentDay - 1, lastIndex);
+            return Mathf.Max(1f, _businessDurations[dayIndex]);
+        }
+    }
+
+    // 오늘 영업 실적 및 보유 골드
     public int ServedOrders { get; private set; }
     public int DailyRevenue { get; private set; }
     public int Balance { get; private set; } = StartingBalance;
 
+    // 업그레이드 효과 조회
     public int TrayCapacity => GetUpgradeValue(ECafeUpgrade.Tray, GetUpgradeLevel(ECafeUpgrade.Tray));
     public int CustomerCapacity => GetUpgradeValue(ECafeUpgrade.Customers, GetUpgradeLevel(ECafeUpgrade.Customers));
     public int PreviewBounces => GetUpgradeValue(ECafeUpgrade.PathGuide, GetUpgradeLevel(ECafeUpgrade.PathGuide));
+
+    // 피버 설정 및 발동 조건
     public CCafeFeverSettings GetFeverSettings(int level)
         => GetUpgradeDefinition(ECafeUpgrade.Fever)?.FeverAtLevel(level) ?? default;
 
@@ -258,6 +308,8 @@ public class CGameManager : MonoBehaviour
     public bool IsFeverActive => BusinessState == EBusinessState.Open && Time.timeAsDouble < _feverDeadline;
     public bool CanActivateFever => IsFeverUnlocked && IsTakingOrders && !IsFeverActive
         && _feverCharge >= FullFeverCharge;
+
+    // 광고 및 피버 단계에 따른 손님 방문 간격
     public float VisitInterval(int advertisingLevel, int feverLevel = 0)
     {
         float advertisingReduction = GetUpgradeValue(ECafeUpgrade.Advertising, advertisingLevel) * 0.5f;
@@ -266,7 +318,7 @@ public class CGameManager : MonoBehaviour
 
     public float CustomerOrderInterval => VisitInterval(GetUpgradeLevel(ECafeUpgrade.Advertising),
         IsFeverActive ? GetUpgradeLevel(ECafeUpgrade.Fever) : 0);
-    // Only the portion of an order's elapsed time inside the fever interval is halved.
+    // 손님 대기시간 중 피버와 겹친 구간만 절반으로 계산한다.
     internal double GetOrderPatienceDelta(double from, double to)
     {
         double elapsed = System.Math.Max(0d, to - from);
@@ -277,6 +329,7 @@ public class CGameManager : MonoBehaviour
 
     public float CupLaunchSpeedMultiplier => IsFeverActive ? 1f + FeverSettings.CupSpeedBonusPercent / 100f : 1f;
 
+    // 영업 진행 상태 및 UI에 표시할 남은 시간
     public float PreparationTimeLeft => BusinessState == EBusinessState.Preparing ? TimeLeft(_preparationDeadline) : 0f;
 
     public bool IsTakingOrders => BusinessState == EBusinessState.Open && (IsWaitingForTutorialServe || Time.timeAsDouble < _orderDeadline);
@@ -296,6 +349,7 @@ public class CGameManager : MonoBehaviour
 
     private static float TimeLeft(double deadline) => Mathf.Max(0f, (float)(deadline - Time.timeAsDouble));
 
+    // 게임매니저 초기화
     private void Awake()
     {
         if (Instance == null)
@@ -321,6 +375,7 @@ public class CGameManager : MonoBehaviour
         RefreshFriendContentUnlocks(true);
     }
 
+    // 세이브 슬롯 조회 및 새 게임/이어하기
     public bool TryReadSlot(int slot, IReadOnlyList<CMachineSlot> slots, out CSaveData data)
     {
         data = null;
@@ -399,6 +454,7 @@ public class CGameManager : MonoBehaviour
         return SlotStartResult.Started;
     }
 
+    // 저장 데이터 검증: 누락, 중복, 해금 조건 확인
     private bool ValidateCheckpoint(CSaveData data, IReadOnlyList<CMachineSlot> slots,
         out Dictionary<string, MachineSaveData> bySlot)
     {
@@ -426,6 +482,7 @@ public class CGameManager : MonoBehaviour
         foreach (CustomerSaveData customer in data.customers)
         {
             if (customer == null || customer.customerId <= 0 || customer.affinity < 0
+                || float.IsNaN(customer.affinity) || float.IsInfinity(customer.affinity)
                 || !customerIds.Add(customer.customerId)) return false;
         }
 
@@ -469,6 +526,7 @@ public class CGameManager : MonoBehaviour
         return true;
     }
 
+    // 검증된 저장 데이터를 실제 게임 상태에 반영
     private void ApplyCheckpoint(CSaveData data, IReadOnlyList<CMachineSlot> slots,
         Dictionary<string, MachineSaveData> machines)
     {
@@ -505,6 +563,7 @@ public class CGameManager : MonoBehaviour
         FurnitureRevision++;
     }
 
+    // 축음기 음악 복원, 구매 및 선택
     private void RestoreGramophoneCollection(CSaveData data)
     {
         _purchasedCafeTrackIds.Clear();
@@ -540,10 +599,11 @@ public class CGameManager : MonoBehaviour
             || audio?.TrySelectCafeTrack(phase, trackId) != true) return false;
         if (phase == EBackgroundSound.CafeOpen) _cafeOpenTrackId = trackId;
         else _cafeClosedTrackId = trackId;
-        SaveCheckpoint(); // During business this defers to the normal closing checkpoint.
+        SaveCheckpoint(); // 영업 중 선택한 BGM은 마감할 때 저장한다.
         return true;
     }
 
+    // 가구 구매, 배치 및 회수
     internal CFurnitureSaveData FindFurniture(string id) => _furniture.Find(item => item.id == id);
 
     internal bool TryBuyFurniture(CCafeFurnitureItem item)
@@ -578,14 +638,14 @@ public class CGameManager : MonoBehaviour
         return true;
     }
 
-    // Reward ownership itself is persisted in the same furniture list, so repeated
-    // checks and restored saves cannot duplicate a completion reward.
+    // 업적 진행 및 보상 가구 지급
+    // 업적 보상 가구도 보유 가구 목록에 저장하여 중복 지급을 방지한다.
     private void GrantAchievementRewards()
     {
         if (Achievements.ManufactureComplete) GrantAchievementFurniture("reward-golden-cup");
         if (Achievements.BusinessComplete) GrantAchievementFurniture("reward-honor-sign");
         if (Achievements.MemoriesComplete) GrantAchievementFurniture("reward-friend-photo");
-        // The future challenge tab will grant reward-challenge-trophy.
+        // 도전 업적 탭 구현 시 트로피 보상을 추가할 예정.
     }
 
     internal bool GrantAchievementFurniture(string id)
@@ -609,6 +669,7 @@ public class CGameManager : MonoBehaviour
         GrantAchievementRewards();
     }
 
+    // 친구 대화 완료 및 합주 업적
     private bool _completingGuestDialogue;
 
     internal void CompleteGuestDialogue(int customerId, EGuestDialogueCompletion completion, bool special)
@@ -647,6 +708,7 @@ public class CGameManager : MonoBehaviour
         SaveCheckpoint();
     }
 
+    // 영업 전후 체크포인트 저장
     public bool CheckpointSaveFailed { get; private set; }
 
     public void SaveCheckpoint()
@@ -681,6 +743,7 @@ public class CGameManager : MonoBehaviour
         CheckpointSaveFailed = !CSaveManager.TrySave(_savePath, data);
     }
 
+    // 디버그용 호감도 및 방문 설정
 #if UNITY_EDITOR
     private readonly HashSet<int> _debugNextDayVisitors = new HashSet<int>();
     internal bool IsDebugVisitPending(int customerId) => _debugNextDayVisitors.Contains(customerId);
@@ -700,7 +763,7 @@ public class CGameManager : MonoBehaviour
         double current = CCustomerProgressStore.GetAffinity(friend.CustomerID);
         _debugNextDayVisitors.Add(friend.CustomerID);
 
-        // A modified test run must not overwrite the player's saved progress.
+        // 디버그로 변경된 진행 상태는 실제 세이브에 저장하지 않는다.
         _canSave = false;
         CheckpointSaveFailed = false;
         CCustomerProgressStore.IncreaseAffinity(friend.CustomerID, friend.RequiredAffinity - current, friend.RequiredAffinity);
@@ -709,6 +772,7 @@ public class CGameManager : MonoBehaviour
     }
 #endif
 
+    // 디버그용 12일차 건너뛰기
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
     internal bool IsDebugDayTwelveMode => _debugUnlockAllMachines;
 
@@ -731,6 +795,7 @@ public class CGameManager : MonoBehaviour
     }
 #endif
 
+    // 일차별 해금 안내 및 확인
     public static bool IsTutorialUnlockNight(int day)
         => day == 1 || day == 2 || day == WhippedCreamUnlockNight
             || day == ShopUnlockNight || day == ChocolateUnlockNight || day == MatchaAndSteamUnlockNight
@@ -744,6 +809,7 @@ public class CGameManager : MonoBehaviour
         SaveCheckpoint();
     }
 
+    // 기계 보유, 설치 가능 여부 및 구매/강화/회수
     public bool IsMachineAvailable(EMachineAvailable machine)
     {
         return (AvailableMachines & machine) == machine;
@@ -779,7 +845,7 @@ public class CGameManager : MonoBehaviour
     {
         if (!IsInstallableMachine(machine)) return 0;
         int stored = CountStoredMachines(machine, upgraded);
-        // The free unlock copy is always basic, and only exists if no copy is owned.
+        // 해당 기계를 아직 보유하지 않았다면 해금 시 기본형 1대를 무료로 제공한다.
         return !upgraded && stored == 0 && CountStoredMachines(machine, true) == 0
             && CountInstalledMachines(machine, slots) == 0 ? 1 : stored;
     }
@@ -796,7 +862,7 @@ public class CGameManager : MonoBehaviour
     {
         if (!CanBuyMachine(machine)) return false;
 
-        // If the free copy has not been placed yet, store both copies explicitly.
+        // 무료 기계를 아직 설치하지 않았다면 보관함에 무료분과 구매분을 모두 기록한다.
         if (CountInstalledMachines(machine, null) + CountStoredMachines(machine) == 0)
             _storedMachines.Add(new MachineSaveData { slotId = string.Empty, machineId = machine.Id });
 
@@ -851,6 +917,7 @@ public class CGameManager : MonoBehaviour
         return true;
     }
 
+    // 업그레이드 레벨, 효과, 가격 및 구매
     public int GetUpgradeLevel(ECafeUpgrade type)
     {
         int index = (int)type;
@@ -890,6 +957,7 @@ public class CGameManager : MonoBehaviour
         return true;
     }
 
+    // 튜토리얼 음료, 당일 메뉴 및 설치 진행
     public static bool IsOpeningDrink(CDrinkSO drink)
         => drink != null && (drink.Id == OpeningEspressoId || drink.Id == OpeningAmericanoId);
 
@@ -911,6 +979,7 @@ public class CGameManager : MonoBehaviour
         if (NeedsOpeningMilkSetup) _openingMilkPlaced = true;
     }
 
+    // 영업 시작 전 조건 확인 및 저장
     internal bool TryPrepareBusiness(IReadOnlyCollection<CDrinkSO> menu, bool openingRecipesReady,
         bool thirdDayRecipesReady, out HashSet<CDrinkSO> nextMenu)
     {
@@ -940,6 +1009,7 @@ public class CGameManager : MonoBehaviour
         return !CheckpointSaveFailed;
     }
 
+    // 영업 준비 상태 진입 및 묘기카페 적용
     internal bool StartBusinessPreparation(HashSet<CDrinkSO> nextMenu, string stageId = null)
     {
         if (BusinessState != EBusinessState.Closed || !CanSelectTrickCafeStage(stageId)) return false;
@@ -983,6 +1053,7 @@ public class CGameManager : MonoBehaviour
         return true;
     }
 
+    // 영업 시간 및 마감 타이머
     private void StartBusinessClock()
     {
         _orderDeadline = Time.timeAsDouble + ActiveBusinessDuration;
@@ -1000,6 +1071,7 @@ public class CGameManager : MonoBehaviour
         if (BusinessState == EBusinessState.Open && !CanServeOrders) CloseBusiness();
     }
 
+    // 판매가 및 서빙 보상 계산
     public int GetEffectiveSellPrice(int basePrice)
     {
         basePrice = Mathf.Max(0, basePrice);
@@ -1017,7 +1089,7 @@ public class CGameManager : MonoBehaviour
         if (!CanServeOrders || (IsWaitingForTutorialServe && drinkId != TutorialDrinkId)) return;
         bool tutorialServe = IsWaitingForTutorialServe;
         bool feverActive = IsFeverActive;
-        // Apply patience to the upgraded sell price. Fever tips remain independent.
+        // 판매가 업그레이드를 적용한 뒤 대기시간 보정률을 적용한다. 피버 팁은 별도로 더한다.
         long adjustedPrice = ((long)GetEffectiveSellPrice(sellPrice) * (tutorialServe ? 100 : rewardPercent) + 99L) / 100L;
         int reward = (int)System.Math.Min(int.MaxValue, adjustedPrice + (feverActive ? FeverTip : 0));
         DailyRevenue += reward;
@@ -1033,6 +1105,7 @@ public class CGameManager : MonoBehaviour
         _feverCharge = Mathf.Min(FullFeverCharge, _feverCharge + charge);
     }
 
+    // 피버 발동 및 초기화
     public bool TryActivateFever()
     {
         if (!CanActivateFever) return false;
@@ -1050,6 +1123,8 @@ public class CGameManager : MonoBehaviour
         _feverCharge = 0;
         _feverDeadline = FeverStartedAt = 0d;
     }
+
+    // 영업 마감, 업적 및 묘기카페 결과 저장
     // [추가] 기존 정상 마감 호출 유지
     public void CloseBusiness()
     {
@@ -1080,6 +1155,7 @@ public class CGameManager : MonoBehaviour
         SaveCheckpoint();
     }
 
+    // 싱글톤 및 진행 중인 묘기카페 정리
     private void OnDestroy()
     {
         if (Instance == this)

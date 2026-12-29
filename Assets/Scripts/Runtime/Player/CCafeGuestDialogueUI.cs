@@ -91,6 +91,7 @@ internal sealed class CCafeGuestDialogueUI : MonoBehaviour
             case EFriendUnlockContent.Violin: return CLocale.Get("ui.guestdialogue.violin_performance", "바이올린 연주");
             case EFriendUnlockContent.Bass: return CLocale.Get("ui.guestdialogue.bass_performance", "베이스 연주");
             case EFriendUnlockContent.Saxophone: return CLocale.Get("ui.guestdialogue.saxophone_performance", "색소폰 연주");
+            case EFriendUnlockContent.TrickCafe: return CLocale.Get("ui.trickcafe.trick_cafe", "묘기카페");
             default: return "";
         }
     }
