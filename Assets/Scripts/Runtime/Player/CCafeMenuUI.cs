@@ -46,11 +46,11 @@ public sealed class CCafeMenuUI
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
     private readonly CCafeDebugDrinkMenuUI _debugDrinkMenu;
-    private bool IsDebugSelectionOpen => _debugDrinkMenu?.IsOpen == true;
+    public bool IsDebugSelectionOpen => _debugDrinkMenu?.IsOpen == true;
     public void BeginDebugSelection(CCustomerOrderManager orders)
     {
-        if (IsOpen) return;
-        SelectedStageId = null;
+        if (!_overlay.gameObject.activeInHierarchy || IsDebugSelectionOpen) return;
+        _overlay.gameObject.SetActive(false);
         _debugDrinkMenu.BeginSelection(orders);
     }
     public HashSet<CDrinkSO> CopyDebugSelection() => IsDebugSelectionOpen ? _debugDrinkMenu.CopySelection() : null;
@@ -166,7 +166,7 @@ public sealed class CCafeMenuUI
         _stagePanel.gameObject.SetActive(false);
         _overlay.gameObject.SetActive(false);
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        _debugDrinkMenu = new CCafeDebugDrinkMenuUI(parent, font, confirm, cancel);
+        _debugDrinkMenu = new CCafeDebugDrinkMenuUI(parent, font, confirm, () => BackToBusinessMode());
 #endif
     }
 
@@ -210,6 +210,19 @@ public sealed class CCafeMenuUI
 
     public bool BackToBusinessMode()
     {
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (IsDebugSelectionOpen)
+        {
+            _debugDrinkMenu.FinishSelection(false);
+            _overlay.gameObject.SetActive(true);
+            _stagePanel.gameObject.SetActive(false);
+            _modePanel.gameObject.SetActive(true);
+            _modeMessage.text = string.Empty;
+            RenderMode();
+            RefreshLayout();
+            return true;
+        }
+#endif
         if (!IsOpen || IsDebugSelectionOpen || !_stagePanel.gameObject.activeSelf) return false;
         PlayClick();
         _previewStageId = null;

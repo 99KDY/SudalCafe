@@ -847,6 +847,18 @@ public class CCafeOtter : MonoBehaviour
             return;
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (manager.IsDebugDayTwelveMode && !_businessUI.Menu.IsDebugSelectionOpen)
+        {
+            var allowed = stageId == null ? null : manager.TrickCafe?.GetAllowedStageDrinks(stageId);
+            if (allowed == null || allowed.Count == 0)
+            {
+                _businessUI.Menu.BeginDebugSelection(_workUI.GetComponentInChildren<CCustomerOrderManager>(true));
+                return;
+            }
+        }
+#endif
+
         // Tutorials keep their required recipes. Normal business uses the unlocked menu;
         // only the debug run lets the player narrow that menu.
         HashSet<CDrinkSO> menu = _businessUI.Menu.CopyDebugSelection();

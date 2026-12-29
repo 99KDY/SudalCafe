@@ -164,13 +164,6 @@ public class CCafeBusinessUI : MonoBehaviour
     public void OpenMenu()
     {
         if (_hallSticks != null && _hallSticks.activeSelf) ResetHallSticks();
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-        if (CGameManager.Instance?.IsDebugDayTwelveMode == true)
-        {
-            Menu?.BeginDebugSelection(_orders);
-            return;
-        }
-#endif
         Menu?.BeginConfirmation();
     }
 
