@@ -47,6 +47,7 @@ public class CScreenFinish : MonoBehaviour
     private const int _FINAL_PASS = 6;
 #if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
     private const int _MAX_SHADE_HEIGHT = 360;
+    private const int _EVENING_SHADE_HEIGHT = 270;
 #else
     private const int _MAX_SHADE_HEIGHT = 540;
 #endif
@@ -330,7 +331,13 @@ public class CScreenFinish : MonoBehaviour
         DrawInk(inkColor, inkDepth);
         SetFrameValues(width, height, inkColor, inkDepth);
 
-        int shadeHeight = Mathf.Min(halfHeight, _MAX_SHADE_HEIGHT);
+        int maxShadeHeight = _MAX_SHADE_HEIGHT;
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+        // Soft contact shadows and haze can use a smaller buffer at night.
+        if (!_cutAboveHeight && _room != null && _room.Evening > 0f)
+            maxShadeHeight = _EVENING_SHADE_HEIGHT;
+#endif
+        int shadeHeight = Mathf.Min(halfHeight, maxShadeHeight);
         int shadeWidth = Mathf.Max(1, Mathf.RoundToInt(halfWidth * (float)shadeHeight / halfHeight));
         RenderTexture fog = RenderLighting(inkColor, shadeWidth, shadeHeight, out RenderTexture shade);
         RenderTexture glow = BloomEnabled ? RenderGlow(source, halfWidth, halfHeight) : null;
