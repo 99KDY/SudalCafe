@@ -261,7 +261,10 @@ public class CCustomer : MonoBehaviour
 
     internal void CompleteDialogue(EGuestDialogueCompletion completion)
     {
-        CCustomerProgressStore.CompleteDialogue(CustomerId, completion);
-        if (_customerData?.IsSpecialCustomer == true) CGameManager.Instance?.RecordFriendTalk();
+        CGameManager manager = CGameManager.Instance;
+        if (manager != null)
+            manager.CompleteGuestDialogue(CustomerId, completion, _customerData?.IsSpecialCustomer == true);
+        else
+            CCustomerProgressStore.CompleteDialogue(CustomerId, completion);
     }
 }

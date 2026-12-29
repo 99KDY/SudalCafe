@@ -3490,6 +3490,8 @@ MonoBehaviour:
   _aisle: {fileID: 1566428557}
   _firstOrderSpot: {fileID: 1202302291}
   _lastOrderSpot: {fileID: 157657317}
+  _orderCounterGap: 0.1
+  _orderCounterFaceOffset: 0.332
   _sodamWaitingSpot: {fileID: 906721002}
   _boriWaitingSpot: {fileID: 906721004}
   _walkSpeed: 2.8
@@ -4984,6 +4986,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1312735995}
   - component: {fileID: 1312735994}
+  - component: {fileID: 1312735996}
   m_Layer: 0
   m_Name: RoastHouse
   m_TagString: Untagged
@@ -5004,6 +5007,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   _sun: {fileID: 890672885}
+  _ceiling: {fileID: 494968322}
   _sunColor: {r: 1.85, g: 1.4738, b: 1.0428, a: 1}
   _skyColor: {r: 2.4746, g: 3.0741, b: 3.4893, a: 1}
   _ambientTop: {r: 0.9019, g: 0.8427, b: 0.6842, a: 1}
@@ -5096,6 +5100,23 @@ Transform:
   - {fileID: 2125822863}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1312735996
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1312735993}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fc064c9a8ad9643478c60b7c4d7f9b2b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  _hallCamera: {fileID: 1762922057}
+  _tram: {fileID: 1950896336}
+  _lights: {fileID: 4300000, guid: 0d0e1f6551a2bda4e9f68eee02f40ec1, type: 2}
+  _glow: {fileID: 2100000, guid: 2fa77029184281444b8cde23e185dac9, type: 2}
+  _duration: 1.16
 --- !u!1001 &1321076172
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -7571,6 +7592,11 @@ SkinnedMeshRenderer:
   m_CorrespondingSourceObject: {fileID: -4434022932441038325, guid: 5fcd8791e33e48c4385c2eeed1c6ee47, type: 3}
   m_PrefabInstance: {fileID: 1685208097}
   m_PrefabAsset: {fileID: 0}
+--- !u!4 &1950896336 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 1347100488442573212, guid: 61e605dfa2065124eb92becef537a111, type: 3}
+  m_PrefabInstance: {fileID: 1927546801}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1956619474
 GameObject:
   m_ObjectHideFlags: 0
@@ -7611,6 +7637,7 @@ MonoBehaviour:
   _grain: {fileID: 2800000, guid: a3285e3ae578410a8e07cac1168c9622, type: 3}
   _currentShader: {fileID: 4800000, guid: d4c17376425f40ecbe14b7c8f61de71f, type: 3}
   _sprayShader: {fileID: 4800000, guid: aefd0654bcfc4a43a272ab2960b899dd, type: 3}
+  _showCupWake: 1
 --- !u!114 &1956619476
 MonoBehaviour:
   m_ObjectHideFlags: 0

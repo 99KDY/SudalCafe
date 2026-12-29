@@ -120,7 +120,7 @@ internal static class CCafeFurnitureRules
         if (standing.x < -31 || standing.x >= -13 || standing.y < -14 || standing.y >= 12) return false;
         foreach (CFurnitureSaveData old in slots)
         {
-            if (!old.placed || old.id == item.Id) continue;
+            if (old == null || !old.placed || old.id == item.Id) continue;
             CCafeFurnitureItem other = Find(old.id);
             if (other == null) continue;
             RectInt rect = Footprint(other, old);

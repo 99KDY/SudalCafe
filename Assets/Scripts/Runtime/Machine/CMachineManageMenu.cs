@@ -49,6 +49,8 @@ public class CMachineManageMenu : MonoBehaviour
     public void ShowFeedback(string message)
     {
         _feedback.text = message;
+        _feedback.color = new Color32(76, 40, 24, 255);
+        _feedback.alignment = TextAlignmentOptions.Center;
         _actions.SetActive(false);
         _feedbackPanel.SetActive(true);
     }

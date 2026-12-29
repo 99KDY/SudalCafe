@@ -163,7 +163,8 @@ public class CCafeOtter : MonoBehaviour
     internal void RestoreFurnitureHud() => SetFurnitureHud(true);
 
     public bool CanControlHallCamera => (_mode == EMode.Hall || _mode == EMode.BusinessHall)
-        && !IsHallModalOpen && !CAudioSettingsUI.BlocksGameplayInput;
+        && (!IsHallModalOpen || _mode == EMode.Hall && _businessUI?.Furniture?.IsDirectPlacement == true)
+        && !CAudioSettingsUI.BlocksGameplayInput;
 
     internal bool IsOverHallMoveStick(Vector2 position) => _businessUI?.IsOverMoveStick(position) == true;
 
@@ -446,6 +447,16 @@ public class CCafeOtter : MonoBehaviour
         if (_businessUI?.Furniture?.IsOpen == true)
         {
             _businessUI.Furniture.UpdateInput();
+            if (_mode == EMode.Hall && _businessUI.Furniture.IsDirectPlacement)
+            {
+                if (UnityEngine.Device.Application.isMobilePlatform)
+                {
+                    Vector2 move = _businessUI.MoveStick;
+                    MoveInHall(move, move.sqrMagnitude >= .85f * .85f);
+                }
+                else if (Keyboard.current != null) MoveInHall(Keyboard.current);
+                _businessUI.Furniture.UpdateDirectPlacement();
+            }
             return;
         }
 
@@ -836,6 +847,18 @@ public class CCafeOtter : MonoBehaviour
             return;
         }
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        if (manager.IsDebugDayTwelveMode && !_businessUI.Menu.IsDebugSelectionOpen)
+        {
+            var allowed = stageId == null ? null : manager.TrickCafe?.GetAllowedStageDrinks(stageId);
+            if (allowed == null || allowed.Count == 0)
+            {
+                _businessUI.Menu.BeginDebugSelection(_workUI.GetComponentInChildren<CCustomerOrderManager>(true));
+                return;
+            }
+        }
+#endif
+
         // Tutorials keep their required recipes. Normal business uses the unlocked menu;
         // only the debug run lets the player narrow that menu.
         HashSet<CDrinkSO> menu = _businessUI.Menu.CopyDebugSelection();
@@ -895,9 +918,9 @@ public class CCafeOtter : MonoBehaviour
         if (_newDayCard != null) yield return _newDayCard.FadeTo(1f, 0.2f);
         yield return null;
         double revealAt = Time.realtimeSinceStartupAsDouble + 0.65d;
-        ClearAfterHoursGuests();
-        _afterHoursGuests.Clear();
-        _workUI.GetComponentInChildren<CCustomerOrderManager>(true)?.BeginBusinessDay();
+        Vector3 previousPosition = transform.position;
+        Quaternion previousRotation = transform.rotation;
+        SetAfterHoursGuestsVisible(false);
         _controller.enabled = false;
         Vector3 position = _morningEntrance != null ? _morningEntrance.position : _initialHallPose.position;
         position.y = _floorY;
@@ -915,6 +938,9 @@ public class CCafeOtter : MonoBehaviour
         if (_nightFade != null) _nightFade.gameObject.SetActive(false);
         if (manager != null && manager.StartBusinessPreparation(menu, stageId))
         {
+            ClearAfterHoursGuests();
+            _afterHoursGuests.Clear();
+            _workUI.GetComponentInChildren<CCustomerOrderManager>(true)?.BeginBusinessDay();
             _mode = EMode.BusinessHall;
             _customerOrders?.SpawnResidentGuests();
             _workUI.SetActive(true);
@@ -926,6 +952,9 @@ public class CCafeOtter : MonoBehaviour
         }
         else
         {
+            _controller.enabled = false;
+            transform.SetPositionAndRotation(previousPosition, previousRotation);
+            _controller.enabled = true;
             _businessUI?.Menu?.FinishSelection(false);
             ReturnToHall();
         }
