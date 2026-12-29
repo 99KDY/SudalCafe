@@ -895,9 +895,9 @@ public class CCafeOtter : MonoBehaviour
         if (_newDayCard != null) yield return _newDayCard.FadeTo(1f, 0.2f);
         yield return null;
         double revealAt = Time.realtimeSinceStartupAsDouble + 0.65d;
-        ClearAfterHoursGuests();
-        _afterHoursGuests.Clear();
-        _workUI.GetComponentInChildren<CCustomerOrderManager>(true)?.BeginBusinessDay();
+        Vector3 previousPosition = transform.position;
+        Quaternion previousRotation = transform.rotation;
+        SetAfterHoursGuestsVisible(false);
         _controller.enabled = false;
         Vector3 position = _morningEntrance != null ? _morningEntrance.position : _initialHallPose.position;
         position.y = _floorY;
@@ -915,6 +915,9 @@ public class CCafeOtter : MonoBehaviour
         if (_nightFade != null) _nightFade.gameObject.SetActive(false);
         if (manager != null && manager.StartBusinessPreparation(menu, stageId))
         {
+            ClearAfterHoursGuests();
+            _afterHoursGuests.Clear();
+            _workUI.GetComponentInChildren<CCustomerOrderManager>(true)?.BeginBusinessDay();
             _mode = EMode.BusinessHall;
             _customerOrders?.SpawnResidentGuests();
             _workUI.SetActive(true);
@@ -926,6 +929,9 @@ public class CCafeOtter : MonoBehaviour
         }
         else
         {
+            _controller.enabled = false;
+            transform.SetPositionAndRotation(previousPosition, previousRotation);
+            _controller.enabled = true;
             _businessUI?.Menu?.FinishSelection(false);
             ReturnToHall();
         }

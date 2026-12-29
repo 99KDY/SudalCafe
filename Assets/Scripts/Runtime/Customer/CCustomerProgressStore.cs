@@ -102,6 +102,5 @@ internal static class CCustomerProgressStore
                 break;
             case EGuestDialogueCompletion.FirstPerformance: progress.firstPerformanceDialogueSeen = true; break;
         }
-        CGameManager.Instance?.SaveCheckpoint();
     }
 }

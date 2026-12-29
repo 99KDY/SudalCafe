@@ -609,11 +609,28 @@ public class CGameManager : MonoBehaviour
         GrantAchievementRewards();
     }
 
-    internal void RecordFriendTalk()
+    private bool _completingGuestDialogue;
+
+    internal void CompleteGuestDialogue(int customerId, EGuestDialogueCompletion completion, bool special)
+    {
+        // 해금과 합주 업적 갱신 중 발생하는 저장 요청은 대화 완료 후 함께 반영합니다.
+        _completingGuestDialogue = true;
+        try
+        {
+            CCustomerProgressStore.CompleteDialogue(customerId, completion);
+            if (special) RecordFriendTalk();
+        }
+        finally
+        {
+            _completingGuestDialogue = false;
+        }
+        SaveCheckpoint();
+    }
+
+    private void RecordFriendTalk()
     {
         Achievements.RecordTalk();
         RefreshFriendAchievements();
-        SaveCheckpoint();
     }
 
     internal void RecordBandEnsemble()
@@ -635,7 +652,7 @@ public class CGameManager : MonoBehaviour
     public void SaveCheckpoint()
     {
         // 영업 중에는 직전 준비 상태를 유지하고, 마감된 뒤에만 매출과 호감도를 반영한다.
-        if (!_canSave || BusinessState != EBusinessState.Closed
+        if (_completingGuestDialogue || !_canSave || BusinessState != EBusinessState.Closed
             || _startedSceneHandle != UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle) return;
 
         var data = new CSaveData
