@@ -163,7 +163,8 @@ public class CCafeOtter : MonoBehaviour
     internal void RestoreFurnitureHud() => SetFurnitureHud(true);
 
     public bool CanControlHallCamera => (_mode == EMode.Hall || _mode == EMode.BusinessHall)
-        && !IsHallModalOpen && !CAudioSettingsUI.BlocksGameplayInput;
+        && (!IsHallModalOpen || _mode == EMode.Hall && _businessUI?.Furniture?.IsDirectPlacement == true)
+        && !CAudioSettingsUI.BlocksGameplayInput;
 
     internal bool IsOverHallMoveStick(Vector2 position) => _businessUI?.IsOverMoveStick(position) == true;
 
@@ -446,6 +447,16 @@ public class CCafeOtter : MonoBehaviour
         if (_businessUI?.Furniture?.IsOpen == true)
         {
             _businessUI.Furniture.UpdateInput();
+            if (_mode == EMode.Hall && _businessUI.Furniture.IsDirectPlacement)
+            {
+                if (UnityEngine.Device.Application.isMobilePlatform)
+                {
+                    Vector2 move = _businessUI.MoveStick;
+                    MoveInHall(move, move.sqrMagnitude >= .85f * .85f);
+                }
+                else if (Keyboard.current != null) MoveInHall(Keyboard.current);
+                _businessUI.Furniture.UpdateDirectPlacement();
+            }
             return;
         }
 
