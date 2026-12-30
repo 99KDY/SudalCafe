@@ -3,6 +3,7 @@ using UnityEngine;
 
 internal class CWindowCulling
 {
+    private readonly Transform _exteriorRoot;
     private readonly Renderer[] _exterior;
     private readonly Renderer _entrance;
     private readonly Bounds[] _panes;
@@ -11,10 +12,12 @@ internal class CWindowCulling
     private readonly List<Bounds> _visible = new List<Bounds>();
     private readonly Plane[] _planes = new Plane[6];
     private Vector3 _eye;
+    private Rect _viewport;
 
     internal CWindowCulling(Transform exterior, Transform room, Material glass,
         Material entrance, Renderer entranceFrame, Bounds[] panes)
     {
+        _exteriorRoot = exterior;
         _exterior = exterior.GetComponentsInChildren<Renderer>(true);
         _entrance = entranceFrame;
         _panes = panes;
@@ -33,6 +36,7 @@ internal class CWindowCulling
     internal void Cull(Camera camera)
     {
         _visible.Clear();
+        _viewport = default;
 
         if (_windows.Count == 0) return;
 
@@ -64,6 +68,8 @@ internal class CWindowCulling
 
             if (GeometryUtility.TestPlanesAABB(_planes, door)) _visible.Add(door);
         }
+
+        _viewport = GetViewport(camera);
 
         foreach (Renderer target in _exterior)
         {
@@ -123,11 +129,9 @@ internal class CWindowCulling
         return min * (min < 0f ? high : low) <= pane + radius && max * (max > 0f ? high : low) >= pane - radius;
     }
 
-    internal Matrix4x4 ReflectionCulling(Camera mirror, Camera source)
+    private Rect GetViewport(Camera source)
     {
-        Matrix4x4 view = mirror.projectionMatrix * mirror.worldToCameraMatrix;
-
-        if (_visible.Count == 0) return view;
+        if (_visible.Count == 0) return default;
 
         Vector2 min = Vector2.one;
         Vector2 max = Vector2.zero;
@@ -142,13 +146,38 @@ internal class CWindowCulling
                     (i & 2) == 0 ? size.y : -size.y, (i & 4) == 0 ? size.z : -size.z);
                 Vector3 point = source.WorldToViewportPoint(corner);
 
-                if (point.z <= 0) return view;
+                if (point.z <= source.nearClipPlane) return default;
 
-                point.y = 1f - point.y;
                 min = Vector2.Min(min, point);
                 max = Vector2.Max(max, point);
             }
         }
+
+        return Rect.MinMaxRect(min.x, min.y, max.x, max.y);
+    }
+
+    internal bool IsExterior(Renderer target) => target.transform.IsChildOf(_exteriorRoot);
+
+    internal Rect GetPixelRect(int width, int height)
+    {
+        if (_viewport.width <= 0f || _viewport.height <= 0f) return default;
+
+        const int PADDING = 4;
+        float left = Mathf.Max(0, Mathf.Floor(_viewport.xMin * width) - PADDING);
+        float right = Mathf.Min(width, Mathf.Ceil(_viewport.xMax * width) + PADDING);
+        float top = Mathf.Min(height, Mathf.Ceil(_viewport.yMax * height) + PADDING);
+
+        return Rect.MinMaxRect(left, 0f, right, top);
+    }
+
+    internal Matrix4x4 ReflectionCulling(Camera mirror)
+    {
+        Matrix4x4 view = mirror.projectionMatrix * mirror.worldToCameraMatrix;
+
+        if (_viewport.width <= 0f || _viewport.height <= 0f) return view;
+
+        Vector2 min = new Vector2(_viewport.xMin, 1f - _viewport.yMax);
+        Vector2 max = new Vector2(_viewport.xMax, 1f - _viewport.yMin);
 
         // 수면 셰이더의 반사 좌표 변위와 가장자리 필터링을 포함한다.
         Vector2 padding = new Vector2(.03f, .09f);

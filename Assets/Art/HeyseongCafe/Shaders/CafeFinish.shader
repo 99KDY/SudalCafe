@@ -31,8 +31,11 @@ Shader "SudalCafe/Heyseong/Interior"
             #pragma fragment frag
             #pragma multi_compile_fwdbase nolightmap nodynlightmap novertexlight
             #pragma multi_compile_fragment _ ROOM_SHADOW_LITE
+            #pragma multi_compile_fragment _ ROOM_SHADOW_GATHER
+            #pragma target 4.5 ROOM_SHADOW_GATHER
             #include "UnityCG.cginc"
             #include "AutoLight.cginc"
+            #define ROOM_FULL_SHADOW_FILTER
             #include "../../RoastHouse/Shaders/RoomLight.cginc"
             float _HeyseongDepthInkActive, _RoomLightActive;
             sampler2D _MainTex, _Contact;
@@ -101,8 +104,15 @@ Shader "SudalCafe/Heyseong/Interior"
                 float edgeSheen = .22 * (1 - saturate((_Finish.z - .35) / .15));
                 float3 sunDir = _RoomSunDir.xyz, sunColor = _RoomSunColor.rgb;
                 float nl = dot(n, sunDir);
-                float shadow = nl > 0 ? RoomSunShadow(i.world, n, SHADOW_ATTENUATION(i)) : 0;
-                float lit = smoothstep(.015, .11, nl) * smoothstep(.28, .72, shadow);
+                float lit = smoothstep(.015, .11, nl);
+
+                UNITY_BRANCH
+                if (lit > 0)
+                {
+                    float shadow = RoomSunShadow(i.world, n, SHADOW_ATTENUATION(i));
+                    lit *= smoothstep(.28, .72, shadow);
+                }
+
                 float form = lerp(.72, 1, smoothstep(.06, .62, nl));
                 float3 indirectLight = RoomIndirect(p, n);
                 float luminance = max(RoomLuma(indirectLight), 1e-4);

@@ -2,7 +2,7 @@ Shader "SudalCafe/Heyseong/Workstation Ink"
 {
     SubShader
     {
-        Tags { "Queue"="AlphaTest+20" "RenderType"="Transparent" "DisableBatching"="True" }
+        Tags { "Queue"="AlphaTest+20" "RenderType"="Transparent" "DisableBatching"="True" "RoomCut"="Contour" }
         Pass
         {
             Cull Off ZWrite Off

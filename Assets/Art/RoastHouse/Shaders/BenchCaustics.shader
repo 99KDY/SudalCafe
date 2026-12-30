@@ -28,12 +28,12 @@ Shader "Hidden/SudalCafe/RoastHouse/Bench Caustics"
             float4 _SunLocal;
             float _TankDepth;
             float _TankHalf;
+            float _CausticDensity;
 
             struct v2f
             {
                 float4 pos : SV_POSITION;
                 float2 surface : TEXCOORD0;
-                float3 bent : TEXCOORD1;
             };
 
             float2 WaveSlope(float2 p)
@@ -78,8 +78,8 @@ Shader "Hidden/SudalCafe/RoastHouse/Bench Caustics"
 
                 float3 r = refract(incoming, n, 1 / 1.33);
                 o.surface = position.xz;
-                o.bent = position + r * (_TankDepth / max(-r.y, .05));
-                o.pos = float4(o.bent.x / _TankHalf, o.bent.z / _TankHalf, .5, 1);
+                float2 bent = position.xz + r.xz * (_TankDepth / max(-r.y, .05));
+                o.pos = float4(bent / _TankHalf, .5, 1);
 
             #if UNITY_UV_STARTS_AT_TOP
                 o.pos.y = -o.pos.y;
@@ -92,10 +92,9 @@ Shader "Hidden/SudalCafe/RoastHouse/Bench Caustics"
             {
                 float2 dx = ddx(i.surface);
                 float2 dy = ddy(i.surface);
-                float a0 = abs(dx.x * dy.y - dx.y * dy.x);
-                float a1 = length(cross(ddx(i.bent), ddy(i.bent)));
+                float area = abs(dx.x * dy.y - dx.y * dy.x);
 
-                return min(a0 / max(a1, 1e-12), 40);
+                return min(area * _CausticDensity, 40);
             }
             ENDCG
         }

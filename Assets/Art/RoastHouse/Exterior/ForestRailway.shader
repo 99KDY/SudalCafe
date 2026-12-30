@@ -49,6 +49,9 @@ Shader "SudalCafe/RoastHouse/Forest Railway"
                 half3 normal : TEXCOORD2;
                 float4 screen : TEXCOORD3;
                 half light : TEXCOORD4;
+                #if defined(_SURFACE_LEAVES)
+                    float haze : TEXCOORD5;
+                #endif
             };
 
             half Spill(float3 delta, half3 normal, float range)
@@ -179,9 +182,22 @@ Shader "SudalCafe/RoastHouse/Forest Railway"
             #pragma shader_feature_local _SURFACE_PAINT _SURFACE_LEAVES _SURFACE_SIGNS _SURFACE_WATER \
                 _SURFACE_GLASS _SURFACE_SKY _SURFACE_BRANCHES _SURFACE_MEADOW
 
+            float HazeDensity(float3 world)
+            {
+                float d = distance(_WorldSpaceCameraPos, world) * SCENE_SCALE;
+                float mist = (1 - exp(-d / 38)) * exp(-max(world.y + 0.85, 0)) * lerp(.065, .175, _RoomEvening);
+
+                return saturate(1 - exp(-d / lerp(112, 72, _RoomEvening)) + mist);
+            }
+
             v2f vert(appdata v)
             {
                 v2f o = vertGeometry(v);
+
+                #if defined(_SURFACE_LEAVES)
+                    o.haze = HazeDensity(o.world);
+                #endif
+
                 half3 tint = v.color.rgb * (255.0h / 110.0h);
                 o.color = half4(tint * tint, v.color.a);
 
@@ -210,15 +226,17 @@ Shader "SudalCafe/RoastHouse/Forest Railway"
                 return o;
             }
 
-            half3 Haze(half3 color, float3 world)
+            half3 ApplyHaze(half3 color, float density)
             {
-                float d = distance(_WorldSpaceCameraPos, world) * SCENE_SCALE;
-                float mist = (1 - exp(-d / 38)) * exp(-max(world.y + 0.85, 0)) * lerp(.065, .175, _RoomEvening);
-
                 half3 haze = lerp(half3(.627, .548, .36), half3(.024, .101, .23), _RoomEvening);
-                half3 air = lerp(color, haze, saturate(1 - exp(-d / lerp(112, 72, _RoomEvening)) + mist));
+                half3 air = lerp(color, haze, density);
 
                 return air * half3(0.943, 0.965, 0.996) + half3(0.008, 0.007, 0.01);
+            }
+
+            half3 Haze(half3 color, float3 world)
+            {
+                return ApplyHaze(color, HazeDensity(world));
             }
 
             half3 Foliage(v2f i)
@@ -622,7 +640,7 @@ Shader "SudalCafe/RoastHouse/Forest Railway"
                 #elif defined(_SURFACE_GLASS)
                     return WindowGlass(i);
                 #elif defined(_SURFACE_LEAVES)
-                    return half4(Haze(Foliage(i), i.world) * _Brightness, 1);
+                    return half4(ApplyHaze(Foliage(i), i.haze) * _Brightness, 1);
                 #elif defined(_SURFACE_BRANCHES)
                     half3 day = LampColor(i.color.rgb + half3(.012, .008, .01));
 

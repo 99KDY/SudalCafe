@@ -88,6 +88,7 @@ Shader "SudalCafe/Heyseong/Otter Fur"
             #pragma target 3.0
             #pragma vertex vert
             #pragma fragment frag
+            #pragma use_dxc vulkan
             sampler2D _MainTex, _Mask, _Occlusion, _MaterialMap, _DetailNormal;
             UNITY_DECLARE_DEPTH_TEXTURE(_CameraDepthTexture);
             #include "../RoastHouse/Shaders/RoomLight.cginc"
@@ -119,6 +120,8 @@ Shader "SudalCafe/Heyseong/Otter Fur"
             float4x4 _OtterKeyMatrix;
             float4 _OtterKeyParams;
             float _ScreenAO, _RoomReceive, _DRim, _OtterViewReady;
+            sampler2D _OtterInkMask;
+            float _OtterInkClass;
             UNITY_DECLARE_DEPTH_TEXTURE(_OtterViewDepth);
             UNITY_DECLARE_DEPTH_TEXTURE(_OtterKeyDepth);
             float _Head, _Painted, _SkyFill, _KeyShadow;
@@ -260,6 +263,14 @@ Shader "SudalCafe/Heyseong/Otter Fur"
                     if (_OtterViewReady > .5)
                     {
                         behind = EyeDistance(SAMPLE_DEPTH_TEXTURE_LOD(_OtterViewDepth, float4(off, 0, 0)));
+
+                        UNITY_BRANCH
+                        if (_OtterInkClass > 0)
+                        {
+                            float inkClass = round(tex2Dlod(_OtterInkMask, float4(off, 0, 0)).a * 255);
+
+                            if (inkClass != _OtterInkClass) behind = _ProjectionParams.z;
+                        }
                     }
 
                     else

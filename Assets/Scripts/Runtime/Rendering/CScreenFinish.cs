@@ -35,8 +35,11 @@ public class CScreenFinish : MonoBehaviour
 
     [SerializeField, HideInInspector] private SInkGroup[] _inkGroups = new SInkGroup[0];
 
+    private const string _FLOOR_LIGHT = "_FLOOR_LIGHT";
+    private const string _LEAVES = "_SURFACE_LEAVES";
     private const string _HEIGHT_CUT = "ROOM_HEIGHT_CUT";
     private const string _SEPARATE_SHADE = "SEPARATE_CONTACT_SHADE";
+    private const float _TOP_VIEW_THRESHOLD = .94f;
     private const float _INK_REFERENCE_HEIGHT = 1050f;
     private const int _CONTACT_SHADE_PASS = 0;
     private const int _BLUR_PASS = 1;
@@ -46,8 +49,10 @@ public class CScreenFinish : MonoBehaviour
     private const int _GLOW_UP_PASS = 5;
     private const int _FINAL_PASS = 6;
 #if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+    private const float _HALL_MENU_INTERVAL = 1f / 30f;
     private const int _MAX_SHADE_HEIGHT = 360;
     private const int _EVENING_SHADE_HEIGHT = 270;
+    private const int _WORK_SHADE_HEIGHT = 225;
 #else
     private const int _MAX_SHADE_HEIGHT = 540;
 #endif
@@ -56,7 +61,14 @@ public class CScreenFinish : MonoBehaviour
     private const float _OTTER_INK_CLASS = 2f;
     private const float _RENDERER_REFRESH_INTERVAL = 0.5f;
 
+    private static readonly int _FLOOR_SHADOW_ID = Shader.PropertyToID("_FloorShadow");
+    private static readonly int _FLOOR_CAPTURE_ID = Shader.PropertyToID("_FloorCapture");
+    private static readonly int _FLOOR_MOVERS_ID = Shader.PropertyToID("_FloorMovers");
     private static readonly int _INK_NORMALS_ID = Shader.PropertyToID("_InkNormals");
+    private static readonly int _OTTER_DEPTH_ID = Shader.PropertyToID("_OtterViewDepth");
+    private static readonly int _OTTER_MASK_ID = Shader.PropertyToID("_OtterInkMask");
+    private static readonly int _OTTER_CLASS_ID = Shader.PropertyToID("_OtterInkClass");
+    private static readonly int _CAMERA_DEPTH_ID = Shader.PropertyToID("_CameraDepthTexture");
     private static readonly int _INK_DEPTH_ID = Shader.PropertyToID("_InkDepth");
     private static readonly int _INK_PROJ_INV_ID = Shader.PropertyToID("_InkProjInv");
     private static readonly int _INK_CAM_TO_WORLD_ID = Shader.PropertyToID("_InkCamToWorld");
@@ -161,20 +173,51 @@ public class CScreenFinish : MonoBehaviour
     [Tooltip("배경 색상")]
     [SerializeField, ColorUsage(false, true)] private Color _backdrop = new Color(0.3003f, 0.24f, 0.1668f);
 
+    private readonly List<Renderer> _ceilings = new List<Renderer>();
+    private readonly List<Renderer> _contours = new List<Renderer>();
+    private readonly List<Renderer> _hiddenRenderers = new List<Renderer>();
     private readonly List<SInkDraw> _inkDraws = new List<SInkDraw>();
+    private readonly List<SInkDraw> _foliageDraws = new List<SInkDraw>();
     private readonly Plane[] _frustum = new Plane[6];
     private readonly Plane[] _localFrustum = new Plane[6];
     private readonly Material[] _normalMaterials = new Material[3];
     private readonly RenderTexture[] _glowDown = new RenderTexture[_GLOW_LEVELS];
     private readonly List<Material> _sharedMaterials = new List<Material>();
     private Camera _camera;
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+    private static CScreenFinish _menuView;
+    private double _nextMenuFrame;
+    private RenderTexture _menuBackground;
+    private Matrix4x4 _menuProjection;
+    private Matrix4x4 _menuTransform;
+    private int _cullingMask;
+    private bool _skipScene;
+#endif
     private RenderTextureFormat _lightFormat;
     private bool _separateShade;
     private Material _finish;
+    private Renderer _floor;
+    private Material _floorMaterial;
+    private Material _workFloor;
+    private CommandBuffer _floorCommands;
+    private RenderTexture _floorShadow;
+    private Matrix4x4 _floorView;
+    private Matrix4x4 _floorProjection;
+    private Matrix4x4 _floorMatrix;
+    private Vector4 _capturedMoverBounds;
+    private int _floorVersion;
+    private bool _floorLightweightShadows;
+    private bool _floorDirty;
+    private bool _capturingFloor;
     private CommandBuffer _inkCommands;
+    private RenderTexture _inkColor;
+    private RenderTexture _inkDepth;
+    private bool _shareCameraDepth;
+    private bool _shareOtterDepth;
     private float _nextRendererRefresh;
     private Renderer[] _renderers;
 
+    internal CWindowCulling Windows { private get; set; }
     internal CRoomLighting Room => _cutAboveHeight ? null : _room;
 
     private void OnEnable()
@@ -191,6 +234,20 @@ public class CScreenFinish : MonoBehaviour
 
     private void OnDisable()
     {
+        Windows = null;
+        RestoreDepth();
+        ReleaseFloor();
+        _floor = null;
+        ReleaseInk();
+
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+        RestoreCulling();
+        ReleaseBackground();
+#endif
+        RestoreRenderers();
+        _ceilings.Clear();
+        _contours.Clear();
+
         if (_cutAboveHeight) Shader.DisableKeyword(_HEIGHT_CUT);
 
         Shader.SetGlobalVector(_ROOM_CUT_ID, Vector4.zero);
@@ -213,13 +270,330 @@ public class CScreenFinish : MonoBehaviour
         _renderers = null;
     }
 
+    private bool IsWorkView => _cutAboveHeight && _camera.orthographic && _room != null && _room.IsWorking;
+
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+    private bool CanCacheMenu => (CCafeRecipeBookUI.BlocksGameplayInput
+        || CCafeFriendNotebookUI.BlocksGameplayInput || CCafeAchievementBoardUI.BlocksGameplayInput)
+        && !CFeverIntro.IsPlaying && _room != null && Camera.allCamerasCount == 1
+        && (IsWorkView ? Time.timeScale == 0f && _room.Evening == 0f : !_cutAboveHeight && !_camera.orthographic);
+
+    internal static bool HasMenuBackground(GameObject target)
+    {
+        return _menuView != null && _menuView.gameObject.scene == target.scene && _menuView.CanReuseBackground();
+    }
+
+    private bool HasMatchingBackground => _menuBackground != null && _menuBackground.IsCreated()
+        && _menuBackground.width == _camera.pixelWidth && _menuBackground.height == _camera.pixelHeight;
+
+    private bool CanReuseBackground()
+    {
+        return HasMatchingBackground && _camera.isActiveAndEnabled && CanCacheMenu
+            && (IsWorkView || Time.unscaledTimeAsDouble + Time.unscaledDeltaTime * .5 < _nextMenuFrame)
+            && _menuProjection == _camera.projectionMatrix && _menuTransform == _camera.worldToCameraMatrix;
+    }
+
+    private void ReleaseBackground()
+    {
+        if (_menuBackground == null) return;
+
+        if (_menuView == this) _menuView = null;
+
+        _menuBackground.Release();
+        ReleaseObject(_menuBackground);
+        _menuBackground = null;
+    }
+
+    private void OnApplicationPause(bool paused)
+    {
+        if (paused) ReleaseBackground();
+    }
+
+    private void RestoreCulling()
+    {
+        if (!_skipScene) return;
+
+        _camera.cullingMask = _cullingMask;
+        _skipScene = false;
+    }
+#endif
+
     private void OnPreCull()
     {
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+        if (CanReuseBackground())
+        {
+            _cullingMask = _camera.cullingMask;
+            _camera.cullingMask = 0;
+            _skipScene = true;
+
+            return;
+        }
+
+        if (_menuBackground != null && (!CanCacheMenu || !HasMatchingBackground)) ReleaseBackground();
+#endif
+
         Vector4 cut = _cutAboveHeight ? new Vector4(1f, _cutHeight, 0f, 0f) : Vector4.zero;
         Shader.SetGlobalVector(_ROOM_CUT_ID, cut);
         Shader.SetGlobalFloat(_MESH_INK_OFF_ID, 1f);
 
-        if (_cutAboveHeight) Shader.EnableKeyword(_HEIGHT_CUT);
+        if (!_cutAboveHeight)
+        {
+            if (!_camera.orthographic && _camera.depthTextureMode == DepthTextureMode.Depth && CanShareDepth())
+            {
+                _shareCameraDepth = true;
+                _camera.depthTextureMode = DepthTextureMode.None;
+            }
+
+            return;
+        }
+
+        Shader.EnableKeyword(_HEIGHT_CUT);
+
+        if (IsWorkView && _floor != null) ApplyWorkFloor();
+
+        foreach (Renderer ceiling in _ceilings)
+        {
+            if (ceiling != null && ceiling.bounds.min.y > _cutHeight) HideRenderer(ceiling);
+        }
+
+        if (!_camera.orthographic || Mathf.Abs(_camera.worldToCameraMatrix.m21) <= _TOP_VIEW_THRESHOLD) return;
+
+        foreach (Renderer contour in _contours) HideRenderer(contour);
+    }
+
+    private void HideRenderer(Renderer target)
+    {
+        if (target == null || target.forceRenderingOff || !target.enabled) return;
+
+        target.forceRenderingOff = true;
+        _hiddenRenderers.Add(target);
+    }
+
+    private bool CanShareDepth()
+    {
+        return _room != null && _otterRoot != null && _camera.cameraType == CameraType.Game
+            && _camera.actualRenderingPath == RenderingPath.Forward
+            && _camera.pixelWidth == _camera.scaledPixelWidth && _camera.pixelHeight == _camera.scaledPixelHeight
+            && EnsureMaterials();
+    }
+
+    internal bool TryShareOtterDepth(Transform caster)
+    {
+        if (!isActiveAndEnabled || !_cutAboveHeight || !_camera.orthographic
+            || _camera.depthTextureMode != DepthTextureMode.None
+            || Mathf.Abs(_camera.worldToCameraMatrix.m21) <= _TOP_VIEW_THRESHOLD
+            || !CanShareDepth() || !caster.IsChildOf(_otterRoot)) return false;
+
+        _shareOtterDepth = true;
+
+        return true;
+    }
+
+    private void ApplyWorkFloor()
+    {
+        Material material = _floor.sharedMaterial;
+
+        if (_workFloor != null && material != _floorMaterial) ReleaseFloor();
+
+        if (_workFloor == null)
+        {
+            if (material == null || !material.IsKeywordEnabled(_FLOOR_LIGHT)) return;
+
+            _floorMaterial = material;
+            _workFloor = new Material(material)
+            {
+                renderQueue = (int)RenderQueue.AlphaTest,
+                hideFlags = HideFlags.HideAndDontSave
+            };
+        }
+
+        _floor.sharedMaterial = _workFloor;
+    }
+
+    private void PrepareFloor()
+    {
+        if (!IsWorkView || !_room.isActiveAndEnabled || _workFloor == null
+            || _floor == null || _floor.sharedMaterial != _workFloor
+            || !SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.RFloat)) return;
+
+        int width = _camera.scaledPixelWidth;
+        int height = _camera.scaledPixelHeight;
+
+        if (width <= 0 || height <= 0 || _camera.rect != new Rect(0f, 0f, 1f, 1f)) return;
+
+        if (_floorShadow != null && (_floorShadow.width != width || _floorShadow.height != height))
+        {
+            ReleaseFloorShadow();
+        }
+
+        if (_floorShadow == null)
+        {
+            _floorShadow = new RenderTexture(width, height, 0, RenderTextureFormat.RFloat,
+                RenderTextureReadWrite.Linear)
+            {
+                name = "Work Floor Shadow",
+                filterMode = FilterMode.Point,
+                hideFlags = HideFlags.HideAndDontSave
+            };
+        }
+
+        Matrix4x4 view = _camera.worldToCameraMatrix;
+        Matrix4x4 projection = _camera.projectionMatrix;
+        Matrix4x4 floor = _floor.localToWorldMatrix;
+        Vector4 moving = _room.MovingShadowBounds;
+
+        if (_floorVersion != _room.ShadowVersion
+            || !_floorView.Equals(view) || !_floorProjection.Equals(projection)
+            || !_floorMatrix.Equals(floor) || _floorLightweightShadows != CRoomLighting.LightweightShadowsEnabled)
+        {
+            _floorView = view;
+            _floorProjection = projection;
+            _floorMatrix = floor;
+            _floorVersion = _room.ShadowVersion;
+            _floorLightweightShadows = CRoomLighting.LightweightShadowsEnabled;
+            _floorDirty = true;
+
+            return;
+        }
+
+        bool created = _floorShadow.IsCreated();
+
+        if (_floorDirty || !created)
+        {
+            if (!created && !_floorShadow.Create()) return;
+
+            _floorDirty = false;
+            _capturedMoverBounds = moving;
+            CaptureFloorShadow();
+
+            return;
+        }
+
+        moving.x = Mathf.Min(moving.x, _capturedMoverBounds.x);
+        moving.y = Mathf.Min(moving.y, _capturedMoverBounds.y);
+        moving.z = Mathf.Max(moving.z, _capturedMoverBounds.z);
+        moving.w = Mathf.Max(moving.w, _capturedMoverBounds.w);
+        Shader.SetGlobalFloat(_FLOOR_CAPTURE_ID, -1f);
+        Shader.SetGlobalTexture(_FLOOR_SHADOW_ID, _floorShadow);
+        Shader.SetGlobalVector(_FLOOR_MOVERS_ID, moving);
+    }
+
+    private void CaptureFloorShadow()
+    {
+        _floorCommands ??= new CommandBuffer { name = "Work Floor Shadow" };
+        _floorCommands.Clear();
+        _floorCommands.SetRenderTarget(_floorShadow);
+        _floorCommands.ClearRenderTarget(false, true, Color.white);
+        _floorCommands.SetGlobalFloat(_FLOOR_CAPTURE_ID, 1f);
+        _floorCommands.DrawRenderer(_floor, _workFloor, 0, 0);
+        _floorCommands.SetGlobalFloat(_FLOOR_CAPTURE_ID, 0f);
+        _floorCommands.SetRenderTarget(BuiltinRenderTextureType.CameraTarget);
+        _camera.AddCommandBuffer(CameraEvent.BeforeForwardOpaque, _floorCommands);
+        _capturingFloor = true;
+    }
+
+    private void RestoreFloor()
+    {
+        if (_workFloor == null) return;
+
+        if (_capturingFloor)
+        {
+            _camera.RemoveCommandBuffer(CameraEvent.BeforeForwardOpaque, _floorCommands);
+            _capturingFloor = false;
+        }
+
+        if (_floor != null && _floor.sharedMaterial == _workFloor) _floor.sharedMaterial = _floorMaterial;
+
+        Shader.SetGlobalFloat(_FLOOR_CAPTURE_ID, 0f);
+        Shader.SetGlobalTexture(_FLOOR_SHADOW_ID, null);
+    }
+
+    private void ReleaseFloorShadow()
+    {
+        if (_floorShadow == null) return;
+
+        _floorShadow.Release();
+        ReleaseObject(_floorShadow);
+        _floorShadow = null;
+    }
+
+    private void ReleaseFloor()
+    {
+        RestoreFloor();
+        _floorCommands?.Release();
+        _floorCommands = null;
+
+        ReleaseFloorShadow();
+
+        if (_workFloor != null) ReleaseObject(_workFloor);
+
+        _workFloor = null;
+        _floorMaterial = null;
+    }
+
+    private void OnPreRender()
+    {
+        PrepareFloor();
+
+        if (!_shareCameraDepth && !_shareOtterDepth) return;
+
+        PrepareInk(_camera.pixelWidth, _camera.pixelHeight, Windows);
+
+        if (_shareCameraDepth) _inkCommands.SetGlobalTexture(_CAMERA_DEPTH_ID, _inkDepth);
+
+        if (_shareOtterDepth)
+        {
+            _inkCommands.SetGlobalTexture(_OTTER_DEPTH_ID, _inkDepth);
+            _inkCommands.SetGlobalTexture(_OTTER_MASK_ID, _inkColor);
+            _inkCommands.SetGlobalFloat(_OTTER_CLASS_ID, _OTTER_INK_CLASS);
+        }
+
+        _inkCommands.SetRenderTarget(BuiltinRenderTextureType.CameraTarget);
+        _camera.AddCommandBuffer(CameraEvent.BeforeForwardOpaque, _inkCommands);
+    }
+
+    private void RestoreDepth()
+    {
+        if (!_shareCameraDepth && !_shareOtterDepth) return;
+
+        _camera.RemoveCommandBuffer(CameraEvent.BeforeForwardOpaque, _inkCommands);
+
+        if (_shareCameraDepth)
+        {
+            _camera.depthTextureMode |= DepthTextureMode.Depth;
+            Shader.SetGlobalTexture(_CAMERA_DEPTH_ID, null);
+            _shareCameraDepth = false;
+        }
+
+        if (_shareOtterDepth)
+        {
+            Shader.SetGlobalFloat(_OTTER_CLASS_ID, 0f);
+            Shader.SetGlobalTexture(_OTTER_MASK_ID, null);
+            Shader.SetGlobalTexture(_OTTER_DEPTH_ID, null);
+            _shareOtterDepth = false;
+        }
+    }
+
+    private void OnPostRender()
+    {
+        RestoreFloor();
+        RestoreDepth();
+
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+        RestoreCulling();
+#endif
+        RestoreRenderers();
+    }
+
+    private void RestoreRenderers()
+    {
+        foreach (Renderer target in _hiddenRenderers)
+        {
+            if (target != null) target.forceRenderingOff = false;
+        }
+
+        _hiddenRenderers.Clear();
     }
 
     private void UpdateRenderers()
@@ -233,11 +607,16 @@ public class CScreenFinish : MonoBehaviour
     private void RefreshRenderers(Renderer[] targets)
     {
         _inkDraws.Clear();
+        _foliageDraws.Clear();
+        _ceilings.Clear();
+        _contours.Clear();
         _renderers = targets;
         targets ??= FindObjectsByType<Renderer>(FindObjectsInactive.Include, FindObjectsSortMode.None);
-        AddInkDraws<MeshRenderer>(targets);
+        AddInkDraws<MeshRenderer>(targets, _cutAboveHeight);
         MergeStaticDraws();
         AddInkDraws<SkinnedMeshRenderer>(targets);
+        _inkDraws.AddRange(_foliageDraws);
+        _foliageDraws.Clear();
         _nextRendererRefresh = Time.realtimeSinceStartup + _RENDERER_REFRESH_INTERVAL;
     }
 
@@ -305,10 +684,25 @@ public class CScreenFinish : MonoBehaviour
 
     private void OnRenderImage(RenderTexture source, RenderTexture destination)
     {
-        if (_cutAboveHeight) Shader.DisableKeyword(_HEIGHT_CUT);
+        CWindowCulling windows = Windows;
+        Windows = null;
+
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+        if (CanReuseBackground())
+        {
+            ReleaseInk();
+            Graphics.Blit(_menuBackground, destination);
+
+            return;
+        }
+#endif
 
         if (!EnsureMaterials())
         {
+            ReleaseInk();
+
+            if (_cutAboveHeight) Shader.DisableKeyword(_HEIGHT_CUT);
+
             Graphics.Blit(source, destination);
             Shader.SetGlobalVector(_ROOM_CUT_ID, Vector4.zero);
             Shader.SetGlobalFloat(_MESH_INK_OFF_ID, 0f);
@@ -316,53 +710,104 @@ public class CScreenFinish : MonoBehaviour
             return;
         }
 
-        UpdateRenderers();
-
         int width = source.width;
         int height = source.height;
         int halfWidth = Mathf.Max(1, width / 2);
         int halfHeight = Mathf.Max(1, height / 2);
 
-        RenderTexture inkColor = RenderTexture.GetTemporary(width, height, 0, RenderTextureFormat.ARGB32,
-            RenderTextureReadWrite.Linear);
-        RenderTexture inkDepth = RenderTexture.GetTemporary(width, height, 24, RenderTextureFormat.Depth);
-        inkColor.filterMode = FilterMode.Point;
-        inkDepth.filterMode = FilterMode.Point;
-        DrawInk(inkColor, inkDepth);
-        SetFrameValues(width, height, inkColor, inkDepth);
+        if (_inkDepth != null && (_inkDepth.width != width || _inkDepth.height != height)) ReleaseInk();
+
+        if (_inkDepth == null)
+        {
+            PrepareInk(width, height, windows);
+            Graphics.ExecuteCommandBuffer(_inkCommands);
+        }
+
+        if (_cutAboveHeight) Shader.DisableKeyword(_HEIGHT_CUT);
+
+        SetFrameValues(width, height, _inkColor, _inkDepth);
 
         int maxShadeHeight = _MAX_SHADE_HEIGHT;
+        int glowDivisor = 1;
 #if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
-        // Soft contact shadows and haze can use a smaller buffer at night.
-        if (!_cutAboveHeight && _room != null && _room.Evening > 0f)
+        if (IsWorkView)
+        {
+            maxShadeHeight = _WORK_SHADE_HEIGHT;
+            glowDivisor = 2;
+        }
+
+        else if (!_cutAboveHeight && _room != null && _room.Evening > 0f)
+        {
             maxShadeHeight = _EVENING_SHADE_HEIGHT;
+        }
 #endif
         int shadeHeight = Mathf.Min(halfHeight, maxShadeHeight);
         int shadeWidth = Mathf.Max(1, Mathf.RoundToInt(halfWidth * (float)shadeHeight / halfHeight));
-        RenderTexture fog = RenderLighting(inkColor, shadeWidth, shadeHeight, out RenderTexture shade);
-        RenderTexture glow = BloomEnabled ? RenderGlow(source, halfWidth, halfHeight) : null;
+        RenderTexture fog = RenderLighting(_inkColor, shadeWidth, shadeHeight, out RenderTexture shade);
+        RenderTexture glow = BloomEnabled
+            ? RenderGlow(source, Mathf.Max(1, halfWidth / glowDivisor), Mathf.Max(1, halfHeight / glowDivisor))
+            : null;
 
         if (shade != null) _finish.SetTexture(_SHADE_TEX_ID, shade);
 
         _finish.SetTexture(_FOG_TEX_ID, fog);
         _finish.SetTexture(_GLOW_TEX_ID, glow != null ? (Texture)glow : Texture2D.blackTexture);
-        Graphics.Blit(source, destination, _finish, _FINAL_PASS);
+        RenderTexture output = destination;
 
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+        if (CanCacheMenu)
+        {
+            if (_menuBackground == null)
+            {
+                _menuBackground = new RenderTexture(_camera.pixelWidth, _camera.pixelHeight, 0,
+                    RenderTextureFormat.ARGB32)
+                {
+                    name = "Menu Background",
+                    hideFlags = HideFlags.HideAndDontSave
+                };
+            }
+
+            _nextMenuFrame = Time.unscaledTimeAsDouble + _HALL_MENU_INTERVAL;
+            _menuView = this;
+            _menuProjection = _camera.projectionMatrix;
+            _menuTransform = _camera.worldToCameraMatrix;
+            output = _menuBackground;
+        }
+#endif
+        Graphics.Blit(source, output, _finish, _FINAL_PASS);
+
+        if (output != destination) Graphics.Blit(output, destination);
         if (glow != null) RenderTexture.ReleaseTemporary(glow);
         RenderTexture.ReleaseTemporary(fog);
 
         if (shade != null) RenderTexture.ReleaseTemporary(shade);
 
-        RenderTexture.ReleaseTemporary(inkDepth);
-        RenderTexture.ReleaseTemporary(inkColor);
+        ReleaseInk();
         Shader.SetGlobalVector(_ROOM_CUT_ID, Vector4.zero);
         Shader.SetGlobalFloat(_MESH_INK_OFF_ID, 0f);
     }
 
-    private void DrawInk(RenderTexture inkColor, RenderTexture inkDepth)
+    private void ReleaseInk()
     {
+        if (_inkDepth == null) return;
+
+        RenderTexture.ReleaseTemporary(_inkDepth);
+        RenderTexture.ReleaseTemporary(_inkColor);
+        _inkDepth = null;
+        _inkColor = null;
+    }
+
+    private void PrepareInk(int width, int height, CWindowCulling windows)
+    {
+        UpdateRenderers();
+        _inkColor = RenderTexture.GetTemporary(width, height, 0, RenderTextureFormat.ARGB32,
+            RenderTextureReadWrite.Linear);
+        _inkDepth = RenderTexture.GetTemporary(width, height, 24, RenderTextureFormat.Depth);
+        _inkColor.filterMode = FilterMode.Point;
+        _inkDepth.filterMode = FilterMode.Point;
+
         _inkCommands.Clear();
-        _inkCommands.SetRenderTarget(inkColor, inkDepth);
+        _inkCommands.SetRenderTarget(_inkColor, _inkDepth);
         _inkCommands.ClearRenderTarget(true, true, Color.clear);
         _inkCommands.SetViewProjectionMatrices(_camera.worldToCameraMatrix, _camera.projectionMatrix);
 
@@ -371,7 +816,13 @@ public class CScreenFinish : MonoBehaviour
         Renderer previous = null;
         bool visible = false;
         bool aboveCut = false;
+        bool cutEnabled = _cutAboveHeight;
+        bool crossesCut = false;
         float lastInkClass = -1f;
+        Rect area = windows?.GetPixelRect(width, height) ?? default;
+        bool crop = area.width > 0f && area.height > 0f
+            && (area.width < width || area.height < height);
+        bool clipped = false;
 
         foreach (SInkDraw draw in _inkDraws)
         {
@@ -392,12 +843,37 @@ public class CScreenFinish : MonoBehaviour
                     Bounds bounds = target.bounds;
                     visible = GeometryUtility.TestPlanesAABB(_frustum, bounds);
                     aboveCut = _cutAboveHeight && bounds.min.y > _cutHeight;
+                    crossesCut = bounds.max.y >= _cutHeight;
                 }
             }
 
             if (!visible) continue;
 
-            if (aboveCut && draw.Pass < 0 && Mathf.Abs(draw.InkClass - _OTTER_INK_CLASS) > 0.5f) continue;
+            bool otter = Mathf.Abs(draw.InkClass - _OTTER_INK_CLASS) <= 0.5f;
+
+            if (aboveCut && draw.Pass < 0 && !otter) continue;
+
+            bool needsCut = _cutAboveHeight && (draw.Pass >= 0 || (crossesCut && !otter));
+
+            if (needsCut != cutEnabled)
+            {
+                if (needsCut) _inkCommands.EnableShaderKeyword(_HEIGHT_CUT);
+
+                else _inkCommands.DisableShaderKeyword(_HEIGHT_CUT);
+
+                cutEnabled = needsCut;
+            }
+
+            bool exterior = crop && draw.Pass >= 0 && windows.IsExterior(target);
+
+            if (clipped != exterior)
+            {
+                if (exterior) _inkCommands.EnableScissorRect(area);
+
+                else _inkCommands.DisableScissorRect();
+
+                clipped = exterior;
+            }
 
             if (draw.InkClass != lastInkClass)
             {
@@ -434,7 +910,9 @@ public class CScreenFinish : MonoBehaviour
             }
         }
 
-        Graphics.ExecuteCommandBuffer(_inkCommands);
+        if (_cutAboveHeight && !cutEnabled) _inkCommands.EnableShaderKeyword(_HEIGHT_CUT);
+
+        if (clipped) _inkCommands.DisableScissorRect();
     }
 
     private void SetFrameValues(int width, int height, RenderTexture inkColor, RenderTexture inkDepth)
@@ -549,7 +1027,7 @@ public class CScreenFinish : MonoBehaviour
         return current;
     }
 
-    private void AddInkDraws<T>(Renderer[] renderers) where T : Renderer
+    private void AddInkDraws<T>(Renderer[] renderers, bool collectCuts = false) where T : Renderer
     {
         foreach (Renderer target in renderers)
         {
@@ -563,6 +1041,8 @@ public class CScreenFinish : MonoBehaviour
             bool otter = _otterRoot != null && target.transform.IsChildOf(_otterRoot);
             int submeshCount = GetSubmeshCount(target);
             target.GetSharedMaterials(_sharedMaterials);
+
+            if (collectCuts) CollectCutRenderer(target);
 
             if (target.isPartOfStaticBatch) submeshCount = Mathf.Min(submeshCount, _sharedMaterials.Count);
 
@@ -588,7 +1068,9 @@ public class CScreenFinish : MonoBehaviour
 
                 int pass = material.passCount > 1 ? material.FindPass("InkNormals") : -1;
 
-                _inkDraws.Add(new SInkDraw
+                var draws = pass >= 0 && material.IsKeywordEnabled(_LEAVES) ? _foliageDraws : _inkDraws;
+
+                draws.Add(new SInkDraw
                 {
                     Renderer = target,
                     Submesh = submesh,
@@ -599,6 +1081,38 @@ public class CScreenFinish : MonoBehaviour
                 });
             }
         }
+    }
+
+    private void CollectCutRenderer(Renderer target)
+    {
+        if (_sharedMaterials.Count == 0) return;
+
+        Material first = _sharedMaterials[0];
+
+        if (first == null) return;
+
+        if (_sharedMaterials.Count == 1 && first.IsKeywordEnabled(_FLOOR_LIGHT) && target.bounds.max.y < _cutHeight)
+        {
+            _floor = target;
+
+            return;
+        }
+
+        if (_sharedMaterials.Count == 1 && first.GetTag("RoomCut", false) == "Contour")
+        {
+            _contours.Add(target);
+
+            return;
+        }
+
+        if (target.bounds.min.y <= _cutHeight) return;
+
+        foreach (Material material in _sharedMaterials)
+        {
+            if (material == null || material.GetTag("RoomCut", false) != "Height") return;
+        }
+
+        _ceilings.Add(target);
     }
 
     private static int GetSubmeshCount(Renderer target)
@@ -692,6 +1206,7 @@ public class CScreenFinish : MonoBehaviour
                 if (source == null || source.subMeshCount < 2) continue;
 
                 _inkDraws.Clear();
+                _foliageDraws.Clear();
                 AddInkDraws<MeshRenderer>(new Renderer[] { target });
 
                 for (int i = 0; i < _inkDraws.Count;)
@@ -720,6 +1235,7 @@ public class CScreenFinish : MonoBehaviour
 
         _inkGroups = groups.ToArray();
         _inkDraws.Clear();
+        _foliageDraws.Clear();
         _renderers = null;
     }
 

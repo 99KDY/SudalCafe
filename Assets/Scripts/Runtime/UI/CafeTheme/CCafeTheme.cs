@@ -292,8 +292,7 @@ public sealed partial class CCafeTheme : MonoBehaviour
         switch (name)
         {
             case "Machine Cards":
-                _drawer = image;
-                _machineCards = image.GetComponentsInChildren<CMachinePlacementCard>(true);
+                RegisterMachineCards(image);
 
                 return;
             case "Machines Tab":
