@@ -15,7 +15,7 @@ MonoBehaviour:
   _stageId: cafe_core_01
   _nameKey: ui.trickcafe.stage.core.name
   _descriptionKey: ui.trickcafe.stage.core.description
-  _gimmickDescription: "\uD2B9\uBCC4\uC190\uB2D8 \uBBF8\uBC29\uBB38"
+  _gimmickDescriptionKey: ui.trickcafe.stage.core.gimmicks
   _allowedDrinks:
   - {fileID: 11400000, guid: 6b3d39b6d7bd01844b872c7d752bd581, type: 2}
   - {fileID: 11400000, guid: 772fc9978b57c5d4981a492af9559f3d, type: 2}

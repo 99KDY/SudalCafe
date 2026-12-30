@@ -7080,6 +7080,9 @@ MonoBehaviour:
   - {fileID: 11400000, guid: f93c58abda9e7ab4ca2ae283ded4d98c, type: 2}
   - {fileID: 11400000, guid: 2b90648d66bfc314cb3cfd03af3ddb23, type: 2}
   - {fileID: 11400000, guid: 48d6f0cd57918aa46b599bcf12ea00ce, type: 2}
+  - {fileID: 11400000, guid: 1343bb942bf30b040a1c254e0c5bab1e, type: 2}
+  - {fileID: 11400000, guid: 0a348698f7e0fd042b286c7309c4e2be, type: 2}
+  - {fileID: 11400000, guid: 713bb4977cd0a224ba90d89cb3db9a21, type: 2}
   _poolRoot: {fileID: 1809148190}
   _shootingManager: {fileID: 2076140263}
 --- !u!4 &1809148190
@@ -9084,16 +9087,17 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   _availableMachine: 0
   _useOpeningTutorial: 1
-  _firstDayDuration: 30
-  _secondDayDuration: 40
-  _thirdDayDuration: 50
-  _fourthDayDuration: 60
-  _fifthDayDuration: 75
-  _sixthDayDuration: 90
-  _seventhDayDuration: 105
-  _eighthDayDuration: 120
-  _ninthDayDuration: 150
-  _businessDuration: 180
+  _businessDurations:
+  - 30
+  - 40
+  - 50
+  - 60
+  - 75
+  - 90
+  - 105
+  - 120
+  - 150
+  - 180
   _closingDuration: 15
 --- !u!1001 &249882222452151826
 PrefabInstance:

@@ -15,25 +15,29 @@ MonoBehaviour:
   _stageId: portal_04
   _nameKey: ui.trickcafe.stage.portal.name
   _descriptionKey: ui.trickcafe.stage.portal.description
-  _gimmickDescription: "\uD3EC\uD0C8\uC5D0 \uB4E4\uC5B4\uAC04 \uCEF5\uC774 \uC5F0\uACB0\uB41C
-    \uCD9C\uAD6C\uB85C \uC774\uB3D9 \uBC0F \uCD5C\uB300 3\uD68C \uC0AC\uC6A9 \uAC00\uB2A5\uD574\uC694."
+  _gimmickDescriptionKey: ui.trickcafe.stage.portal.gimmicks
   _allowedDrinks: []
   _excludeSpecialGuests: 0
-  _fallbackName: "\uD3EC\uD0C8"
-  _fallbackDescription: "\uD55C\uCABD \uD3EC\uD0C8\uC5D0 \uB4E4\uC5B4\uAC04 \uCEF5\uC774
-    \uB2E4\uB978 \uCABD\uC5D0\uC11C \uB098\uC640\uC694."
-  _icon: {fileID: 21300000, guid: 6dd3602260f04104816b97bfe4b8df8b, type: 3}
-  _preview: {fileID: 21300000, guid: 84bb51c5fe864408b59be5d02de4308a, type: 3}
+  _fallbackName: "\uC21C\uAC04\uC774\uB3D9!"
+  _fallbackDescription: "\uC704\uCE58\uC774\uB3D9\uC7A5\uCE58\uAC00 \uD480\uC5D0
+    \uB5A0\uC788\uC5B4\uC694. \uC81C\uB300\uB85C \uC3E0 \uC218 \uC788\uC744\uAE4C\uC694?"
+  _icon: {fileID: 21300000, guid: 3cc0dbae505b42889c36b661825bd2f7, type: 3}
+  _preview: {fileID: 21300000, guid: dfe2900965734f929b34f1cbdc859267, type: 3}
   _requiredServings: 10
   _requiredStageIds:
   - reflection_block_01
   _placements:
   - _placementId: gimmick_1
     _prefab: {fileID: 6644156774788740617, guid: 8dbd0dba0c286654399e02ae527ddbd2, type: 3}
-    _localXZ: {x: 0, y: 0}
+    _localXZ: {x: 0.75, y: 0.75}
     _rotationY: 0
-    _exitLocalXZ: {x: 1, y: -1.05}
-    _curtainSlotId: 
-    _durability: 3
+    _durability: 0
     _infiniteDurability: 0
+    _exitLocalXZ: {x: 0.75, y: -0.75}
+    _bidirectionalPortal: 1
+    _curtainSlotId: 
+    _bombSpawnSizeXZ: {x: 1.6, y: 1.6}
+    _bombRespawnSeconds: 5
+    _bombFuseSeconds: 3
+    _bombCount: 1
   _isReady: 1

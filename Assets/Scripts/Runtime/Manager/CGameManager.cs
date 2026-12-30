@@ -144,9 +144,6 @@ public class CGameManager : MonoBehaviour
         get
         {
             if (!UsesStoryProgression) return true;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            if (IsDebugDayTwelveMode) return true;
-#endif
             return CompletedStoryDays >= OpeningTutorialLastDay
                 && IsFriendContentUnlocked(EFriendUnlockContent.TrickCafe);
         }
@@ -318,7 +315,8 @@ public class CGameManager : MonoBehaviour
 
     public float CustomerOrderInterval => VisitInterval(GetUpgradeLevel(ECafeUpgrade.Advertising),
         IsFeverActive ? GetUpgradeLevel(ECafeUpgrade.Fever) : 0);
-    // 손님 대기시간 중 피버와 겹친 구간만 절반으로 계산한다.
+
+    // 피버 중에는 손님 주문 대기시간 절반으로 줄어들게 하는 용도
     internal double GetOrderPatienceDelta(double from, double to)
     {
         double elapsed = System.Math.Max(0d, to - from);
@@ -366,7 +364,7 @@ public class CGameManager : MonoBehaviour
     }
     private void Start()
     {
-        // 업그레이드 상점이 붙기 전까지 기계와 강화 조건을 모두 열어둠.
+        // 테스트 씬에서 마음대로 쓸 수 있게 하는 용도 (일반 플레이 중일때는 덮어써짐)
         _availableMachine = EMachineAvailable.Coffee | EMachineAvailable.Water | EMachineAvailable.Milk
             | EMachineAvailable.Chocolate | EMachineAvailable.Matcha
             | EMachineAvailable.Tea | EMachineAvailable.Syrup
@@ -394,7 +392,7 @@ public class CGameManager : MonoBehaviour
 
     public SlotStartResult TryStartSlot(int slot, IReadOnlyList<CMachineSlot> slots, int sceneHandle)
     {
-        // 슬롯 이동은 타이틀에서 새로 열린 씬에서만 한다.
+        // 슬롯 이동은 타이틀에서 새로 열린 씬에서만
         if (!SupportsSaveSlots || _startedSceneHandle == sceneHandle || !CSaveManager.IsValidSlot(slot)) return SlotStartResult.Unavailable;
 
         var slotIds = new HashSet<string>();
@@ -530,12 +528,12 @@ public class CGameManager : MonoBehaviour
     private void ApplyCheckpoint(CSaveData data, IReadOnlyList<CMachineSlot> slots,
         Dictionary<string, MachineSaveData> machines)
     {
-        // [추가] 현재 저장 슬롯의 진행 기록을 복원합니다.
-        // 구버전 세이브에 필드가 없다면 빈 진행 기록으로 처리합니다.
+        // 현재 저장 슬롯의 진행 기록을 복원
+        // 구버전 세이브에 필드가 없다면 빈 진행 기록으로 처리
         _trickCafeProgress =
             data.trickCafeProgress ?? new TrickCafeProgressData();
 
-        _trickCafeProgress.Normalize();     // [추가]null, 중복 및 빈 ID를 정리합니다.
+        _trickCafeProgress.Normalize();     // null, 중복 및 빈 ID 정리
 
         if (machines != null)
         {
@@ -775,6 +773,8 @@ public class CGameManager : MonoBehaviour
     // 디버그용 12일차 건너뛰기
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
     internal bool IsDebugDayTwelveMode => _debugUnlockAllMachines;
+    // 12일차 건너뛰기 직후 첫 영업만 메뉴를 선택한다.
+    internal bool NeedsDebugMenuSelection => IsDebugDayTwelveMode && CurrentDay == DebugDayTwelveNight;
 
     internal bool CanSkipTutorialForDebug =>
         UsesStoryProgression && BusinessState == EBusinessState.Closed && CurrentDay < DebugDayTwelveNight;

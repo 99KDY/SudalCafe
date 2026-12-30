@@ -848,7 +848,7 @@ public class CCafeOtter : MonoBehaviour
         }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        if (manager.IsDebugDayTwelveMode && !_businessUI.Menu.IsDebugSelectionOpen)
+        if (manager.NeedsDebugMenuSelection && !_businessUI.Menu.IsDebugSelectionOpen)
         {
             var allowed = stageId == null ? null : manager.TrickCafe?.GetAllowedStageDrinks(stageId);
             if (allowed == null || allowed.Count == 0)

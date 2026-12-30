@@ -386,7 +386,8 @@ MonoBehaviour:
   _kind: 0
   _sizeXZ: {x: 0.36, y: 0.36}
   _counter: {fileID: 8014311991502346587}
-  _bombBody: {fileID: 0}
+  _slow: 0.55
+  _reach: 0.8
 --- !u!1 &5054438440720690633
 GameObject:
   m_ObjectHideFlags: 0

@@ -52,91 +52,79 @@ public class CFinishedDrinkTray : MonoBehaviour
     private float _transferTime;
     private bool _handCarry;
 
-    // [25일 추가] 스테이지당 폭탄 1개입니다.
-    // 맞은 음료가 들어간 칸만 추적합니다.
-    private CTrickCafeField _trayBomb;
-    private int _bombSlot = -1;
-    private System.Collections.Generic.List<CIngredientSO> _bombIngredients;
-    private CWhippedCreamExperiment _bombWhip;
-    // 수달이 내려놓은 뒤 외형을 바꿀 칸입니다.
-    private int _bombVisualSlot = -1;
+    // 컵 보관 칸마다 폭탄의 제한시간을 관리합니다.
+    private readonly CTrickCafeField[] _bombs = new CTrickCafeField[MaxSlots];
+    private readonly CBombFuseGauge[] _bombGauges = new CBombFuseGauge[MaxSlots];
+    private readonly float[] _cupRingHeights = new float[MaxSlots];
 
-    // [25일 추가] 컵이 비워지기 전에 실제 재료 순서를 복사합니다.
-    // 발사 중에 정한 Deadline을 그대로 씁니다. 여기서 Arm을 다시 부르지 않습니다.
-    internal bool BindTrickBomb(CTrickCafeField bomb,
-        System.Collections.Generic.IReadOnlyList<CIngredientSO> actual,
-        CWhippedCreamExperiment whip)
+    internal bool BindTrickBomb(CTrickCafeField bomb)
     {
-        if (bomb == null || _transferSlot < 0 || _drinks[_transferSlot] == null
-            || actual == null || actual.Count == 0) return false;
-
-        ClearTrickBomb();
-        _trayBomb = bomb;
-        _bombSlot = _transferSlot;
-        _bombWhip = whip;
-        if (_bombIngredients == null)
-            _bombIngredients = new System.Collections.Generic.List<CIngredientSO>();
-        for (int i = 0; i < actual.Count; i++) _bombIngredients.Add(actual[i]);
-        CheckTrickBomb();
+        if (bomb == null || _transferSlot < 0 || _drinks[_transferSlot] == null) return false;
+        int index = _transferSlot;
+        ClearTrickBomb(index);
+        _bombs[index] = bomb;
+        CheckTrickBomb(index);
         return true;
     }
 
-    // [25일 추가] 정상 서빙, 폐기, 만료, 마감, 비활성화에서 공통으로 사용합니다.
+    private void ClearTrickBomb(int index)
+    {
+        CTrickCafeField bomb = _bombs[index];
+        if (bomb != null) bomb.FinishFuse();
+        _bombs[index] = null;
+        _bombGauges[index]?.Hide();
+    }
+
+    // 영업 종료 시 모든 칸의 타이머를 해제합니다.
     internal void ClearTrickBomb()
     {
-        if (_trayBomb != null) _trayBomb.FinishFuse();
-        _trayBomb = null;
-        _bombSlot = -1;
-        _bombWhip = null;
-        _bombIngredients?.Clear();
-        _bombVisualSlot = -1;
+        for (int i = 0; i < MaxSlots; i++) ClearTrickBomb(i);
     }
 
-    private void CheckTrickBomb()
+    private void CheckTrickBombs()
     {
-        int i = _bombSlot;
-        if (i < 0) return;
-        if (_trayBomb == null || _drinks[i] == null)
+        for (int i = 0; i < MaxSlots; i++) CheckTrickBomb(i);
+    }
+
+    private void CheckTrickBomb(int i)
+    {
+        CTrickCafeField bomb = _bombs[i];
+        if (bomb == null) return;
+        if (_drinks[i] == null)
         {
-            ClearTrickBomb();
+            ClearTrickBomb(i);
             return;
         }
 
-        double now = Time.timeAsDouble;
-        if (now < _trayBomb.Deadline)
-        {
-            _trayBomb.ShowFuse(now, _bombIngredients[0]);
-            return;
-        }
+        if (Time.timeAsDouble < bomb.Deadline) return;
 
-        // [25일 추가] 정확히 3초면 만료입니다. 같은 프레임에 기존 음료를 서빙할 수 없습니다.
+        // 운반 중이거나 드래그 중이어도 폭탄이 터지면 컵을 즉시 폐기합니다.
         if (_dragIndex == i) CancelDrag();
-        _bombIngredients.RemoveAt(0);
-        CDrinkSO changed = CDrinkSO.FindMatch(_bombIngredients);
-        CDrinkSO pending = changed == null && _bombWhip != null
-            ? _bombWhip.FindPendingDrink(_bombIngredients) : null;
-        ClearTrickBomb();
-
-        // 남은 재료로 완성하거나 휘핑을 기다립니다. 둘 다 불가능하면 빈 칸입니다.
-        _pendingHandFinish[i] = pending != null;
-        _drinks[i] = changed ?? pending;
+        _pendingHandFinish[i] = false;
+        _drinks[i] = null;
+        ClearTrickBomb(i);
         if (_perfectPopups[i] != null) _perfectPopups[i].enabled = false;
-
-        // 운반 중에도 결과는 지금 확정합니다. 손에 든 모델 교체만 안착까지 미룹니다.
-        if (_transferSlot == i) _bombVisualSlot = i;
-        else RefreshBombSlot(i);
+        RefreshSlot(i);
+        CSoundManager.Instance?.PlaySE(EEffectSound.ShotFailed);
     }
 
-    private void RefreshBombSlot(int index)
+    private void UpdateBombGauges()
     {
-        _bombVisualSlot = -1;
-        CDrinkSO drink = _drinks[index];
-        if (drink != null)
+        double now = Time.timeAsDouble;
+        for (int i = 0; i < MaxSlots; i++)
         {
-            PrepareCupModel(index, drink.Model, _sourceCup, drink);
-            PlaceCupModel(index, GetSlotPosition(index));
+            CTrickCafeField bomb = _bombs[i];
+            Transform model = _cupModels[i];
+            if (bomb == null || model == null || !model.gameObject.activeInHierarchy)
+            {
+                _bombGauges[i]?.Hide();
+                continue;
+            }
+
+            if (_bombGauges[i] == null) _bombGauges[i] = new CBombFuseGauge(_canvas);
+            Vector3 center = model.position + Vector3.up * _cupRingHeights[i];
+            _bombGauges[i].Show(bomb, _viewCamera, center, now);
         }
-        RefreshSlot(index);
     }
 
     public bool IsDragging => _dragIndex >= 0;
@@ -200,10 +188,11 @@ public class CFinishedDrinkTray : MonoBehaviour
     private void LateUpdate()
     {
         // [25일 추가] 손으로 조작하지 않아도 타이머는 계속 흐릅니다.
-        if (_bombSlot >= 0) CheckTrickBomb();
+        CheckTrickBombs();
 
         PositionSlots();
         if (IsTransferring && !_handCarry) AdvanceTransfer(Time.deltaTime);
+        UpdateBombGauges();
         for (int i = 0; i < Capacity; i++)
         {
             TextMeshProUGUI popup = _perfectPopups[i];
@@ -218,13 +207,9 @@ public class CFinishedDrinkTray : MonoBehaviour
     private void FinishDrink(int index)
     {
         // [25일 추가] 운반이 끝난 프레임에도 제조 기록보다 만료를 먼저 확인합니다.
-        if (_bombSlot == index) CheckTrickBomb();
+        CheckTrickBomb(index);
 
-        // [25일 추가] 운반 중 만료된 음료의 외형을 갱신합니다.
-        if (_bombVisualSlot == index)
-            RefreshBombSlot(index);
-        else
-            RefreshSlot(index);
+        RefreshSlot(index);
 
         // [25일 수정] 폭탄으로 빈 칸이 되었다면 제조 기록을 중지합니다.
         if (_drinks[index] == null || _pendingHandFinish[index])
@@ -403,12 +388,16 @@ public class CFinishedDrinkTray : MonoBehaviour
 
             _cupModels[index] = model;
             _modelPrefabs[index] = prefab;
-            float bottom = float.PositiveInfinity;
+            Bounds bounds = default;
+            bool hasBounds = false;
             foreach (Renderer renderer in model.GetComponentsInChildren<Renderer>())
             {
-                if (renderer.enabled) bottom = Mathf.Min(bottom, renderer.bounds.min.y);
+                if (!renderer.enabled) continue;
+                if (!hasBounds) { bounds = renderer.bounds; hasBounds = true; }
+                else bounds.Encapsulate(renderer.bounds);
             }
-            _cupBottomOffsets[index] = float.IsPositiveInfinity(bottom) ? 0f : model.position.y - bottom;
+            _cupBottomOffsets[index] = hasBounds ? model.position.y - bounds.min.y : 0f;
+            _cupRingHeights[index] = hasBounds ? bounds.center.y - model.position.y : .08f;
         }
 
         if (prefab != null) return;
@@ -486,7 +475,7 @@ public class CFinishedDrinkTray : MonoBehaviour
     public bool TryApplyHandTopping(Vector2 point, System.Func<CDrinkSO, CDrinkSO> resolveTopping)
     {
         // [25일 추가] 만료된 음료에 이전 레시피의 토핑이 붙지 않게 합니다.
-        if (_bombSlot >= 0) CheckTrickBomb();
+        CheckTrickBombs();
 
         if (!isActiveAndEnabled || !CanUseTray || IsDragging || resolveTopping == null
             || !new Rect(0f, 0f, Screen.width, Screen.height).Contains(point) || !CSafeAreaMask.Contains(point)
@@ -495,14 +484,6 @@ public class CFinishedDrinkTray : MonoBehaviour
         int index = FindNearestSlot(point, resolveTopping);
         if (index < 0) return false;
         CDrinkSO finishedDrink = _pendingHandFinish[index] ? _drinks[index] : resolveTopping(_drinks[index]);
-
-        // [25일 추가] 수동 휘핑은 레시피의 마지막 토핑입니다.
-        if (_bombSlot == index && finishedDrink.FinishingIngredients != null
-            && finishedDrink.FinishingIngredients.Length != 0)
-        {
-            var end = finishedDrink.FinishingIngredients;
-            _bombIngredients.Add(end[end.Length - 1]);
-        }
 
         PrepareCupModel(index, finishedDrink.Model, _sourceCup, finishedDrink);
         _drinks[index] = finishedDrink;
@@ -519,7 +500,7 @@ public class CFinishedDrinkTray : MonoBehaviour
     public bool TryBeginDrag(Vector2 point)
     {
         // [25일 추가] 끌기를 시작하기 전에 현재 음료를 확정합니다.
-        if (_bombSlot >= 0) CheckTrickBomb();
+        CheckTrickBombs();
 
         if (!isActiveAndEnabled || !CanUseTray || IsDragging) return false;
 
@@ -556,7 +537,7 @@ public class CFinishedDrinkTray : MonoBehaviour
     public void UpdateDrag(Vector2 point, bool released)
     {
         // [25일 추가] 만료되면 대상 컵의 드래그도 해제됩니다.
-        if (_bombSlot >= 0) CheckTrickBomb();
+        CheckTrickBombs();
         if (!IsDragging) return;
         if (!CanUseTray)
         {
@@ -600,8 +581,8 @@ public class CFinishedDrinkTray : MonoBehaviour
         }
 
         // [25일 추가] 서빙 또는 폐기
-        if (_bombSlot == index && _drinks[index] == null)
-            ClearTrickBomb();
+        if (_bombs[index] != null && _drinks[index] == null)
+            ClearTrickBomb(index);
 
         CancelDrag();
     }

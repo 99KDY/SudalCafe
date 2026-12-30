@@ -113,7 +113,7 @@ public sealed class CTrickCafeStageSOEditor : Editor
         bool bombLimit = IsBomb(_newPrefab) && BombCount() > 0;
         var usedSlots = UsedCurtainSlots();
         bool curtainLimit = IsCurtain(_newPrefab) && !_machineMarkers.Exists(m => !usedSlots.Contains(m.Id));
-        if (bombLimit) EditorGUILayout.HelpBox("Only one recipe bomb is allowed per stage.", MessageType.Warning);
+        if (bombLimit) EditorGUILayout.HelpBox("One bomb spawn area per stage. Set the simultaneous count inside it.", MessageType.Warning);
         if (curtainLimit) EditorGUILayout.HelpBox("No unused machine slot for another curtain.", MessageType.Warning);
         using (new EditorGUI.DisabledScope(_newPrefab == null || bombLimit || curtainLimit))
         {
@@ -180,6 +180,7 @@ public sealed class CTrickCafeStageSOEditor : Editor
         p.FindPropertyRelative("_localXZ").vector2Value = Vector2.zero;
         p.FindPropertyRelative("_rotationY").floatValue = 0;
         p.FindPropertyRelative("_exitLocalXZ").vector2Value = new Vector2(.9f, 0);
+        p.FindPropertyRelative("_bidirectionalPortal").boolValue = false;
         string curtainSlot = "";
         if (IsCurtain(prefab) && _machineMarkers.Count > 0)
         {
@@ -194,6 +195,11 @@ public sealed class CTrickCafeStageSOEditor : Editor
         if (prefab is CTrickCafeField f && (f.Kind == CTrickCafeField.Mode.Bomb || f.Kind == CTrickCafeField.Mode.FogJar || f.Kind == CTrickCafeField.Mode.Ice))
             durability = 1;
         p.FindPropertyRelative("_durability").intValue = durability;
+        var defaults = new TrickCafePlacement();
+        p.FindPropertyRelative("_bombSpawnSizeXZ").vector2Value = defaults.BombSpawnArea.size;
+        p.FindPropertyRelative("_bombRespawnSeconds").floatValue = defaults.BombRespawnSeconds;
+        p.FindPropertyRelative("_bombFuseSeconds").floatValue = defaults.BombFuseSeconds;
+        p.FindPropertyRelative("_bombCount").intValue = defaults.BombCount;
         p.FindPropertyRelative("_infiniteDurability").boolValue = prefab is CTrickCafeObstacle wall
             && wall.Kind == CTrickCafeObstacle.Mode.Solid;
         _selected = index;
@@ -241,7 +247,7 @@ public sealed class CTrickCafeStageSOEditor : Editor
         var p = _placements.GetArrayElementAtIndex(i);
         var prefab = p.FindPropertyRelative("_prefab").objectReferenceValue as CTrickCafeGimmick;
         var result = new List<Rect>(2);
-        if (IsCurtain(prefab)) return result; // Curtain reserves a machine slot, not a pool area.
+        if (IsCurtain(prefab) || IsBomb(prefab)) return result; // 폭탄 출현 영역은 고정 예약 영역이 아닙니다.
         Vector2 center = p.FindPropertyRelative("_localXZ").vector2Value;
         float yaw = p.FindPropertyRelative("_rotationY").floatValue;
         Vector2 size = prefab != null ? prefab.SizeXZ : new Vector2(.15f, .15f);
@@ -249,13 +255,13 @@ public sealed class CTrickCafeStageSOEditor : Editor
         if (prefab is CTrickCafeField f)
         {
             if (f.Kind == CTrickCafeField.Mode.FogJar)
-                body = Union(body, ExpandedBounds(center, Vector2.one * (2f * CTrickCafeField.FogLimit), 0, margin));
+                body = Union(body, ExpandedBounds(center, Vector2.one * (2f * f.FogLimit), 0, margin));
             else if (f.Kind == CTrickCafeField.Mode.Statue)
             {
                 Vector2 right = Rotate(Vector2.right, yaw), front = Rotate(Vector2.up, yaw);
-                Vector2 c = center + front * (size.y * .5f + CTrickCafeField.Reach * .5f);
-                Vector2 h = new Vector2(Mathf.Abs(right.x), Mathf.Abs(right.y)) * CTrickCafeField.Reach * .707107f
-                    + new Vector2(Mathf.Abs(front.x), Mathf.Abs(front.y)) * CTrickCafeField.Reach * .5f
+                Vector2 c = center + front * (size.y * .5f + f.Reach * .5f);
+                Vector2 h = new Vector2(Mathf.Abs(right.x), Mathf.Abs(right.y)) * f.Reach * .707107f
+                    + new Vector2(Mathf.Abs(front.x), Mathf.Abs(front.y)) * f.Reach * .5f
                     + Vector2.one * margin;
                 body = Union(body, Rect.MinMaxRect(c.x - h.x, c.y - h.y, c.x + h.x, c.y + h.y));
             }
@@ -271,6 +277,13 @@ public sealed class CTrickCafeStageSOEditor : Editor
         var p = _placements.GetArrayElementAtIndex(i);
         var prefab = p.FindPropertyRelative("_prefab").objectReferenceValue as CTrickCafeGimmick;
         if (prefab == null || IsBomb(prefab) && BombCount() > 1) return false;
+        if (IsBomb(prefab))
+        {
+            Vector2 size = p.FindPropertyRelative("_bombSpawnSizeXZ").vector2Value;
+            Vector2 center = p.FindPropertyRelative("_localXZ").vector2Value;
+            Rect region = new Rect(center - size * .5f, size);
+            return size.x >= prefab.SizeXZ.x && size.y >= prefab.SizeXZ.y && pool.Overlaps(region);
+        }
         if (IsCurtain(prefab))
         {
             string slot = p.FindPropertyRelative("_curtainSlotId").stringValue;
@@ -390,14 +403,25 @@ public sealed class CTrickCafeStageSOEditor : Editor
                         Vector2 max = ToGUI(new Vector2(bounds.xMax, bounds.yMin), view, map);
                         EditorGUI.DrawRect(Rect.MinMaxRect(min.x, min.y, max.x, max.y), new Color(1f, .85f, .3f, .12f));
                     }
-                DrawFootprint(pos, footprint, yaw, fill, edge, name, view, map);
+                if (IsBomb(prefab))
+                {
+                    Vector2 regionSize = p.FindPropertyRelative("_bombSpawnSizeXZ").vector2Value;
+                    int count = p.FindPropertyRelative("_bombCount").intValue;
+                    DrawFootprint(pos, regionSize, 0f, new Color(fill.r, fill.g, fill.b, .18f), edge,
+                        name + " x" + count, view, map);
+                }
                 if (IsPortal(prefab))
                 {
+                    bool both = p.FindPropertyRelative("_bidirectionalPortal").boolValue;
+                    Color entranceColor = both ? new Color(.68f, .85f, .22f, .9f) : new Color(.16f, .74f, .83f, .9f);
+                    Color exitColor = both ? entranceColor : new Color(.67f, .44f, .92f, .9f);
                     Vector2 exit = p.FindPropertyRelative("_exitLocalXZ").vector2Value;
-                    Handles.color = Color.cyan;
+                    Handles.color = both ? entranceColor : Color.cyan;
                     Handles.DrawDottedLine(ToGUI(pos, view, map), ToGUI(exit, view, map), 4f);
-                    DrawFootprint(exit, footprint, yaw, clear ? new Color(.28f, .8f, .68f, .9f) : fill, edge, name + " exit", view, map);
+                    DrawFootprint(pos, footprint, yaw, clear ? entranceColor : fill, edge, name + (both ? " A" : " in"), view, map);
+                    DrawFootprint(exit, footprint, yaw, clear ? exitColor : fill, edge, name + (both ? " B" : " out"), view, map);
                 }
+                else DrawFootprint(pos, footprint, yaw, fill, edge, name, view, map);
             }
             Handles.EndGUI();
         }
@@ -472,7 +496,7 @@ public sealed class CTrickCafeStageSOEditor : Editor
         var prefab = p.FindPropertyRelative("_prefab").objectReferenceValue as CTrickCafeGimmick;
         if (!IsCurtain(prefab))
         {
-            EditorGUILayout.PropertyField(p.FindPropertyRelative("_localXZ"), new GUIContent("Position (X, Z)"));
+            EditorGUILayout.PropertyField(p.FindPropertyRelative("_localXZ"), new GUIContent(IsBomb(prefab) ? "Spawn area center (X, Z)" : "Position (X, Z)"));
             EditorGUILayout.Slider(p.FindPropertyRelative("_rotationY"), -180f, 180f, new GUIContent("Rotation Y"));
         }
         SerializedProperty infinite = p.FindPropertyRelative("_infiniteDurability");
@@ -480,12 +504,17 @@ public sealed class CTrickCafeStageSOEditor : Editor
             EditorGUILayout.PropertyField(infinite, new GUIContent("Infinite durability"));
         else if (infinite.boolValue)
             infinite.boolValue = false;
-        if (!infinite.boolValue)
+        var life = p.FindPropertyRelative("_durability");
+        if (!IsPortal(prefab)) life.intValue = Mathf.Max(1, life.intValue);
+        if (IsPortal(prefab))
         {
-            var life = p.FindPropertyRelative("_durability");
+            life.intValue = Mathf.Max(0, EditorGUILayout.DelayedIntField("Durability (0 = infinite)", life.intValue));
+        }
+        else if (!infinite.boolValue)
+        {
             if (prefab is CTrickCafeObstacle obstacle)
             {
-                if (obstacle.IsPortal || obstacle.IsCurtain) { life.intValue = 3; EditorGUILayout.LabelField("Durability", "3 (fixed)"); }
+                if (obstacle.IsCurtain) { life.intValue = 3; EditorGUILayout.LabelField("Durability", "3 (fixed)"); }
                 else EditorGUILayout.IntSlider(life, 2, 3, new GUIContent("Durability"));
             }
             else if (prefab is CTrickCafeField field)
@@ -493,10 +522,31 @@ public sealed class CTrickCafeStageSOEditor : Editor
                 if (field.Kind == CTrickCafeField.Mode.Ice) EditorGUILayout.IntSlider(life, 1, 3, new GUIContent("Durability"));
                 else { life.intValue = field.Kind == CTrickCafeField.Mode.Statue ? 3 : 1; EditorGUILayout.LabelField("Durability", life.intValue + " (fixed)"); }
             }
-            else EditorGUILayout.PropertyField(life);
+            else
+            {
+                EditorGUILayout.PropertyField(life);
+                life.intValue = Mathf.Max(1, life.intValue);
+            }
+        }
+        if (IsBomb(prefab))
+        {
+            EditorGUILayout.LabelField("Bomb spawn settings", EditorStyles.boldLabel);
+            var size = p.FindPropertyRelative("_bombSpawnSizeXZ");
+            size.vector2Value = Vector2.Max(prefab.SizeXZ, EditorGUILayout.Vector2Field("Area size (X, Z)", size.vector2Value));
+            var count = p.FindPropertyRelative("_bombCount");
+            count.intValue = EditorGUILayout.IntSlider("Simultaneous count", count.intValue, 1, TrickCafePlacement.MaxBombCount);
+            var respawn = p.FindPropertyRelative("_bombRespawnSeconds");
+            respawn.floatValue = Mathf.Max(0f, EditorGUILayout.DelayedFloatField("Respawn (seconds)", respawn.floatValue));
+            var fuse = p.FindPropertyRelative("_bombFuseSeconds");
+            fuse.floatValue = Mathf.Max(TrickCafePlacement.MinBombFuseSeconds, EditorGUILayout.DelayedFloatField("Fuse (seconds)", fuse.floatValue));
+            EditorGUILayout.HelpBox("Drag the center in the pool preview. Bombs randomly spawn inside this area, avoiding fixed gimmicks and other bombs.", MessageType.Info);
         }
         if (IsPortal(prefab))
+        {
             EditorGUILayout.PropertyField(p.FindPropertyRelative("_exitLocalXZ"), new GUIContent("Portal exit (X, Z)"));
+            EditorGUILayout.PropertyField(p.FindPropertyRelative("_bidirectionalPortal"), new GUIContent("Bidirectional"));
+            EditorGUILayout.HelpBox("One-way: cyan entry, purple exit. Bidirectional: both lime green, shared durability.", MessageType.Info);
+        }
         if (IsCurtain(prefab))
         {
             var slot = p.FindPropertyRelative("_curtainSlotId");

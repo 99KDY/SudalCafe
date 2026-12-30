@@ -141,6 +141,9 @@ public static class TrickCafePathSolver
 
         float extentZ = Mathf.Abs(axisX.y) * half.x + Mathf.Abs(axisZ.y) * half.y;
 
+        if (block is CTrickCafeField field && field.Kind == CTrickCafeField.Mode.Bomb)
+            extentX = extentZ = Mathf.Min(half.x, half.y);
+
         bounds = Rect.MinMaxRect
             (
                 center.x - extentX,
@@ -183,6 +186,21 @@ public static class TrickCafePathSolver
             return false;
 
         direction.Normalize();
+
+        // 포탈은 회전과 관계없이 원형으로 접촉을 계산합니다.
+        if (block is CTrickCafeObstacle obstacle && obstacle.IsPortal)
+        {
+            float radius = Mathf.Min(half.x, half.y) + cupRadius;
+            TryGetPortalContact(origin, direction, maxDistance, radius, center,
+                obstacle.ExitOffset, obstacle, out contact);
+
+            // 양방향 포탈은 출구에서도 반대 방향으로 진입할 수 있습니다.
+            if (obstacle.BidirectionalPortal && TryGetPortalContact(origin, direction, maxDistance,
+                    radius, center + obstacle.ExitOffset, -obstacle.ExitOffset, obstacle, out TrickCafeContact reverse))
+                contact = SelectNearest(contact, reverse);
+            return contact.HasContact;
+        }
+
 
         // 월드 좌표에서 거울 기준 좌표로 변환합니다.
         Vector2 offset = origin - center;
@@ -252,20 +270,8 @@ public static class TrickCafePathSolver
             {
                 Vector2 corner = new Vector2(sx * half.x, sz * half.y);
 
-                Vector2 difference = p - corner;
-
-                // 직선과 모서리 사이의 거리를 더욱 정밀하게 계산합니다.
-                double a = (double)d.x * d.x + (double)d.y * d.y;
-                double b = (double)difference.x * d.x + (double)difference.y * d.y;
-                double cross = (double)difference.x * d.y - (double)difference.y * d.x;
-                double discriminant = a * cupRadius * cupRadius - cross * cross;
-
-                // 정확히 스치기만 하면 진입으로 처리하지 않습니다.
-                if (discriminant <= 0d) continue;
-
-                float distance = (float)((-b - System.Math.Sqrt(discriminant)) / a);
-
-                if (distance < -Epsilon || distance > maxDistance + Epsilon) continue;
+                if (!TryCircleEntry(p - corner, d, cupRadius, maxDistance, 0f, out float distance))
+                    continue;
 
                 Vector2 hitPosition = p + d * distance;
 
@@ -306,6 +312,46 @@ public static class TrickCafePathSolver
         };
 
         return true;
+    }
+
+    // 컵의 반지름을 더한 원과 이동 직선의 첫 교점을 구합니다.
+    private static bool TryGetPortalContact(Vector2 origin, Vector2 direction,
+        float maxDistance, float radius, Vector2 center, Vector2 portalOffset, CTrickCafeObstacle portal,
+        out TrickCafeContact contact)
+    {
+        contact = default;
+        Vector2 offset = origin - center;
+        if (!TryCircleEntry(offset, direction, radius, maxDistance, Epsilon, out float distance))
+            return false;
+        Vector2 normal = (offset + direction * distance).normalized;
+        if (Vector2.Dot(direction, normal) >= -Epsilon) return false;
+        distance = Mathf.Max(0f, distance);
+
+        contact = new TrickCafeContact
+        {
+            Type = TrickCafeContactType.Obstacle,
+            Distance = distance,
+            Position = origin + direction * distance,
+            Normal = normal,
+            PortalOffset = portalOffset,
+            Gimmick = portal
+        };
+        return true;
+    }
+
+    // 포탈과 사각형 모서리가 공유하는 직선-원 교점 계산입니다.
+    private static bool TryCircleEntry(Vector2 offset, Vector2 direction, float radius,
+        float maxDistance, float tangentTolerance, out float distance)
+    {
+        distance = 0f;
+        double a = (double)direction.x * direction.x + (double)direction.y * direction.y;
+        double b = (double)offset.x * direction.x + (double)offset.y * direction.y;
+        double cross = (double)offset.x * direction.y - (double)offset.y * direction.x;
+        double discriminant = a * radius * radius - cross * cross;
+        if (discriminant <= a * radius * tangentTolerance) return false;
+
+        distance = (float)((-b - System.Math.Sqrt(discriminant)) / a);
+        return distance >= -Epsilon && distance <= maxDistance + Epsilon;
     }
 
     /// <summary>
