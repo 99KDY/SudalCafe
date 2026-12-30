@@ -1,0 +1,68 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d81a1059ce0d57e4c84962833075807e, type: 3}
+  m_Name: CafeProgression
+  m_EditorClassIdentifier: 
+  _days:
+  - Orders: []
+    SeparateOrders: 0
+    Night: 0
+    Machines: 1
+  - Orders:
+    - {fileID: 11400000, guid: 6b3d39b6d7bd01844b872c7d752bd581, type: 2}
+    SeparateOrders: 0
+    Night: 1
+    Machines: 2
+  - Orders:
+    - {fileID: 11400000, guid: 772fc9978b57c5d4981a492af9559f3d, type: 2}
+    SeparateOrders: 0
+    Night: 2
+    Machines: 4
+  - Orders:
+    - {fileID: 11400000, guid: fdaf54d7d7e2d1c4e9e0115e787f78bb, type: 2}
+    - {fileID: 11400000, guid: 772fc9978b57c5d4981a492af9559f3d, type: 2}
+    SeparateOrders: 1
+    Night: 3
+    Machines: 0
+  - Orders: []
+    SeparateOrders: 0
+    Night: 4
+    Machines: 0
+  - Orders:
+    - {fileID: 11400000, guid: 51ce73b5c152716499679a14dd1d14ef, type: 2}
+    SeparateOrders: 1
+    Night: 5
+    Machines: 0
+  - Orders: []
+    SeparateOrders: 0
+    Night: 6
+    Machines: 8
+  - Orders: []
+    SeparateOrders: 0
+    Night: 7
+    Machines: 131104
+  - Orders: []
+    SeparateOrders: 0
+    Night: 8
+    Machines: 65600
+  - Orders: []
+    SeparateOrders: 0
+    Night: 9
+    Machines: 524288
+  - Orders: []
+    SeparateOrders: 0
+    Night: 0
+    Machines: 0
+  - Orders: []
+    SeparateOrders: 0
+    Night: 10
+    Machines: 1048576

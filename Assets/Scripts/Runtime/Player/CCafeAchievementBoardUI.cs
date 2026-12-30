@@ -11,7 +11,10 @@ internal sealed class CCafeAchievementBoardUI
     private static readonly Color Rust = new Color32(173, 88, 59, 255);
     private static readonly Color Locked = new Color32(187, 168, 143, 255);
     private static readonly string[] Tabs = { "제조", "영업", "추억" };
-    private static readonly string[] RewardIds = { "reward-golden-cup", "reward-honor-sign", "reward-friend-photo" };
+    private static readonly string[] RewardIds =
+    {
+        CCafeFurnitureRules.GoldenCupId, CCafeFurnitureRules.HonorSignId, CCafeFurnitureRules.FriendPhotoId
+    };
     private static readonly string[,] Titles =
     {
         { "깔끔한 한 잔", "물길의 달인", "돌고 돌아 퐁당!", "구름 한 스푼", "메뉴 탐험가", "레시피 마스터" },
@@ -23,12 +26,6 @@ internal sealed class CCafeAchievementBoardUI
         { "최소 반사로 제조 1회", "최소 반사로 제조 20회", "3회 이상 반사로 제조", "휘핑 음료 10잔 제조", "서로 다른 음료 10종 제조", "서로 다른 음료 27종 제조" },
         { "첫 음료 서빙", "하루에 음료 10잔 서빙", "피버타임 최초 발동", "누적 음료 50잔 서빙", "누적 매출 1,000 G", "10일차 영업 완료" },
         { "특별 친구와 첫 대화", "첫 가구 설치", "첫 친구 호감도 최대", "특별 친구 8명에게 선호 음료 서빙", "악기 4종 해금 및 활성화", "특별 친구 8명 호감도 최대" }
-    };
-    private static readonly int[,] Targets =
-    {
-        { 1, 20, 3, 10, 10, 27 },
-        { 1, 10, 1, 50, 1000, 10 },
-        { 1, 1, 1, 8, 1, 8 }
     };
     private sealed class Stamp
     {
@@ -168,7 +165,7 @@ internal sealed class CCafeAchievementBoardUI
         {
             Stamp stamp = _stamps[i];
             bool done = store.IsComplete(_selected, i);
-            int target = Targets[_selected, i];
+            int target = CAchievementStore.GetTarget(_selected, i);
             long count = Math.Min(target, store.Progress(_selected, i));
             stamp.Title.text = CLocale.Translate(Titles[_selected, i]);
             stamp.Condition.text = CLocale.Translate(Conditions[_selected, i]);

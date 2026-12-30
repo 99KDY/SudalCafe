@@ -117,7 +117,7 @@ public sealed class CCafeDebugDrinkMenuUI
         if (IsOpen) return;
         SetConfirmationMode(false);
         var manager = CGameManager.Instance;
-        bool isOpeningNight = manager?.IsOpeningNight == true;
+        bool isOpeningNight = manager?.TutorialCheck(0, isDay: false) == true;
         HashSet<CDrinkSO> craftable = manager?.UsesStoryProgression == true && orders != null
             ? orders.GetCraftableMenu(_toggles.Keys) : null;
         foreach (var entry in _toggles)

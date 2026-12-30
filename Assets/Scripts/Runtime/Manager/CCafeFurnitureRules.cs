@@ -30,6 +30,9 @@ internal static class CCafeFurnitureRules
 {
     public const float Cell = .5f;
     public const string GramophoneId = "gramophone";
+    public const string GoldenCupId = "reward-golden-cup";
+    public const string HonorSignId = "reward-honor-sign";
+    public const string FriendPhotoId = "reward-friend-photo";
     public static readonly CCafeFurnitureItem[] Items =
     {
         new CCafeFurnitureItem("piano", "피아노", "Piano", 240, 3, 2, EFurnitureCategory.Instrument),
@@ -41,9 +44,9 @@ internal static class CCafeFurnitureRules
         new CCafeFurnitureItem("flower-vase", "꽃병", "FlowerVase", 80, 1, 1, EFurnitureCategory.Special),
         new CCafeFurnitureItem(GramophoneId, "축음기", "Gramophone", 220, 2, 1, EFurnitureCategory.Special),
         new CCafeFurnitureItem("yeoul-statue", "여울이 금동상", "YeoulGoldStatue", 500, 2, 2, EFurnitureCategory.Decoration),
-        new CCafeFurnitureItem("reward-golden-cup", "황금 커피잔", "GoldenCoffeeCup", 0, 1, 1, EFurnitureCategory.Decoration, true),
-        new CCafeFurnitureItem("reward-honor-sign", "명예의 간판", "HonorSign", 0, 2, 1, EFurnitureCategory.Decoration, true),
-        new CCafeFurnitureItem("reward-friend-photo", "친구들의 기념사진", "FriendsPhoto", 0, 2, 1, EFurnitureCategory.Decoration, true),
+        new CCafeFurnitureItem(GoldenCupId, "황금 커피잔", "GoldenCoffeeCup", 0, 1, 1, EFurnitureCategory.Decoration, true),
+        new CCafeFurnitureItem(HonorSignId, "명예의 간판", "HonorSign", 0, 2, 1, EFurnitureCategory.Decoration, true),
+        new CCafeFurnitureItem(FriendPhotoId, "친구들의 기념사진", "FriendsPhoto", 0, 2, 1, EFurnitureCategory.Decoration, true),
         new CCafeFurnitureItem("reward-challenge-trophy", "묘기 챔피언 트로피", "ChallengeTrophy", 0, 1, 1, EFurnitureCategory.Decoration, true)
     };
 

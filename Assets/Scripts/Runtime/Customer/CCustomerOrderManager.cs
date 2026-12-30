@@ -86,14 +86,10 @@ public class CCustomerOrderManager : MonoBehaviour
         foreach (CCustomer customer in _orders)
             if (RecoveryBreaksRecipe(customer?.CurrentOrder?.CustomerOrder)) return true;
 
-        // Day 3 also requires an Americano after the latte, even before its order appears.
-        int tutorialId = manager.TutorialDrinkId;
-        if (tutorialId >= 0)
-        {
-            foreach (CDrinkSO drink in Resources.LoadAll<CDrinkSO>("SODatas/DrinkSO"))
-                if ((drink.Id == tutorialId || (manager.IsThirdDay && manager.ServedOrders == 0
-                    && drink.Id == CGameManager.OpeningAmericanoId)) && RecoveryBreaksRecipe(drink)) return true;
-        }
+        // 아직 접수되지 않은 다음 필수 주문까지 보호한다.
+        var orders = manager.TutorialOrders;
+        for (int i = manager.ServedOrders; i < orders.Count; i++)
+            if (RecoveryBreaksRecipe(orders[i])) return true;
         return false;
     }
 
@@ -267,7 +263,7 @@ public class CCustomerOrderManager : MonoBehaviour
             {
                 CDrinkSO drink = order?.CustomerOrder;
                 if (menu.Contains(drink) && CanMakeDrink(drink)
-                    && (manager?.IsOpeningNight != true || CGameManager.IsOpeningDrink(drink))) return true;
+                    && (manager?.TutorialCheck(0, isDay: false) != true || CGameManager.IsOpeningDrink(drink))) return true;
             }
         }
 
@@ -347,7 +343,7 @@ public class CCustomerOrderManager : MonoBehaviour
 
         if (!customer.TryStartOrder(orderIndex)) return;
         CustomerDialogueData order = customer.CurrentOrder;
-        if (!tutorialOrder || (manager?.IsThirdDay != true && manager?.IsFifthDay != true))
+        if (!tutorialOrder || manager?.HasSeparateTutorialOrders != true)
             _ordersIssuedInCycle = (_ordersIssuedInCycle + 1) % (NormalOrdersPerCycle + 1);
 
         _orders[emptyIndex] = customer;

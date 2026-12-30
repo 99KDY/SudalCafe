@@ -35,6 +35,7 @@ public class CShootingManager : MonoBehaviour
     private const float SinkDuration = 0.32f;
     private const float SinkClearance = 0.03f;
     // 조준 원형 표시 및 최대 발사 속도 배율
+    private const int TutorialRailSteps = 32;
     private const int CupRingSegments = 40;
     private const float CupRingPadding = 0.075f;
     private const float CupRingHeight = 0.08f;
@@ -461,7 +462,8 @@ public class CShootingManager : MonoBehaviour
         get
         {
             CGameManager manager = CGameManager.Instance;
-            return manager != null && (manager.IsOpeningDay || manager.IsSecondDay || manager.IsThirdDay);
+            return manager != null && (manager.TutorialCheck(1, isDay: true)
+                || manager.TutorialCheck(2, isDay: true) || manager.TutorialCheck(3, isDay: true));
         }
     }
 
@@ -476,18 +478,18 @@ public class CShootingManager : MonoBehaviour
     {
         CGameManager manager = CGameManager.Instance;
         if (manager == null) return null;
-        if (manager.IsOpeningDay && drinkId == CGameManager.OpeningEspressoId) return 3;
+        if (manager.TutorialCheck(1, isDay: true) && drinkId == CGameManager.OpeningEspressoId) return 3;
 
         bool upper = IsInstalledWater(_openingWaterUpperSlot);
         bool lower = IsInstalledWater(_openingWaterLowerSlot);
         if (upper == lower) return null;
 
-        if (manager.IsThirdDay || manager.IsPreparingThirdDay)
+        if (manager.TutorialCheck(3, isDay: true) || manager.TutorialCheck(2, isDay: false))
         {
             if (drinkId == CGameManager.OpeningLatteId) return upper ? -45 : 47;
             if (drinkId == CGameManager.OpeningAmericanoId) return upper ? 47 : -45;
         }
-        if ((manager.IsSecondDay || manager.IsPreparingSecondDay) && drinkId == CGameManager.OpeningAmericanoId)
+        if ((manager.TutorialCheck(2, isDay: true) || manager.TutorialCheck(1, isDay: false)) && drinkId == CGameManager.OpeningAmericanoId)
             return upper ? 48 : -45;
 
         return null;
@@ -509,10 +511,9 @@ public class CShootingManager : MonoBehaviour
         if (FindTutorialRoute(position, drinkId, EMachineAvailable.None, null, out _, out _) > 0) return true;
 
         // 기본 위치에서 경로가 없으면 레일의 다른 출발 위치도 확인.
-        const int railSteps = 32;
-        for (int i = 0; i <= railSteps; i++)
+        for (int i = 0; i <= TutorialRailSteps; i++)
         {
-            position.z = Mathf.Lerp(_centerBounds.yMin, _centerBounds.yMax, i / (float)railSteps);
+            position.z = Mathf.Lerp(_centerBounds.yMin, _centerBounds.yMax, i / (float)TutorialRailSteps);
             if (FindTutorialRoute(position, drinkId, EMachineAvailable.None, null, out _, out _) > 0) return true;
         }
 
@@ -542,10 +543,9 @@ public class CShootingManager : MonoBehaviour
         if (allowRailMove)
         {
             Vector3 candidate = origin;
-            const int railSteps = 32;
-            for (int i = 1; i < railSteps; i++)
+            for (int i = 1; i < TutorialRailSteps; i++)
             {
-                candidate.z = Mathf.Lerp(_centerBounds.yMin, _centerBounds.yMax, i / (float)railSteps);
+                candidate.z = Mathf.Lerp(_centerBounds.yMin, _centerBounds.yMax, i / (float)TutorialRailSteps);
                 count = FindTutorialRoute(candidate, drinkId, ignoredMachine, points, out _, out _);
                 if (count == 0) continue;
 
@@ -709,7 +709,7 @@ public class CShootingManager : MonoBehaviour
     // 프레임 갱신: 컵 이동·침수, 보관대, 조준 입력을 순서대로 처리한다.
     private void Update()
     {
-        if ((CCafeRecipeBookUI.BlocksGameplayInput || CCafeFriendNotebookUI.BlocksGameplayInput || CCafeAchievementBoardUI.BlocksGameplayInput))
+        if (CCafeBusinessUI.IsBookOrBoardOpen)
         {
             if (_finishedDrinks != null && _finishedDrinks.IsDragging) CancelPointerInput();
             return;
@@ -903,7 +903,7 @@ public class CShootingManager : MonoBehaviour
     public void ResetFromUI()
     {
         if (!isActiveAndEnabled || _managingMachines || _cup == null || IsSinking
-            || CAudioSettingsUI.BlocksGameplayInput || (CCafeRecipeBookUI.BlocksGameplayInput || CCafeFriendNotebookUI.BlocksGameplayInput || CCafeAchievementBoardUI.BlocksGameplayInput)) return;
+            || CAudioSettingsUI.BlocksGameplayInput || CCafeBusinessUI.IsBookOrBoardOpen) return;
 
         if (_machinePlacementUI != null) _machinePlacementUI.Close();
         CancelPointerInput();

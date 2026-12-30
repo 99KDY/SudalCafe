@@ -229,7 +229,8 @@ public sealed partial class CCafeTheme
         var label = panel.Find("Label").GetComponent<TMP_Text>();
         bool empty = IsLocaleText(label.text, "빈자리");
         var manager = CGameManager.Instance;
-        bool tutorial = manager != null && (manager.IsOpeningDay || manager.IsSecondDay || manager.IsThirdDay);
+        bool tutorial = manager != null && (manager.TutorialCheck(1, isDay: true)
+            || manager.TutorialCheck(2, isDay: true) || manager.TutorialCheck(3, isDay: true));
         LayoutDecoration(panel, "Empty slot", empty ? (tutorial ? "CupSpace" : "TraySlot") : null, 0, 0, tutorial ?
             138 : 132, tutorial ? 93 : 81, true);
         label.maxVisibleCharacters = empty ? 0 : int.MaxValue;

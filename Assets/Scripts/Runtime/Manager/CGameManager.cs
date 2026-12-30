@@ -36,15 +36,19 @@ public class CGameManager : MonoBehaviour
     public const int OpeningAmericanoId = 3;
     public const int OpeningLatteId = 4;
     public const int OpeningConPannaId = 8;
-    public const int WhippedCreamUnlockNight = 4;
-    public const int OpeningTutorialLastDay = 5;
-    public const int FurnitureUnlockNight = 3;
-    public const int ShopUnlockNight = 5;
-    public const int ChocolateUnlockNight = 6;
-    public const int MatchaAndSteamUnlockNight = 7;
-    public const int SparklingModeUnlockNight = 8;
-    public const int IcedTeaUnlockNight = 9;
-    public const int FruitJuicerUnlockNight = 11;
+    private static CCafeProgressionSO _progression;
+    private static CCafeProgressionSO Progression
+    {
+        get
+        {
+            if (_progression == null)
+                _progression = Resources.Load<CCafeProgressionSO>(CCafeProgressionSO.ResourcePath);
+            return _progression;
+        }
+    }
+
+    public static int OpeningTutorialLastDay => Progression?.LastTutorialDay ?? int.MaxValue;
+    private static int FurnitureUnlockNight => Progression?.NightOf(ECafeUnlock.Furniture) ?? int.MaxValue;
 
     // 디버그 관련
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -52,8 +56,6 @@ public class CGameManager : MonoBehaviour
     private bool _debugUnlockAllMachines;
 #endif
 
-    // 첫날 기계
-    public const EMachineAvailable OpeningMachines = EMachineAvailable.Coffee | EMachineAvailable.Water;
     public const int ExtraMachinePrice = 100; // 기계 구매비용
     public const int MachineUpgradePrice = 50; // 기계 강화비용
     public const int MachinePurchaseLimit = 2; // 기계 갯수제한
@@ -171,11 +173,15 @@ public class CGameManager : MonoBehaviour
         || _activeTrickCafe.AllowsSpecialGuests(ActiveTrickCafeStageId);
 
     // 묘기카페 메뉴 제한
+    internal bool TryGetStageMenuLimit(string stageId, out IReadOnlyList<CDrinkSO> allowed)
+    {
+        allowed = string.IsNullOrEmpty(stageId) ? null : TrickCafe?.GetAllowedStageDrinks(stageId);
+        return allowed != null && allowed.Count > 0;
+    }
+
     internal HashSet<CDrinkSO> RestrictTrickCafeMenu(string stageId, HashSet<CDrinkSO> menu)
     {
-        if (string.IsNullOrEmpty(stageId)) return menu;
-        IReadOnlyList<CDrinkSO> allowed = TrickCafe?.GetAllowedStageDrinks(stageId);
-        if (allowed == null || allowed.Count == 0) return menu;
+        if (!TryGetStageMenuLimit(stageId, out var allowed)) return menu;
         // 현재 일차에 해금된 메뉴와 스테이지의 허용 메뉴를 교집합으로 제한한다.
         var restricted = menu != null ? new HashSet<CDrinkSO>(menu) : new HashSet<CDrinkSO>(allowed);
         restricted.IntersectWith(allowed);
@@ -232,41 +238,31 @@ public class CGameManager : MonoBehaviour
     public int AcknowledgedUnlockDay { get; private set; }
 
     // 튜토리얼 일차 및 기계 해금 조건
-    public bool IsOpeningNight => _useOpeningTutorial && CurrentDay == 0 && BusinessState == EBusinessState.Closed;
-    public bool IsOpeningDay => _useOpeningTutorial && CurrentDay == 1 && BusinessState != EBusinessState.Closed;
-    public bool IsPreparingSecondDay => _useOpeningTutorial && CurrentDay == 1 && BusinessState == EBusinessState.Closed;
-    public bool NeedsOpeningWaterSetup => IsPreparingSecondDay && !_openingWaterPlaced;
-    public bool IsPreparingThirdDay => _useOpeningTutorial && CurrentDay == 2 && BusinessState == EBusinessState.Closed;
-    public bool NeedsOpeningMilkSetup => IsPreparingThirdDay && !_openingMilkPlaced;
-    public bool IsSecondDay => _useOpeningTutorial && CurrentDay == 2 && BusinessState != EBusinessState.Closed;
-    public bool IsThirdDay => _useOpeningTutorial && CurrentDay == 3 && BusinessState != EBusinessState.Closed;
-    public bool IsPreparingFifthDay => _useOpeningTutorial && CurrentDay == WhippedCreamUnlockNight
-        && BusinessState == EBusinessState.Closed;
-    public bool IsFifthDay => _useOpeningTutorial && CurrentDay == OpeningTutorialLastDay
-        && BusinessState != EBusinessState.Closed;
+    public bool TutorialCheck(int day, bool isDay)
+    {
+        if (!_useOpeningTutorial || CurrentDay != day) return false;
+        return (BusinessState != EBusinessState.Closed) == isDay;
+    }
+
+    internal bool IsUnlockNight(ECafeUnlock unlock)
+        => _useOpeningTutorial && BusinessState == EBusinessState.Closed && UnlockFor(CurrentDay) == unlock;
+
+    public bool NeedsOpeningWaterSetup => IsUnlockNight(ECafeUnlock.Water) && !_openingWaterPlaced;
+    public bool NeedsOpeningMilkSetup => IsUnlockNight(ECafeUnlock.Milk) && !_openingMilkPlaced;
     public bool IsWaitingForTutorialServe => TutorialDrinkId >= 0;
     public bool UsesStoryProgression => _useOpeningTutorial;
     public int CompletedStoryDays => Mathf.Max(0, CurrentDay - (BusinessState == EBusinessState.Closed ? 0 : 1));
-    public bool AreUpgradesUnlocked => !_useOpeningTutorial || CompletedStoryDays >= ShopUnlockNight;
-    public bool IsWhippedCreamUnlocked => !_useOpeningTutorial || CompletedStoryDays >= WhippedCreamUnlockNight;
+    public bool AreUpgradesUnlocked => !_useOpeningTutorial || CompletedStoryDays >= Progression?.NightOf(ECafeUnlock.Shop);
+    public bool IsWhippedCreamUnlocked => !_useOpeningTutorial || CompletedStoryDays >= Progression?.NightOf(ECafeUnlock.WhippedCream);
     public EMachineAvailable AvailableMachines => GetAvailableMachines(CompletedStoryDays);
     private EMachineAvailable GetAvailableMachines(int days)
     {
         if (!_useOpeningTutorial) return _availableMachine & ~EMachineAvailable.WhippedCream;
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        if (_debugUnlockAllMachines) days = Mathf.Max(days, FruitJuicerUnlockNight);
+        if (_debugUnlockAllMachines) days = int.MaxValue;
 #endif
-        EMachineAvailable available = EMachineAvailable.Coffee;
-        if (days >= 1) available |= EMachineAvailable.Water;
-        if (days >= 2) available |= EMachineAvailable.Milk;
-        if (days >= ChocolateUnlockNight) available |= EMachineAvailable.Chocolate;
-        if (days >= MatchaAndSteamUnlockNight)
-            available |= EMachineAvailable.Matcha | EMachineAvailable.SteamedMilk;
-        if (days >= SparklingModeUnlockNight) available |= EMachineAvailable.SparklingWater | EMachineAvailable.Tea;
-        if (days >= IcedTeaUnlockNight) available |= EMachineAvailable.IcedTea;
-        if (days >= FruitJuicerUnlockNight) available |= EMachineAvailable.FruitJuicer;
-        return available;
+        return Progression?.MachinesAfter(days) ?? EMachineAvailable.None;
     }
 
     // 일차별 영업시간 계산
@@ -278,7 +274,7 @@ public class CGameManager : MonoBehaviour
 
             int lastIndex = _businessDurations.Count - 1;
             // 0일차 또는 튜토리얼 영업이 아닌 1일차는 기본 영업시간을 사용한다.
-            if (CurrentDay <= 0 || (CurrentDay == 1 && !IsOpeningDay))
+            if (CurrentDay <= 0 || (CurrentDay == 1 && !TutorialCheck(1, isDay: true)))
                 return Mathf.Max(1f, _businessDurations[lastIndex]);
 
             int dayIndex = Mathf.Min(CurrentDay - 1, lastIndex);
@@ -352,6 +348,8 @@ public class CGameManager : MonoBehaviour
     {
         if (Instance == null)
         {
+            if (_useOpeningTutorial && Progression?.IsReady != true)
+                Debug.LogError("카페 진행표 또는 필수 주문을 확인하세요.", this);
             _upgradeCatalog = Resources.Load<CCafeUpgradeCatalogSO>(CCafeUpgradeCatalogSO.ResourcePath);
             if (_upgradeCatalog == null) Debug.LogError("업그레이드 설정을 찾을 수 없습니다.", this);
             Instance = this;
@@ -377,7 +375,7 @@ public class CGameManager : MonoBehaviour
     public bool TryReadSlot(int slot, IReadOnlyList<CMachineSlot> slots, out CSaveData data)
     {
         data = null;
-        return CSaveManager.IsValidSlot(slot)
+        return (!_useOpeningTutorial || Progression?.IsReady == true) && CSaveManager.IsValidSlot(slot)
             && CSaveManager.TryLoad(CSaveManager.GetSavePath(slot), out data, false)
             && (data == null || ValidateCheckpoint(data, slots, out _));
     }
@@ -409,6 +407,7 @@ public class CGameManager : MonoBehaviour
 
     private SlotStartResult StartSlotFromPath(string path, IReadOnlyList<CMachineSlot> slots, int sceneHandle)
     {
+        if (_useOpeningTutorial && Progression?.IsReady != true) return SlotStartResult.ReadFailed;
         if (!CSaveManager.TryLoad(path, out CSaveData data)) return SlotStartResult.ReadFailed;
         Dictionary<string, MachineSaveData> machines = null;
         if (data != null && !ValidateCheckpoint(data, slots, out machines)) return SlotStartResult.ReadFailed;
@@ -457,8 +456,11 @@ public class CGameManager : MonoBehaviour
         out Dictionary<string, MachineSaveData> bySlot)
     {
         bySlot = null;
+        // 기존 v1~v6 저장은 11일차까지의 해금 확인 기록을 허용한다.
+        const int legacyUnlockLimit = 11;
+        int unlockLimit = Mathf.Max(legacyUnlockLimit, Progression?.LastUnlockNight ?? 0);
         if (data.completedDays < 0 || data.completedDays == int.MaxValue || data.balance < 0
-            || data.acknowledgedUnlockDay < 0 || data.acknowledgedUnlockDay > Mathf.Min(FruitJuicerUnlockNight, data.completedDays)
+            || data.acknowledgedUnlockDay < 0 || data.acknowledgedUnlockDay > Mathf.Min(unlockLimit, data.completedDays)
             || data.upgrades == null || data.machines == null || data.customers == null
             || data.upgrades.Count != _upgradeLevels.Length || data.machines.Count != slots.Count
             || !CCafeFurnitureRules.Validate(data.furniture))
@@ -640,9 +642,9 @@ public class CGameManager : MonoBehaviour
     // 업적 보상 가구도 보유 가구 목록에 저장하여 중복 지급을 방지한다.
     private void GrantAchievementRewards()
     {
-        if (Achievements.ManufactureComplete) GrantAchievementFurniture("reward-golden-cup");
-        if (Achievements.BusinessComplete) GrantAchievementFurniture("reward-honor-sign");
-        if (Achievements.MemoriesComplete) GrantAchievementFurniture("reward-friend-photo");
+        if (Achievements.ManufactureComplete) GrantAchievementFurniture(CCafeFurnitureRules.GoldenCupId);
+        if (Achievements.BusinessComplete) GrantAchievementFurniture(CCafeFurnitureRules.HonorSignId);
+        if (Achievements.MemoriesComplete) GrantAchievementFurniture(CCafeFurnitureRules.FriendPhotoId);
         // 도전 업적 탭 구현 시 트로피 보상을 추가할 예정.
     }
 
@@ -796,11 +798,9 @@ public class CGameManager : MonoBehaviour
 #endif
 
     // 일차별 해금 안내 및 확인
-    public static bool IsTutorialUnlockNight(int day)
-        => day == 1 || day == 2 || day == WhippedCreamUnlockNight
-            || day == ShopUnlockNight || day == ChocolateUnlockNight || day == MatchaAndSteamUnlockNight
-            || day == SparklingModeUnlockNight || day == IcedTeaUnlockNight
-            || day == FruitJuicerUnlockNight || day == FurnitureUnlockNight;
+    internal static ECafeUnlock UnlockFor(int night) => Progression?.UnlockFor(night) ?? ECafeUnlock.None;
+
+    public static bool IsTutorialUnlockNight(int day) => UnlockFor(day) != ECafeUnlock.None;
 
     public void AcknowledgeUnlock(int day)
     {
@@ -959,15 +959,35 @@ public class CGameManager : MonoBehaviour
 
     // 튜토리얼 음료, 당일 메뉴 및 설치 진행
     public static bool IsOpeningDrink(CDrinkSO drink)
-        => drink != null && (drink.Id == OpeningEspressoId || drink.Id == OpeningAmericanoId);
+    {
+        if (drink == null || Progression?.IsReady != true) return false;
+        for (int day = 1; day <= 2; day++)
+        {
+            var orders = Progression.OrdersFor(day);
+            for (int i = 0; i < orders.Count; i++)
+                if (orders[i].Id == drink.Id) return true;
+        }
+        return false;
+    }
+
+    internal bool HasSeparateTutorialOrders => _useOpeningTutorial && BusinessState != EBusinessState.Closed
+        && Progression?.HasSeparateOrders(CurrentDay) == true;
 
     public bool IsDrinkOnDailyMenu(CDrinkSO drink) => _dailyMenu == null || _dailyMenu.Contains(drink);
 
-    public int TutorialDrinkId => IsOpeningDay && ServedOrders == 0 ? OpeningEspressoId
-        : IsSecondDay && ServedOrders == 0 ? OpeningAmericanoId
-        : IsThirdDay && ServedOrders == 0 ? OpeningLatteId
-        : IsThirdDay && ServedOrders == 1 ? OpeningAmericanoId
-        : IsFifthDay && ServedOrders == 0 ? OpeningConPannaId : -1;
+    internal IReadOnlyList<CDrinkSO> TutorialOrders =>
+        _useOpeningTutorial && BusinessState != EBusinessState.Closed
+            ? Progression?.OrdersFor(CurrentDay) ?? System.Array.Empty<CDrinkSO>()
+            : System.Array.Empty<CDrinkSO>();
+
+    public int TutorialDrinkId
+    {
+        get
+        {
+            var orders = TutorialOrders;
+            return ServedOrders < orders.Count ? orders[ServedOrders].Id : -1;
+        }
+    }
 
     public void CompleteOpeningWaterPlacement()
     {
@@ -984,20 +1004,18 @@ public class CGameManager : MonoBehaviour
         bool thirdDayRecipesReady, out HashSet<CDrinkSO> nextMenu)
     {
         nextMenu = null;
-        if (BusinessState != EBusinessState.Closed || (IsPreparingThirdDay && (NeedsOpeningMilkSetup || !thirdDayRecipesReady)))
-            return false;
+        if (BusinessState != EBusinessState.Closed) return false;
+        if (_useOpeningTutorial && Progression?.IsReady != true) return false;
+        if (IsUnlockNight(ECafeUnlock.Milk) && (!_openingMilkPlaced || !thirdDayRecipesReady)) return false;
 
-        if (IsOpeningNight || IsPreparingSecondDay)
+        bool first = TutorialCheck(0, isDay: false);
+        if (first || IsUnlockNight(ECafeUnlock.Water))
         {
-            bool first = IsOpeningNight;
             if (!first && (!_openingWaterPlaced || !openingRecipesReady)) return false;
-            nextMenu = new HashSet<CDrinkSO>();
-            foreach (CDrinkSO drink in Resources.LoadAll<CDrinkSO>("SODatas/DrinkSO"))
-            {
-                if (drink.Id == OpeningEspressoId || (!first && drink.Id == OpeningAmericanoId))
-                    nextMenu.Add(drink);
-            }
-            if (nextMenu.Count != (first ? 1 : 2)) return false;
+            // 첫 두 영업은 그날까지 배운 음료만 판매한다.
+            nextMenu = new HashSet<CDrinkSO>(Progression.OrdersFor(1));
+            if (!first) nextMenu.UnionWith(Progression.OrdersFor(CurrentDay + 1));
+            if (nextMenu.Count == 0) return false;
         }
         else
         {

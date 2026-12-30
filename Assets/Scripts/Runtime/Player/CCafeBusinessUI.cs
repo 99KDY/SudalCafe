@@ -84,6 +84,9 @@ public class CCafeBusinessUI : MonoBehaviour
         && isActiveAndEnabled && _otter != null && _otter.CanControlHallCamera
         && _hallSticks != null && _hallSticks.activeInHierarchy;
 
+    internal static bool IsBookOrBoardOpen => CCafeRecipeBookUI.BlocksGameplayInput
+        || CCafeFriendNotebookUI.BlocksGameplayInput || CCafeAchievementBoardUI.BlocksGameplayInput;
+
     public Vector2 MoveStick => _floatingMoveStick?.Read(CanUseHallStick) ?? Vector2.zero;
 
     // The camera must reserve the entire movement half, even while the stick is hidden.
@@ -114,8 +117,10 @@ public class CCafeBusinessUI : MonoBehaviour
         Upgrades = new CCafeUpgradeUI(overlayRoot, _progressText.font, otter.CloseUpgradeMenu);
         RecipeBook = new CCafeRecipeBookUI(overlayRoot, _progressText.font, otter.CloseRecipeBook);
         CreateRecipeBookButton(overlayRoot, otter);
-        CreateFriendNotebookButton(overlayRoot, otter);
-        CreateAchievementBoardButton(overlayRoot, otter);
+        _friendNotebookButton = CreateBookEntry(overlayRoot, "Open Friend Notebook", "Friend Notebook Entry Label",
+            CLocale.Get("ui.business.friend_notebook", "친구 노트"), otter.TryOpenFriendNotebook);
+        _achievementBoardButton = CreateBookEntry(overlayRoot, "Open Achievement Board", "Achievement Board Entry Label",
+            CLocale.Get("ui.business.caf_stamp_board", "카페 도장판"), otter.TryOpenAchievementBoard);
         if (otter.SupportsFurnitureAndDialogue)
         {
             Furniture = new CCafeFurniturePlacement(otter, otter.FurnitureHallCamera, overlayRoot, _progressText.font);
@@ -258,52 +263,30 @@ public class CCafeBusinessUI : MonoBehaviour
         CCafeSecondaryButton.ApplyLabel(label);
     }
 
-    private void CreateFriendNotebookButton(RectTransform parent, CCafeOtter otter)
+    private Button CreateBookEntry(RectTransform parent, string name, string labelName, string text,
+        UnityEngine.Events.UnityAction onClick)
     {
-        var background = new GameObject("Open Friend Notebook", typeof(Image)).GetComponent<Image>();
+        var background = new GameObject(name, typeof(Image)).GetComponent<Image>();
         RectTransform rect = background.rectTransform;
         rect.SetParent(parent, false);
         rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.one;
         rect.sizeDelta = CCafeSecondaryButton.Size;
         background.sprite = Resources.Load<Sprite>("Images/CafeUI/Button");
         background.color = Color.white;
-        _friendNotebookButton = background.gameObject.AddComponent<Button>();
-        _friendNotebookButton.targetGraphic = background;
-        _friendNotebookButton.onClick.AddListener(otter.TryOpenFriendNotebook);
-        var label = new GameObject("Friend Notebook Entry Label", typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
+        Button button = background.gameObject.AddComponent<Button>();
+        button.targetGraphic = background;
+        button.onClick.AddListener(onClick);
+        var label = new GameObject(labelName, typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
         label.rectTransform.SetParent(rect, false);
         label.rectTransform.anchorMin = Vector2.zero;
         label.rectTransform.anchorMax = Vector2.one;
         label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
         label.font = _progressText.font;
-        label.text = CLocale.Get("ui.business.friend_notebook", "친구 노트");
+        label.text = text;
         label.raycastTarget = false;
         CCafeSecondaryButton.ApplyLabel(label);
         background.gameObject.SetActive(false);
-    }
-
-    private void CreateAchievementBoardButton(RectTransform parent, CCafeOtter otter)
-    {
-        var background = new GameObject("Open Achievement Board", typeof(Image)).GetComponent<Image>();
-        RectTransform rect = background.rectTransform;
-        rect.SetParent(parent, false);
-        rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.one;
-        rect.sizeDelta = CCafeSecondaryButton.Size;
-        background.sprite = Resources.Load<Sprite>("Images/CafeUI/Button");
-        background.color = Color.white;
-        _achievementBoardButton = background.gameObject.AddComponent<Button>();
-        _achievementBoardButton.targetGraphic = background;
-        _achievementBoardButton.onClick.AddListener(otter.TryOpenAchievementBoard);
-        var label = new GameObject("Achievement Board Entry Label", typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
-        label.rectTransform.SetParent(rect, false);
-        label.rectTransform.anchorMin = Vector2.zero;
-        label.rectTransform.anchorMax = Vector2.one;
-        label.rectTransform.offsetMin = label.rectTransform.offsetMax = Vector2.zero;
-        label.font = _progressText.font;
-        label.text = CLocale.Get("ui.business.caf_stamp_board", "카페 도장판");
-        label.raycastTarget = false;
-        CCafeSecondaryButton.ApplyLabel(label);
-        background.gameObject.SetActive(false);
+        return button;
     }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
@@ -345,7 +328,7 @@ public class CCafeBusinessUI : MonoBehaviour
     {
         CGameManager manager = CGameManager.Instance;
         if (!Debug.isDebugBuild || manager == null || manager.BusinessState != EBusinessState.Open
-            || CCafeRecipeBookUI.BlocksGameplayInput || CCafeFriendNotebookUI.BlocksGameplayInput || CCafeAchievementBoardUI.BlocksGameplayInput) return;
+            || IsBookOrBoardOpen) return;
 
         // 디버그로 영업을 끝낼 때 날아가는 컵과 담긴 재료를 초기화
         shooting.ResetFromUI();
@@ -366,7 +349,7 @@ public class CCafeBusinessUI : MonoBehaviour
             ? Furniture?.ShopHintTarget : null;
         if (_tutorialPointer.TryShowFurnitureShopHint(furnitureShop)) return;
 
-        if (clear && manager?.IsOpeningNight == true && _otter.CanControlHallCamera)
+        if (clear && manager?.TutorialCheck(0, isDay: false) == true && _otter.CanControlHallCamera)
         {
             bool mobile = UnityEngine.Device.Application.isMobilePlatform;
             bool hasCharacter = _otter.TryGetHallCharacterScreenPoint(out Vector2 characterScreen);
@@ -393,7 +376,8 @@ public class CCafeBusinessUI : MonoBehaviour
             if (_otter.CanInstallMachines && (manager.NeedsOpeningWaterSetup || manager.NeedsOpeningMilkSetup)
                 && _installationButton.isActiveAndEnabled)
                 buttonHint = (RectTransform)_installationButton.transform;
-            else if ((manager.IsOpeningNight || manager.IsPreparingSecondDay || manager.IsPreparingThirdDay)
+            else if ((manager.TutorialCheck(0, isDay: false)
+                || manager.IsUnlockNight(ECafeUnlock.Water) || manager.IsUnlockNight(ECafeUnlock.Milk))
                 && _startButton.isActiveAndEnabled && _startButton.interactable)
                 buttonHint = (RectTransform)_startButton.transform;
         }
@@ -403,7 +387,7 @@ public class CCafeBusinessUI : MonoBehaviour
     }
 
     private bool IsShowingFirstPoolGuide(CGameManager manager)
-        => manager != null && manager.IsOpeningDay && manager.IsWaitingForTutorialServe
+        => manager != null && manager.TutorialCheck(1, isDay: true) && manager.IsWaitingForTutorialServe
             && _otter != null && _otter.IsWalkingDuringBusiness;
 
     private void Refresh()
@@ -630,9 +614,7 @@ public class CCafeBusinessUI : MonoBehaviour
             if (_installationLabel.text != caption) _installationLabel.text = caption;
         }
 
-        _startButton.interactable = (!manager.IsPreparingSecondDay || _otter.CanStartSecondDay)
-            && (!manager.IsPreparingThirdDay || _otter.CanStartThirdDay)
-            && (!manager.IsPreparingFifthDay || _otter.CanStartFifthDay);
+        _startButton.interactable = _otter.IsTutorialReady(manager);
     }
 
     private void StyleStartButton()
@@ -780,14 +762,18 @@ public class CCafeBusinessUI : MonoBehaviour
     {
         bool closing = manager.IsClosing;
         bool waiting = manager.IsWaitingForTutorialServe;
-        int closingSecond = closing && (manager.IsOpeningDay || manager.IsSecondDay) ? Mathf.CeilToInt(manager.BusinessTimeLeft) : -1;
+        int closingSecond = closing && (manager.TutorialCheck(1, isDay: true) || manager.TutorialCheck(2, isDay: true))
+            ? Mathf.CeilToInt(manager.BusinessTimeLeft) : -1;
         bool closingChanged = _displayedClosing != closing;
         if (closingChanged || _displayedWaitingForTutorialServe != waiting || _displayedClosingSecond != closingSecond)
         {
             _displayedClosing = closing;
             _displayedWaitingForTutorialServe = waiting;
             _displayedClosingSecond = closingSecond;
-            if (waiting) _clockText.text = (manager.IsThirdDay || manager.IsFifthDay) ? CLocale.Get("ui.business.waiting_for_tutorial_serving", "튜토리얼 서빙 대기") : CLocale.Get("ui.business.waiting_for_first_drink", "첫 서빙 대기");
+            if (waiting)
+                _clockText.text = manager.HasSeparateTutorialOrders
+                    ? CLocale.Get("ui.business.waiting_for_tutorial_serving", "튜토리얼 서빙 대기")
+                    : CLocale.Get("ui.business.waiting_for_first_drink", "첫 서빙 대기");
             else if (closingSecond >= 0) _clockText.SetText(CLocale.Get("ui.business.closing_in_0_s", "정리 {0}초"), closingSecond);
             else _clockText.text = closing ? CLocale.Get("ui.business.closing_up", "마감 정리") : CLocale.Get("ui.business.open", "영업 중");
         }

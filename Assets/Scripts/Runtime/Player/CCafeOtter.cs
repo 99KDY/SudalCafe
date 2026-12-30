@@ -132,7 +132,7 @@ public class CCafeOtter : MonoBehaviour
     public bool IsPreparingWater => IsInstallingMachines && CGameManager.Instance?.NeedsOpeningWaterSetup == true;
     public bool IsPreparingMilk => IsInstallingMachines && CGameManager.Instance?.NeedsOpeningMilkSetup == true;
     public bool CanInstallMachines => _mode == EMode.Hall && _shooting.HasMachinePlacement
-        && CGameManager.Instance != null && !CGameManager.Instance.IsOpeningNight;
+        && CGameManager.Instance != null && !CGameManager.Instance.TutorialCheck(0, isDay: false);
     public bool IsHallModalOpen => IsInstallingMachines || IsBusinessMenuOpen
         || _businessUI?.Upgrades?.IsOpen == true || _businessUI?.IsStoryUnlockPending == true
         || _businessUI?.RecipeBook?.IsOpen == true || _businessUI?.Furniture?.IsOpen == true
@@ -451,8 +451,7 @@ public class CCafeOtter : MonoBehaviour
             {
                 if (UnityEngine.Device.Application.isMobilePlatform)
                 {
-                    Vector2 move = _businessUI.MoveStick;
-                    MoveInHall(move, move.sqrMagnitude >= .85f * .85f);
+                    MoveWithStick();
                 }
                 else if (Keyboard.current != null) MoveInHall(Keyboard.current);
                 _businessUI.Furniture.UpdateDirectPlacement();
@@ -504,8 +503,7 @@ public class CCafeOtter : MonoBehaviour
             if (pressedF && CanStartManufacturing) TryStartManufacturing();
             else if (mobile && _businessUI != null)
             {
-                Vector2 move = _businessUI.MoveStick;
-                MoveInHall(move, move.sqrMagnitude >= 0.85f * 0.85f);
+                MoveWithStick();
             }
             else if (keys != null) MoveInHall(keys);
             return;
@@ -547,8 +545,7 @@ public class CCafeOtter : MonoBehaviour
 
             if (mobile && _businessUI != null)
             {
-                Vector2 move = _businessUI.MoveStick;
-                MoveInHall(move, move.sqrMagnitude >= 0.85f * 0.85f);
+                MoveWithStick();
             }
             else if (keys != null)
             {
@@ -709,13 +706,20 @@ public class CCafeOtter : MonoBehaviour
     }
 #endif
 
+    // 튜토리얼 영업 준비
+    internal bool IsTutorialReady(CGameManager manager)
+    {
+        if (manager.IsUnlockNight(ECafeUnlock.Water)) return CanStartSecondDay;
+        if (manager.IsUnlockNight(ECafeUnlock.Milk)) return CanStartThirdDay;
+        if (manager.IsUnlockNight(ECafeUnlock.WhippedCream)) return CanStartFifthDay;
+        return true;
+    }
+
     public void TryStartBusiness()
     {
         CGameManager manager = CGameManager.Instance;
         if (IsHallModalOpen || !CanStartBusiness(manager)
-            || (manager.IsPreparingSecondDay && !CanStartSecondDay)
-            || (manager.IsPreparingThirdDay && !CanStartThirdDay)
-            || (manager.IsPreparingFifthDay && !CanStartFifthDay)) return;
+            || !IsTutorialReady(manager)) return;
 
         SetMotion(EMotion.Idle);
         _businessUI?.OpenMenu();
@@ -835,9 +839,7 @@ public class CCafeOtter : MonoBehaviour
         CGameManager manager = CGameManager.Instance;
         if (!CanStartBusiness(manager) || _businessUI?.Menu?.IsOpen != true) return;
 
-        if ((manager.IsPreparingSecondDay && !CanStartSecondDay)
-            || (manager.IsPreparingThirdDay && !CanStartThirdDay)
-            || (manager.IsPreparingFifthDay && !CanStartFifthDay)) return;
+        if (!IsTutorialReady(manager)) return;
 
         string stageId = _businessUI.Menu.SelectedStageId;
         if (!manager.CanSelectTrickCafeStage(stageId))
@@ -848,14 +850,11 @@ public class CCafeOtter : MonoBehaviour
         }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        if (manager.NeedsDebugMenuSelection && !_businessUI.Menu.IsDebugSelectionOpen)
+        if (manager.NeedsDebugMenuSelection && !_businessUI.Menu.IsDebugSelectionOpen
+            && !manager.TryGetStageMenuLimit(stageId, out _))
         {
-            var allowed = stageId == null ? null : manager.TrickCafe?.GetAllowedStageDrinks(stageId);
-            if (allowed == null || allowed.Count == 0)
-            {
-                _businessUI.Menu.BeginDebugSelection(_workUI.GetComponentInChildren<CCustomerOrderManager>(true));
-                return;
-            }
+            _businessUI.Menu.BeginDebugSelection(_workUI.GetComponentInChildren<CCustomerOrderManager>(true));
+            return;
         }
 #endif
 
@@ -945,8 +944,9 @@ public class CCafeOtter : MonoBehaviour
             _customerOrders?.SpawnResidentGuests();
             _workUI.SetActive(true);
             _shooting.ResetOpeningLaunchPosition();
-            if (manager.CurrentDay == 2) _shooting.SetTutorialLaunchPosition(_americanoLaunchPosition);
-            else if (manager.CurrentDay == 5) _shooting.SetTutorialLaunchPosition(_conPannaLaunchPosition);
+            var previousUnlock = CGameManager.UnlockFor(manager.CompletedStoryDays);
+            if (previousUnlock == ECafeUnlock.Water) _shooting.SetTutorialLaunchPosition(_americanoLaunchPosition);
+            else if (previousUnlock == ECafeUnlock.WhippedCream) _shooting.SetTutorialLaunchPosition(_conPannaLaunchPosition);
             CSoundManager.Instance?.PlayBGM(EBackgroundSound.CafeOpen);
             _businessUI?.Menu?.FinishSelection(true);
         }
@@ -1125,13 +1125,20 @@ public class CCafeOtter : MonoBehaviour
         if (_useBusinessCycle && changeMusic) CSoundManager.Instance?.PlayBGM(EBackgroundSound.CafeClosed);
         SetWorkView(false);
         CGameManager manager = CGameManager.Instance;
-        CanStartSecondDay = manager?.IsPreparingSecondDay == true && !manager.NeedsOpeningWaterSetup
+        CanStartSecondDay = manager?.IsUnlockNight(ECafeUnlock.Water) == true && !manager.NeedsOpeningWaterSetup
             && _shooting.TryGetAmericanoLaunchPosition(out _americanoLaunchPosition);
-        CanStartThirdDay = manager?.IsPreparingThirdDay == true && !manager.NeedsOpeningMilkSetup
+        CanStartThirdDay = manager?.IsUnlockNight(ECafeUnlock.Milk) == true && !manager.NeedsOpeningMilkSetup
             && _shooting.CanMakeThirdDayTutorialDrinks();
-        CanStartFifthDay = manager?.IsPreparingFifthDay == true
+        CanStartFifthDay = manager?.IsUnlockNight(ECafeUnlock.WhippedCream) == true
             && _shooting.TryGetEspressoLaunchPosition(out _conPannaLaunchPosition);
         SetMotion(EMotion.Idle);
+    }
+
+    private void MoveWithStick()
+    {
+        const float runThreshold = .85f;
+        Vector2 move = _businessUI.MoveStick;
+        MoveInHall(move, move.sqrMagnitude >= runThreshold * runThreshold);
     }
 
     private void MoveInHall(Keyboard keys)

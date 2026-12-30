@@ -139,23 +139,43 @@ internal sealed class CAchievementStore
         Evaluate();
     }
 
+    // 업적 판정과 도장판의 공통 목표
+    private const int MinimumBounceTarget = 20;
+    private const int BounceTarget = 3;
+    private const int WhippedTarget = 10;
+    private const int DrinkTarget = 10;
+    private const int AllDrinksTarget = 27;
+    private const int DailyServeTarget = 10;
+    private const int TotalServeTarget = 50;
+    private const int RevenueTarget = 1000;
+    private const int CloseTarget = 10;
+    private const int FriendsTarget = 8;
+    private static readonly int[,] Targets =
+    {
+        { 1, MinimumBounceTarget, BounceTarget, WhippedTarget, DrinkTarget, AllDrinksTarget },
+        { 1, DailyServeTarget, 1, TotalServeTarget, RevenueTarget, CloseTarget },
+        { 1, 1, 1, FriendsTarget, 1, FriendsTarget }
+    };
+
+    internal static int GetTarget(int category, int index) => Targets[category, index];
+
     private void Evaluate()
     {
         if (_data.minimumBounceCount >= 1) _data.manufacture |= EManufactureAchievement.FirstMinimumBounce;
-        if (_data.minimumBounceCount >= 20) _data.manufacture |= EManufactureAchievement.MinimumBounce20;
-        if (_data.highestBounce >= 3) _data.manufacture |= EManufactureAchievement.ThreeBounces;
-        if (_data.whippedCount >= 10) _data.manufacture |= EManufactureAchievement.Whipped10;
-        if (_drinks.Count >= 10) _data.manufacture |= EManufactureAchievement.Drinks10;
+        if (_data.minimumBounceCount >= MinimumBounceTarget) _data.manufacture |= EManufactureAchievement.MinimumBounce20;
+        if (_data.highestBounce >= BounceTarget) _data.manufacture |= EManufactureAchievement.ThreeBounces;
+        if (_data.whippedCount >= WhippedTarget) _data.manufacture |= EManufactureAchievement.Whipped10;
+        if (_drinks.Count >= DrinkTarget) _data.manufacture |= EManufactureAchievement.Drinks10;
         // The initial catalog has 27 recipes. Keep the achieved bit if the catalog expands.
-        if (_drinks.Count >= 27) _data.manufacture |= EManufactureAchievement.Drinks27;
+        if (_drinks.Count >= AllDrinksTarget) _data.manufacture |= EManufactureAchievement.Drinks27;
         if (_data.totalServed >= 1) _data.business |= EBusinessAchievement.FirstServe;
-        if (_data.bestDayServed >= 10) _data.business |= EBusinessAchievement.Daily10;
-        if (_data.totalServed >= 50) _data.business |= EBusinessAchievement.Serve50;
-        if (_data.totalRevenue >= 1000) _data.business |= EBusinessAchievement.Revenue1000;
-        if (_closedDays >= 10) _data.business |= EBusinessAchievement.Close10;
+        if (_data.bestDayServed >= DailyServeTarget) _data.business |= EBusinessAchievement.Daily10;
+        if (_data.totalServed >= TotalServeTarget) _data.business |= EBusinessAchievement.Serve50;
+        if (_data.totalRevenue >= RevenueTarget) _data.business |= EBusinessAchievement.Revenue1000;
+        if (_closedDays >= CloseTarget) _data.business |= EBusinessAchievement.Close10;
         if (_maxAffinityFriends >= 1) _data.memories |= EMemoryAchievement.FirstMaxAffinity;
-        if (_favoriteDrinkFriends >= 8) _data.memories |= EMemoryAchievement.AllFavoriteDrinks;
-        if (_maxAffinityFriends >= 8) _data.memories |= EMemoryAchievement.AllMaxAffinity;
+        if (_favoriteDrinkFriends >= FriendsTarget) _data.memories |= EMemoryAchievement.AllFavoriteDrinks;
+        if (_maxAffinityFriends >= FriendsTarget) _data.memories |= EMemoryAchievement.AllMaxAffinity;
         Revision++;
     }
 
