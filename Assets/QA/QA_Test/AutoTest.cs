@@ -331,6 +331,59 @@ namespace SudalCafeQA
             Assert.AreEqual(text, Run(guest, "GetOrderSpeech", matches[0]), "¡÷πÆ ¥ÎªÁ");
         }
 
+        [TestCase("Stage04_Portal", "portal_04", "Portal", 3)]
+        [TestCase("Stage05_RecipeBomb", "recipe_bomb_05", "Bomb", 1)]
+        public void π¶±‚ƒ´∆‰_√ﬂ∞°_Ω∫≈◊¿Ã¡ˆ_º≥¡§(string file, string id, string kind, int uses)
+        {
+            var stage = Asset(Root + "TrickCafeStageSO/" + file + ".asset");
+            Assert.AreEqual(id, Prop(stage, "StageId"));
+            Assert.AreEqual(true, Prop(stage, "IsReady"));
+            Assert.AreEqual(10, Prop(stage, "RequiredServings"));
+            Assert.IsNotEmpty((string)Prop(stage, "FallbackName"));
+            Assert.IsNotEmpty((string)Prop(stage, "GimmickDescription"));
+            var required = ((IEnumerable)Prop(stage, "RequiredStageIds")).Cast<string>().ToArray();
+            CollectionAssert.AreEqual(kind == "Portal" ? new[] { "reflection_block_01" } : new string[0], required);
+            var placement = ((IEnumerable)Prop(stage, "Placements")).Cast<object>().Single();
+            Assert.AreEqual(uses, Prop(placement, "Durability"));
+            Assert.AreEqual(false, Prop(placement, "InfiniteDurability"));
+            var prefab = (Component)Prop(placement, "Prefab");
+            Assert.IsTrue(prefab != null);
+            Assert.AreEqual(kind, Prop(prefab, "Kind").ToString());
+            if (kind == "Bomb") Assert.AreEqual(true, Run(prefab, "Valid", uses));
+            if (kind == "Portal")
+            {
+                Assert.AreEqual(true, Prop(prefab, "HasExitMarker"));
+                Assert.AreNotEqual(Prop(placement, "LocalXZ"), Prop(placement, "ExitLocalXZ"));
+            }
+        }
+
+        [TestCase(5, "3", "true", 3.5f)]
+        [TestCase(5, "3", "false", 3f)]
+        [TestCase(5, "3", "", 3f)]
+        [TestCase(6, "3.5", "true", 3.5f)]
+        public void ¿˙¿Â_»£∞®µµ_π›ƒ≠_∫Ø»Ø(int version, string affinity, string half, float expected)
+        {
+            var path = System.IO.Path.GetTempFileName();
+            try
+            {
+                string flag = half == "" ? "" : @",""affinityHalf"":" + half;
+                System.IO.File.WriteAllText(path, @"{""version"":" + version + @",""completedDays"":3,""balance"":80,
+                    ""upgrades"":{},""waterPlaced"":true,""milkPlaced"":true,""acknowledgedUnlockDay"":3,
+                    ""machines"":[],""storedMachines"":[],""customers"":[{""customerId"":58,""firstDialogueSeen"":false,
+                    ""affinity"":" + affinity + flag + "}]}");
+                object[] args = { path, null, false };
+                Assert.AreEqual(true, Run(Runtime("CSaveManager"), "TryLoad", args));
+                var save = args[1];
+                Assert.AreEqual(6, Member(save.GetType(), "version").GetValue(save));
+                var customers = (IList)Member(save.GetType(), "customers").GetValue(save);
+                Assert.AreEqual(1, customers.Count);
+                var guest = customers[0];
+                Assert.AreEqual(58, Member(guest.GetType(), "customerId").GetValue(guest));
+                Assert.AreEqual(expected, Member(guest.GetType(), "affinity").GetValue(guest));
+            }
+            finally { System.IO.File.Delete(path); }
+        }
+
         [TestCase(11, "piano", 15, 4, TestName = "TC_388_º“¥„_¥‹∞Ò¡∂∞«")]
         [TestCase(12, "bookshelf", 10, 1, TestName = "TC_389_∫∏∏Æ_¥‹∞Ò¡∂∞«")]
         [TestCase(13, "gramophone", 20, 3, TestName = "TC_390_»£µŒ_¥‹∞Ò¡∂∞«")]
@@ -338,7 +391,7 @@ namespace SudalCafeQA
         [TestCase(15, "saxophone", 25, 7, TestName = "TC_392_¥√∫Ω_¥‹∞Ò¡∂∞«")]
         [TestCase(16, "flower-vase", 15, 2, TestName = "TC_393_∏˘±€_¥‹∞Ò¡∂∞«")]
         [TestCase(17, "violin", 20, 5, TestName = "TC_394_≥Î¿ª_¥‹∞Ò¡∂∞«")]
-        [TestCase(18, "chess-table", 30, 0, TestName = "TC_395_π„≈Á_¥‹∞Ò¡∂∞«")]
+        [TestCase(18, "chess-table", 30, 8, TestName = "TC_395_π„≈Á_¥‹∞Ò¡∂∞«")]
         public void ¥‹∞Òº≥¡§(int i, string furniture, int target, int unlock)
         {
             var guest = Guest(i);

@@ -332,7 +332,7 @@ public partial class MobileAutoTest
 
         Obj[] stages=null;
         Obj[] Stages()=>stages??(stages=Resources.LoadAll("SODatas/TrickCafeStageSO",Game("CTrickCafeStageSO")));
-        string[] keys={"cafe_core_01","cream_day_02","reflection_block_01"};
+        string[] keys={"cafe_core_01","cream_day_02","reflection_block_01","portal_04","recipe_bomb_05"};
         Obj Stage(int i)=>Stages().Single(x=>(string)Get(x,"StageId")==keys[i]);
         Probe(277,()=>Enumerable.Range(0,3).All(i=>Yes(Stage(i),"IsReady") && Int(Stage(i),"RequiredServings")==10
             && (Sprite)Get(Stage(i),"Icon") && (Sprite)Get(Stage(i),"Preview")),"묘기카페 3종 ID·준비·목표 10잔·이미지");
@@ -354,6 +354,43 @@ public partial class MobileAutoTest
                 && Try(progress,"IsCleared",keys[0]) && !Try(progress,"IsCleared",keys[1])
                 && Items(progress,"clearedStageIds").Count()==1;
         },"독립 진행 데이터에서 공백·중복 클리어 거부");
+        // 신규 스테이지 SO만 검증한다. 메인 씬에서의 선택·플레이는 별도 검사 대상이다.
+        bool StageData(int i,params string[] required)=>Yes(Stage(i),"IsReady") && Int(Stage(i),"RequiredServings")==10
+            && !string.IsNullOrWhiteSpace((string)Get(Stage(i),"FallbackName"))
+            && !string.IsNullOrWhiteSpace((string)Get(Stage(i),"GimmickDescription"))
+            && Items(Stage(i),"RequiredStageIds").Cast<string>().SequenceEqual(required);
+        Probe(291,()=>StageData(3,keys[2]) && (Sprite)Get(Stage(3),"Icon") && (Sprite)Get(Stage(3),"Preview"),
+            "포털 데이터 10잔·반사 블록 선행·이미지 연결");
+        Probe(292,()=>{
+            var p=Items(Stage(3),"Placements").Single();
+            var portal=(Component)Get(p,"Prefab");
+            return portal && Yes(portal,"IsPortal") && Yes(portal,"HasExitMarker")
+                && (Vector2)Get(p,"LocalXZ")!=(Vector2)Get(p,"ExitLocalXZ")
+                && Int(p,"Durability")==3 && !Yes(p,"InfiniteDurability");
+        },"포털 입구와 출구 분리·출구 연결·3회 제한");
+        Probe(293,()=>StageData(4),"레시피 폭탄 데이터 10잔·선행 제한 없음·설명");
+        Probe(294,()=>{
+            var p=Items(Stage(4),"Placements").Single();
+            var bomb=(Component)Get(p,"Prefab");
+            return bomb && Get(bomb,"Kind").ToString()=="Bomb" && Try(bomb,"Valid",Int(p,"Durability"))
+                && Int(p,"Durability")==1 && !Yes(p,"InfiniteDurability");
+        },"레시피 폭탄 본체 연결·1회 제한");
+        Probe(295,()=>{
+            string path=System.IO.Path.Combine(Application.temporaryCachePath,"qa-v5-"+Guid.NewGuid().ToString("N")+".json");
+            try
+            {
+                System.IO.File.WriteAllText(path,@"{""version"":5,""completedDays"":3,""balance"":80,""upgrades"":{},
+                    ""waterPlaced"":true,""milkPlaced"":true,""acknowledgedUnlockDay"":3,""machines"":[],""storedMachines"":[],
+                    ""customers"":[{""customerId"":58,""firstDialogueSeen"":false,""affinity"":3,""affinityHalf"":true},
+                    {""customerId"":51,""firstDialogueSeen"":false,""affinity"":2,""affinityHalf"":false}]}");
+                var data=ReadSave(path);
+                var customers=Items(data,"customers").ToArray();
+                return Int(data,"version")==6 && customers.Length==2
+                    && (float)Get(customers.Single(x=>Int(x,"customerId")==58),"affinity")==3.5f
+                    && (float)Get(customers.Single(x=>Int(x,"customerId")==51),"affinity")==2f;
+            }
+            finally { System.IO.File.Delete(path); }
+        },"임시 v5 저장을 v6으로 변환할 때 반 칸·정수 호감도 보존");
         Probe(286,()=>new[]{Vector2.right,Vector2.up,new Vector2(-3,4)}.All(v=>
             (Vector2)Call(Game("TrickCafePathSolver"),"ReflectMirror",v)==-v.normalized),"거울 수평·수직·대각선 역반사");
         Probe(287,()=>{
