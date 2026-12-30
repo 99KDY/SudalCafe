@@ -191,7 +191,8 @@ public sealed class CCafeMenuUI
     public void FinishSelection(bool accepted)
     {
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        if (IsDebugSelectionOpen) _debugDrinkMenu.FinishSelection(accepted);
+        // 전환 중 부모 UI가 꺼져 있어도 선택 상태를 정리한다.
+        _debugDrinkMenu?.FinishSelection(accepted);
 #endif
         SelectedStageId = null;
         _previewStageId = null;

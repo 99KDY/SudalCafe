@@ -144,9 +144,6 @@ public class CGameManager : MonoBehaviour
         get
         {
             if (!UsesStoryProgression) return true;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-            if (IsDebugDayTwelveMode) return true;
-#endif
             return CompletedStoryDays >= OpeningTutorialLastDay
                 && IsFriendContentUnlocked(EFriendUnlockContent.TrickCafe);
         }
@@ -776,6 +773,8 @@ public class CGameManager : MonoBehaviour
     // 디버그용 12일차 건너뛰기
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
     internal bool IsDebugDayTwelveMode => _debugUnlockAllMachines;
+    // 12일차 건너뛰기 직후 첫 영업만 메뉴를 선택한다.
+    internal bool NeedsDebugMenuSelection => IsDebugDayTwelveMode && CurrentDay == DebugDayTwelveNight;
 
     internal bool CanSkipTutorialForDebug =>
         UsesStoryProgression && BusinessState == EBusinessState.Closed && CurrentDay < DebugDayTwelveNight;

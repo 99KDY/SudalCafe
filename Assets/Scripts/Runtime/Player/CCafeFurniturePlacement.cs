@@ -35,6 +35,7 @@ internal sealed class CCafeFurniturePlacement
     private readonly HashSet<Vector2Int> _fixedCells = new HashSet<Vector2Int>();
     private readonly Canvas _canvas;
     private Mesh _floorMesh;
+    private Transform _selectionGuide;
     private float _zoom = 1f;
     private Vector2 _viewCenter;
     private bool _pressed, _dragged, _pinching, _touchSequence;
@@ -46,7 +47,7 @@ internal sealed class CCafeFurniturePlacement
     private GameObject _ghost, _hiddenOriginal;
     private Collider[] _fixtures = System.Array.Empty<Collider>();
     private bool _perspectivePreview, _previewPoseDirty;
-    private bool _directPlacement;
+    private bool _directPlacementSession;
     private readonly GameObject _rotateKey, _placeKey;
     private Material _ghostMaterial;
     private Texture2D _shortcutTexture;
@@ -56,7 +57,8 @@ internal sealed class CCafeFurniturePlacement
     private bool? _lastDirectValid;
     private Vector2Int _lastDirectCell;
     private int _lastDirectRotation = -1;
-    internal bool IsDirectPlacement => _directPlacement && _editing != null;
+    // 직접 설치 세션과 현재 카메라 시점을 구분한다.
+    internal bool IsDirectPlacement => _directPlacementSession && _overview == null && _editing != null;
     private float _previewYaw, _previewZoom = 1f, _previewAspect;
     private float _pressTime, _lastPreviewTapTime = float.NegativeInfinity;
     private Vector2 _lastPreviewTap;
@@ -181,9 +183,9 @@ internal sealed class CCafeFurniturePlacement
         if (Keyboard.current?.escapeKey.wasPressedThisFrame == true && TryGoBack()) return;
         if (_editing == null) return;
         if (Keyboard.current?.rKey.wasPressedThisFrame == true) Rotate();
-        if (_directPlacement)
+        if (IsDirectPlacement)
         {
-            if (Keyboard.current?.fKey.wasPressedThisFrame == true && IsValid()) Commit();
+            if (Keyboard.current?.fKey.wasPressedThisFrame == true) Commit();
             return;
         }
         if (HandleTouch()) return;
@@ -377,22 +379,29 @@ internal sealed class CCafeFurniturePlacement
 
     private void ToggleView()
     {
-        if (_directPlacement)
+        if (_directPlacementSession)
         {
-            CCafeFurnitureItem item = _editing;
-            CFurnitureSaveData position = _position;
-            EndWorld();
-            BeginWorld(item, false);
-            if (_position != null && position != null)
+            // 가구, 배치 데이터, 가이드는 유지하고 카메라만 전환한다.
+            if (IsDirectPlacement)
             {
-                _position.x = position.x;
-                _position.z = position.z;
-                _position.rotation = position.rotation;
-                Vector3 center = CCafeFurnitureRules.Position(item, _position);
+                _otter.SetFurnitureHud(false);
+                EnterOverview();
+                Vector3 center = CCafeFurnitureRules.Position(_editing, _position);
                 _viewCenter = new Vector2(center.x, center.z);
                 UpdateCamera();
+                _viewLabel.text = CLocale.Translate("직접 설치");
+                SetShortcutVisible(false);
                 Preview();
             }
+            else
+            {
+                ExitOverview();
+                _viewLabel.text = CLocale.Translate("탑뷰 배치");
+                SetShortcutVisible(true);
+                _lastDirectValid = null;
+                UpdateDirectPlacement();
+            }
+            _pressed = _dragged = _pinching = _touchSequence = false;
             return;
         }
         if (_overview == null || _editing == null || _position == null) return;
@@ -640,9 +649,8 @@ internal sealed class CCafeFurniturePlacement
         if (source == null) return;
         CFurnitureSaveData owned = Manager.FindFurniture(item.Id);
         _editing = item;
-        _directPlacement = direct;
-        _rotateKey.SetActive(direct && !UnityEngine.Device.Application.isMobilePlatform);
-        _placeKey.SetActive(direct && !UnityEngine.Device.Application.isMobilePlatform);
+        _directPlacementSession = direct;
+        SetShortcutVisible(direct);
         _hiddenOriginal = owned?.placed == true ? _placed.transform.Find(item.Name)?.gameObject : null;
         if (_hiddenOriginal != null)
         {
@@ -669,17 +677,31 @@ internal sealed class CCafeFurniturePlacement
         _tools.SetActive(true);
         _tools.transform.SetAsLastSibling();
 
+        _ghost = Spawn(item, source, "Placement preview", _placed.transform);
+        DrawGuides();
         if (direct)
         {
             _cancel.GetComponentInChildren<TMP_Text>(true).text = CLocale.Translate("취소");
-            _ghost = Spawn(item, source, "Placement preview", _placed.transform);
             PrepareDirectGhost();
-            _guides.gameObject.SetActive(true);
             _viewLabel.text = CLocale.Translate("탑뷰 배치");
             UpdateDirectPlacement();
-            return;
         }
+        else
+        {
+            EnterOverview();
+            Preview();
+        }
+    }
 
+    private void SetShortcutVisible(bool visible)
+    {
+        bool show = visible && !UnityEngine.Device.Application.isMobilePlatform;
+        _rotateKey.SetActive(show);
+        _placeKey.SetActive(show);
+    }
+
+    private void EnterOverview()
+    {
         _hallWasEnabled = _hallCamera.enabled;
         _overview = new GameObject("Furniture Top View").AddComponent<Camera>();
         _overview.CopyFrom(_hallCamera);
@@ -694,9 +716,15 @@ internal sealed class CCafeFurniturePlacement
         Canvas.ForceUpdateCanvases();
         ResetView();
         _hallCamera.enabled = false;
-        _ghost = Spawn(item, source, "Placement preview", _placed.transform);
-        DrawGuides();
-        Preview();
+    }
+
+    private void ExitOverview()
+    {
+        if (_overview == null) return;
+        _overview.enabled = false;
+        Object.Destroy(_overview.gameObject);
+        _overview = null;
+        if (_hallCamera != null) _hallCamera.enabled = _hallWasEnabled;
     }
 
     private void SelectPoint(Vector3 point)
@@ -738,10 +766,9 @@ internal sealed class CCafeFurniturePlacement
     internal void UpdateDirectPlacement()
     {
         if (!IsDirectPlacement || _position == null || _ghost == null) return;
-        Vector3 forward = _otter.transform.forward;
-        forward.y = 0f;
+        // 이동 방향과 관계없이 화면의 정면을 기준으로 배치한다.
+        Vector3 forward = Vector3.ProjectOnPlane(_hallCamera.transform.forward, Vector3.up).normalized;
         if (forward.sqrMagnitude < .001f) forward = Vector3.forward;
-        forward.Normalize();
         RectInt footprint = CCafeFurnitureRules.Footprint(_editing, _position);
         float reach = .8f + Mathf.Max(footprint.width, footprint.height) * CCafeFurnitureRules.Cell * .5f;
         Vector3 point = _otter.transform.position + forward * reach;
@@ -755,21 +782,6 @@ internal sealed class CCafeFurniturePlacement
         _lastDirectValid = valid;
         _lastDirectCell = cell;
         _lastDirectRotation = _position.rotation;
-        if (_ghostMaterial != null)
-        {
-            Color tint = valid ? new Color(.45f, 1f, .58f, .55f) : new Color(1f, .34f, .28f, .55f);
-            foreach (Renderer renderer in _ghostRenderers)
-            {
-                if (renderer == null) continue;
-                int count = renderer.sharedMaterials.Length;
-                for (int i = 0; i < count; i++)
-                {
-                    renderer.GetPropertyBlock(_ghostProperties, i);
-                    _ghostProperties.SetColor("_Color", tint);
-                    renderer.SetPropertyBlock(_ghostProperties, i);
-                }
-            }
-        }
         Preview();
     }
 
@@ -777,12 +789,13 @@ internal sealed class CCafeFurniturePlacement
     {
         if (_position == null) return;
         _position.rotation = (_position.rotation + 1) % 4;
-        if (_directPlacement) UpdateDirectPlacement();
+        if (IsDirectPlacement) UpdateDirectPlacement();
         else Preview();
     }
 
     private void Commit()
     {
+        if (IsDirectPlacement) UpdateDirectPlacement();
         if (!IsValid() || !Manager.TryPlaceFurniture(_editing, _position)) return;
         OpenInventory();
     }
@@ -812,15 +825,31 @@ internal sealed class CCafeFurniturePlacement
     {
         if (_ghost == null) return;
         bool valid = IsValid();
+        if (_directPlacementSession && _ghostMaterial != null)
+        {
+            Color tint = valid ? new Color(.45f, 1f, .58f, .55f) : new Color(1f, .34f, .28f, .55f);
+            foreach (Renderer renderer in _ghostRenderers)
+            {
+                if (renderer == null) continue;
+                int count = renderer.sharedMaterials.Length;
+                for (int i = 0; i < count; i++)
+                {
+                    renderer.GetPropertyBlock(_ghostProperties, i);
+                    _ghostProperties.SetColor("_Color", tint);
+                    renderer.SetPropertyBlock(_ghostProperties, i);
+                }
+            }
+        }
         _ghost.transform.SetPositionAndRotation(CCafeFurnitureRules.Position(_editing, _position), CCafeFurnitureRules.Facing(_position));
         _confirm.interactable = valid;
-        if (_directPlacement) _placeKey.GetComponent<CanvasGroup>().alpha = valid ? 1f : .55f;
+        if (IsDirectPlacement) _placeKey.GetComponent<CanvasGroup>().alpha = valid ? 1f : .55f;
         _hint.text = (valid ? _editing.DisplayName + CLocale.Get("ui.furnitureplacement.place_on_green_tiles_drag_to_move", "  /  초록 칸에 설치 · 드래그로 이동")
             : CLocale.Get("ui.furnitureplacement.cannot_place_here_choose_an_available_green_tile", "이곳에는 설치할 수 없어요 · 설치 가능한 초록색 칸을 골라주세요"))
             + CLocale.Get("ui.furnitureplacement.nred_entrance_orange_friend_s_space", "\n빨강 × 출입구   /   주황 × 친구 이용 자리");
-        if (_directPlacement)
-            _hint.text = valid ? _editing.DisplayName + "  /  설치 가능 · 이동해서 위치 조정"
-                : "설치할 수 없어요 · 다른 위치로 이동해 주세요";
+        if (IsDirectPlacement)
+            _hint.text = (valid ? _editing.DisplayName + "  /  설치 가능 · 이동해서 위치 조정"
+                : "설치할 수 없어요 · 다른 위치로 이동해 주세요")
+                + CLocale.Get("ui.furnitureplacement.nred_entrance_orange_friend_s_space", "\n빨강 × 출입구   /   주황 × 친구 이용 자리");
         if (_perspectivePreview)
             _hint.text = (valid ? _editing.DisplayName + CLocale.Get("ui.furnitureplacement.preview_placement", "  /  설치할 모습을 확인해요")
                 : CLocale.Get("ui.furnitureplacement.cannot_place_here_switch_to_top_view_to_move_it", "이곳에는 설치할 수 없어요. 위에서 보기로 위치를 바꿔 주세요."))
@@ -833,10 +862,14 @@ internal sealed class CCafeFurniturePlacement
     private const string SelectionRoot = "Selected furniture cells";
     private void DrawSelection(bool valid)
     {
-        Transform old = _guides.Find(SelectionRoot);
-        if (old != null) { old.gameObject.SetActive(false); Object.Destroy(old.gameObject); }
-        var parent = new GameObject(SelectionRoot).transform;
-        parent.SetParent(_guides, false);
+        if (_selectionGuide != null)
+        {
+            _selectionGuide.gameObject.SetActive(false);
+            Object.Destroy(_selectionGuide.gameObject);
+        }
+        _selectionGuide = new GameObject(SelectionRoot).transform;
+        _selectionGuide.SetParent(_guides, false);
+        Transform parent = _selectionGuide;
         Color c = valid ? new Color(.09f, .72f, .33f, .65f) : new Color(.94f, .19f, .12f, .66f);
         RectInt r = CCafeFurnitureRules.Footprint(_editing, _position);
         for (int z = r.yMin; z < r.yMax; z++)
@@ -878,11 +911,15 @@ internal sealed class CCafeFurniturePlacement
         var colors = new List<Color>();
         var visited = new HashSet<Vector2Int>();
         var reserved = new HashSet<Vector2Int>();
+        var occupied = new HashSet<Vector2Int>();
         foreach (CFurnitureSaveData placed in Manager.Furniture)
         {
             if (!placed.placed || placed.id == _editing.Id) continue;
             CCafeFurnitureItem item = CCafeFurnitureRules.Find(placed.id);
-            if (item != null) reserved.Add(CCafeFurnitureRules.FriendCell(item, placed));
+            if (item == null) continue;
+            reserved.Add(CCafeFurnitureRules.FriendCell(item, placed));
+            foreach (Vector2Int cell in CCafeFurnitureRules.Footprint(item, placed).allPositionsWithin)
+                occupied.Add(cell);
         }
 
         var available = new Color(.18f, .82f, .57f, .46f);
@@ -893,7 +930,7 @@ internal sealed class CCafeFurniturePlacement
         foreach (RectInt zone in CCafeFurnitureRules.FloorZones)
             foreach (Vector2Int cell in zone.allPositionsWithin)
                 if (!CCafeFurnitureRules.EntranceClearance.Contains(cell) && !reserved.Contains(cell)
-                    && !_fixedCells.Contains(cell) && visited.Add(cell))
+                    && !_fixedCells.Contains(cell) && !occupied.Contains(cell) && visited.Add(cell))
                     AddTile(cell, available, false);
 
         foreach (Vector2Int cell in CCafeFurnitureRules.EntranceClearance.allPositionsWithin)
@@ -976,7 +1013,7 @@ internal sealed class CCafeFurniturePlacement
         // if the replacement has already been spawned.
         foreach (Transform mount in _placed.transform)
             if (mount.name == item.Name)
-                SetModelVisualHidden(mount.gameObject, hidden || (_directPlacement && mount.gameObject == _hiddenOriginal));
+                SetModelVisualHidden(mount.gameObject, hidden || (_directPlacementSession && mount.gameObject == _hiddenOriginal));
     }
 
     private void SetModelVisualHidden(GameObject mount, bool hidden)
@@ -1035,7 +1072,7 @@ internal sealed class CCafeFurniturePlacement
             if (_editing?.Id == saved.id)
             {
                 _hiddenOriginal = model;
-                if (_directPlacement) SetModelVisualHidden(model, true);
+                if (_directPlacementSession) SetModelVisualHidden(model, true);
                 else model.SetActive(false);
             }
         }
@@ -1052,31 +1089,31 @@ internal sealed class CCafeFurniturePlacement
 
     private void EndWorld()
     {
-        if (_overview != null)
-        {
-            _overview.enabled = false;
-            Object.Destroy(_overview.gameObject);
-            _overview = null;
-            if (_hallCamera != null) _hallCamera.enabled = _hallWasEnabled;
-        }
+        ExitOverview();
         if (_ghost != null) { _ghost.SetActive(false); Object.Destroy(_ghost); _ghost = null; }
         if (_guides != null)
         {
             _guides.gameObject.SetActive(false);
-            for (int i = _guides.childCount - 1; i >= 0; i--) Object.Destroy(_guides.GetChild(i).gameObject);
+            for (int i = _guides.childCount - 1; i >= 0; i--)
+            {
+                GameObject guide = _guides.GetChild(i).gameObject;
+                guide.SetActive(false);
+                Object.Destroy(guide);
+            }
+            _selectionGuide = null;
         }
         if (_tools != null) _tools.SetActive(false);
         _cancel.GetComponentInChildren<TMP_Text>(true).text = CLocale.Translate("돌아가기");
         if (_floorMesh != null) { Object.Destroy(_floorMesh); _floorMesh = null; }
         if (_hiddenOriginal != null)
         {
-            if (_directPlacement && !_hiddenInstruments.Contains(_editing.Id))
+            if (_directPlacementSession && !_hiddenInstruments.Contains(_editing.Id))
                 SetModelVisualHidden(_hiddenOriginal, false);
             _hiddenOriginal.SetActive(true);
         }
         _hiddenOriginal = null;
         _perspectivePreview = _previewPoseDirty = false;
-        _directPlacement = false;
+        _directPlacementSession = false;
         _lastDirectValid = null;
         _lastDirectRotation = -1;
         _ghostRenderers = System.Array.Empty<Renderer>();
@@ -1088,7 +1125,7 @@ internal sealed class CCafeFurniturePlacement
     internal bool TryGoBack()
     {
         if (!IsOpen) return false;
-        if (_perspectivePreview) ToggleView();
+        if (_perspectivePreview || (_directPlacementSession && _overview != null)) ToggleView();
         else if (_editing != null) OpenInventory();
         else if (_gramophoneShopPhase.HasValue) ShowGramophone(_gramophoneShopPhase.Value);
         else Close();
