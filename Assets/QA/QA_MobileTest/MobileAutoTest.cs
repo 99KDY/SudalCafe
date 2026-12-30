@@ -1456,27 +1456,66 @@ public partial class MobileAutoTest
         return $"{Screen.width}x{Screen.height} / {Screen.orientation} / 안전영역 {Screen.safeArea} / 시작 {State("Start Button")} / 슬롯 {State("Save Slot Switch")}";
     }
 
+    static string DisplayState() =>
+        $"{Screen.width}x{Screen.height} / {Screen.orientation} / 안전영역 {Screen.safeArea}";
+
+    // 해상도 변경 직후 게임의 화면 관리자가 AutoRotation을 다시 지정할 수 있다.
+    // 요청한 값만 믿지 않고 실제 화면과 안전영역이 연속으로 안정된 뒤 판정한다.
+    IEnumerator WaitLandscape(int id,ScreenOrientation? target,Action<bool> complete)
+    {
+        double begin=Now,stableSince=begin;
+        int frames=0,requests=0;
+        var lastSize=Vector2Int.zero;
+        var lastArea=Rect.zero;
+        var lastDirection=Screen.orientation;
+        string label=$"M-{id:000} " + (target?.ToString() ?? "가로");
+        logs.Add(label+" 전환 전 "+DisplayState());
+        while(Now-begin<8)
+        {
+            var size=new Vector2Int(Screen.width,Screen.height);
+            var area=Screen.safeArea;
+            var direction=Screen.orientation;
+            bool correct=size.x>size.y && size.y>0 && (!target.HasValue || direction==target.Value);
+            if(!correct && requests<2 && Now-begin>=requests*2)
+            {
+                changedOrientation=true;
+                requests++;
+                try { Screen.orientation=target ?? ScreenOrientation.LandscapeLeft; }
+                catch(Exception e) { logs.Add(label+" 요청 실패 "+e.Message); }
+                logs.Add($"{label} 요청 {requests}회 / "+DisplayState());
+            }
+            if(!correct || !Inside(area,new Rect(0,0,size.x,size.y)) ||
+                size!=lastSize || area!=lastArea || direction!=lastDirection)
+            {
+                stableSince=Now;
+                frames=0;
+            }
+            else if(++frames>=3 && Now-stableSince>=0.25)
+            {
+                Canvas.ForceUpdateCanvases();
+                logs.Add($"{label} 안정 {Now-begin:F2}초 / "+DisplayState());
+                complete(true);
+                yield break;
+            }
+            lastSize=size;
+            lastArea=area;
+            lastDirection=direction;
+            yield return null;
+        }
+        logs.Add(label+" 전환 시간 초과 / "+DisplayState());
+        complete(false);
+    }
+
     IEnumerator WaitForTitle()
     {
         double start=Now;
         logs.Add("타이틀 대기 시작 "+TitleInfo());
-        bool requested=false;
-        double settle=start;
         while(true)
         {
             var playButton=ButtonAt("Start Button");
             var slot=ButtonAt("Save Slot Switch");
             bool ready=playButton && slot && playButton.isActiveAndEnabled && slot.isActiveAndEnabled;
-            bool wide=Screen.width>Screen.height;
-            if(!wide && !requested && Application.platform==RuntimePlatform.Android)
-            {
-                requested=true;
-                settle=Now+3;
-                logs.Add("가로 전환 요청 "+TitleInfo());
-                try { changedOrientation=true; Screen.orientation=ScreenOrientation.LandscapeLeft; }
-                catch(Exception e) { logs.Add("가로 전환 요청 실패 "+e.Message); }
-            }
-            if(ready && (wide || Now>=settle || Now-start>=30)) break;
+            if(ready) break;
             if(Now-start>=30) throw new TimeoutException("타이틀 버튼 대기 30초 초과 / "+TitleInfo());
             yield return null;
         }
@@ -1493,6 +1532,9 @@ public partial class MobileAutoTest
         yield return Wait(()=>loading!=null && loading.isDone,"메인 씬 로드",60);
         Check(SceneManager.GetActiveScene().path==Target,"대상 씬 경로");
         yield return WaitForTitle();
+        bool titleStable=true;
+        if(Application.platform==RuntimePlatform.Android)
+            yield return WaitLandscape(56,null,ok=>titleStable=ok);
         yield return null;
         Check(GameObject.Find("Cafe UI Theme") && GameObject.Find("EventSystem") && EventSystem.current,"테마와 이벤트 시스템 확인");
         Debug.Log("[MobileQA] "+DeviceInfo());
@@ -1535,8 +1577,10 @@ public partial class MobileAutoTest
         string titleState=TitleInfo();
         bool landscape=Screen.width>Screen.height;
         if(!landscape && selected.Contains(1)) selected.Add(56);
-        Probe(56,()=>landscape && new[]{start,entry}.All(b=>b.GetComponentInParent<Canvas>().rootCanvas.isActiveAndEnabled)
-            && buttons.All(r=>Inside(r,new Rect(0,0,Screen.width,Screen.height))),"가로 화면 및 타이틀 버튼 범위 / "+titleState);
+        bool titleInside=buttons.All(r=>Inside(r,new Rect(0,0,Screen.width,Screen.height)));
+        Probe(56,()=>titleStable && landscape && titleInside &&
+            new[]{start,entry}.All(b=>b.isActiveAndEnabled && b.GetComponentInParent<Canvas>().rootCanvas.isActiveAndEnabled),
+            $"가로 안정 {titleStable && landscape} / 버튼 범위 {titleInside} / {titleState} / 시작 {buttons[0]} / 슬롯 {buttons[1]}");
         Verify(57,!buttons[0].Overlaps(buttons[1]),"시작과 슬롯 버튼 겹침");
         Verify(58,buttons.All(r=>Inside(r,Screen.safeArea)),"타이틀 버튼 안전영역 "+Screen.safeArea);
         Verify(91,SceneManager.GetActiveScene().GetRootGameObjects().SelectMany(g=>g.GetComponentsInChildren<MonoBehaviour>(true)).All(x=>x),"씬 비활성 오브젝트 포함 스크립트 검사");
@@ -2408,17 +2452,29 @@ public partial class MobileAutoTest
         if(Application.platform==RuntimePlatform.Android)
         {
             Begin(65,"가로 방향 전환");
+            // 타이틀에서 세로로 시작했다면 검사 중간에 다시 세로로 고정하지 않는다.
+            var restore=changedOrientation ? ScreenOrientation.AutoRotation : oldOrientation;
             changedOrientation=true;
+            var details=new List<string>();
             bool valid=true;
-            foreach(var orientation in new[]{ScreenOrientation.LandscapeLeft,ScreenOrientation.LandscapeRight})
+            try
             {
-                Screen.orientation=orientation;
-                yield return new WaitForSecondsRealtime(1);
-                valid &= Screen.orientation==orientation && Screen.width>Screen.height &&
-                    Inside(BoundsOf((RectTransform)((Button)Get(ui,"_startButton")).transform),Screen.safeArea);
+                foreach(var orientation in new[]{ScreenOrientation.LandscapeLeft,ScreenOrientation.LandscapeRight})
+                {
+                    bool stable=false;
+                    yield return WaitLandscape(65,orientation,ok=>stable=ok);
+                    var button=(Button)Get(ui,"_startButton");
+                    bool active=button && button.isActiveAndEnabled;
+                    var bounds=active ? BoundsOf((RectTransform)button.transform) : Rect.zero;
+                    bool inside=active && Inside(bounds,Screen.safeArea);
+                    valid &= stable && inside;
+                    string detail=$"{orientation} 안정 {stable} / {DisplayState()} / 영업 버튼 활성 {active} 범위 {inside} {bounds}";
+                    details.Add(detail);
+                    logs.Add("M-065 "+detail);
+                }
+                Verify(65,valid,string.Join(" | ",details));
             }
-            Verify(65,valid,"가로 양방향 영업 버튼 위치");
-            Screen.orientation=oldOrientation;
+            finally { Screen.orientation=restore; }
         }
         else Skip(65,"Android에서 RotateDevice 활성화 필요");
     }
