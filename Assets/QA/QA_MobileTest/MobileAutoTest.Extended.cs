@@ -379,11 +379,22 @@ public partial class MobileAutoTest
             "메인 씬 등록 6개와 리소스 참조·순서 일치");
         Probe(298,()=>{
             Call(Locale,"Get","ui.trickcafe.stage.bomb.name","");
-            return new[]{"_ko","_en"}.All(lang=>{
-                var table=(IDictionary)Get(Locale,lang);
-                return Enumerable.Range(0,keys.Length).All(i=>new[]{"NameKey","DescriptionKey","GimmickDescriptionKey"}
-                    .All(k=>!string.IsNullOrWhiteSpace((string)table[Get(Stage(i),k)])));
-            });
+            var ko=(IDictionary)Get(Locale,"_ko");
+            var en=(IDictionary)Get(Locale,"_en");
+            for(int i=0;i<keys.Length;i++)
+            foreach(string field in new[]{"NameKey","DescriptionKey","GimmickDescriptionKey"})
+            {
+                string key=(string)Get(Stage(i),field);
+                Check(!string.IsNullOrWhiteSpace(key),keys[i]+" / "+field+" 키 미지정");
+                Check(ko.Contains(key) && en.Contains(key),key+" / "+(!ko.Contains(key)?"ko":"en")+" 키 누락");
+                bool noKo=string.IsNullOrWhiteSpace((string)ko[key]);
+                bool noEn=string.IsNullOrWhiteSpace((string)en[key]);
+                // 크림 단계는 별도 기믹이 없어 양쪽 설명란을 함께 숨긴다.
+                if(keys[i]=="cream_day_02" && field=="GimmickDescriptionKey" && noKo && noEn
+                    && !Items(Stage(i),"Placements").Any()) continue;
+                Check(!noKo && !noEn,key+" / "+(noKo?"ko ":"")+(noEn?"en ":"")+"문구 비어 있음");
+            }
+            return true;
         },"6개 스테이지의 이름·설명·기믹 문구 한영 등록");
         Probe(299,()=>StageData(5,keys[3]) && (Sprite)Get(Stage(5),"Icon") && (Sprite)Get(Stage(5),"Preview"),
             "6단계 10잔·4단계 선행·아이콘과 미리보기");

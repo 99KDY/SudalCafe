@@ -354,16 +354,31 @@ public partial class MobileAutoTest
 
     bool GuestShaders()
     {
-        var actors=Guests.Select(g=>(Component)Get(Get(g,"CustomerData"),"ActorPrefab")).ToArray();
-        if(actors.Length!=19 || actors.Any(a=>!a)) return false;
-        foreach(var actor in actors)
+        // 타이틀에서는 제조 UI의 Start가 아직 실행되지 않을 수 있다.
+        var catalog=Get(orders,"_customerCatalog") as Obj[];
+        if(catalog==null || catalog.Length==0)
+            catalog=Resources.LoadAll("SODatas/CustomerSO",Game("CCustomerSO"));
+        Check(catalog.Length==19,"손님 등록 수 "+catalog.Length+" / 예상 19");
+        var ids=new System.Collections.Generic.HashSet<int>();
+        foreach(var data in catalog)
         {
-            var materials=actor.GetComponentsInChildren<Renderer>(true).SelectMany(r=>r.sharedMaterials).ToArray();
-            if(materials.Length==0 || materials.Any(x=>!x || !x.shader || !x.shader.isSupported || x.shader.name=="Hidden/InternalErrorShader"))
+            Check(data!=null,"손님 데이터 참조 누락");
+            Check(ids.Add(Int(data,"CustomerID")),data.name+" / 중복 ID");
+            var actor=(Component)Get(data,"ActorPrefab");
+            Check(actor!=null,data.name+" / 손님 프리팹 누락");
+            int count=0;
+            foreach(var renderer in actor.GetComponentsInChildren<Renderer>(true))
+            foreach(var material in renderer.sharedMaterials)
             {
-                logs.Add("M-345 재질 확인 "+actor.name);
-                return false;
+                string where=data.name+" / "+actor.name+" / "+renderer.name;
+                Check(material!=null,where+" / 재질 누락");
+                var shader=material.shader;
+                Check(shader!=null,where+" / "+material.name+" 셰이더 누락");
+                Check(shader.isSupported && shader.name!="Hidden/InternalErrorShader",
+                    where+" / "+material.name+" / "+shader.name+" / "+SystemInfo.graphicsDeviceName+" / "+SystemInfo.graphicsDeviceType);
+                count++;
             }
+            Check(count>0,data.name+" / "+actor.name+" 렌더러 재질 없음");
         }
         return true;
     }
