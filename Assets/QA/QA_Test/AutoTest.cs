@@ -46,7 +46,8 @@ namespace SudalCafeQA
             var type = obj as Type ?? obj.GetType();
             var flags = BindingFlags.Public | BindingFlags.NonPublic |
                 (obj is Type ? BindingFlags.Static : BindingFlags.Instance);
-            var fn = type.GetMethod(method, flags);
+            var fn = type.GetMethods(flags).SingleOrDefault(m =>
+                m.Name == method && m.GetParameters().Length == args.Length);
             Assert.IsNotNull(fn, "메서드 확인 " + method);
             return fn.Invoke(obj is Type ? null : obj, args);
         }
@@ -219,17 +220,17 @@ namespace SudalCafeQA
         // 파일명, 이름, 손님 번호, 주문 음료 ID 목록, 특별 손님 대사
         static readonly string[][] Guests =
         {
-            new[] { "00_Naru", "나루", "1", "0,1,2,9,11,13,17,23" },
-            new[] { "01_Tori", "토리", "2", "1,4,5,7,8,14,20,25" },
-            new[] { "02_Maru", "마루", "3", "1,3,4,10,12,15,16,22" },
-            new[] { "06_Dal", "달이", "7", "0,2,4,6,7,21,23,26" },
-            new[] { "07_Bangul", "방울", "8", "1,2,5,8,9,15,18,21" },
-            new[] { "08_Nokdu", "녹두", "9", "0,1,3,6,14,17,19,24" },
-            new[] { "09_Podo", "포도", "10", "0,1,3,5,10,11,18,26" },
-            new[] { "11_Hanul", "한울", "11", "2,4,7,12,13,19,24,25" },
-            new[] { "12_Bitsol", "빛솔", "12", "2,3,9,12,14,20,23,26" },
-            new[] { "13_Dodam", "도담", "13", "1,3,8,10,13,16,19,22" },
-            new[] { "14_Miru", "미르", "14", "0,4,6,11,15,17,21,24" },
+            new[] { "00_Naru", "나루", "1", "0,1,2,6,11,17" },
+            new[] { "01_Tori", "토리", "2", "1,4,5,8,12" },
+            new[] { "02_Maru", "마루", "3", "1,3,4,10,14,15" },
+            new[] { "06_Dal", "달이", "7", "2,4,6,12,20,21" },
+            new[] { "07_Bangul", "방울", "8", "1,5,8,9,13,15" },
+            new[] { "08_Nokdu", "녹두", "9", "0,3,14,17,18,19,24" },
+            new[] { "09_Podo", "포도", "10", "1,3,5,10,11,18,22" },
+            new[] { "11_Hanul", "한울", "11", "2,7,12,13,25,26" },
+            new[] { "12_Bitsol", "빛솔", "12", "3,9,14,15,20,23" },
+            new[] { "13_Dodam", "도담", "13", "3,8,10,13,16,22,24" },
+            new[] { "14_Miru", "미르", "14", "4,7,15,18,23,25,26" },
             new[] { "51_Sodam", "소담", "51", "1,3,10,5,14", "오늘은 커피 본연의 맛만 즐기고 싶네요. 진하게 한 잔 부탁드려요.", "커피에 물만 더해서 주세요. 오래 두고 마시려고요.", "커피에 탄산수를 더해 주실래요? 톡톡 터지는 소리가 좋거든요.", "따뜻하게 거품을 낸 우유를 커피에 섞어 주세요.", "오늘은 커피 대신 향긋한 홍차 한 잔 부탁드려요." },
             new[] { "52_Bori", "보리", "52", "2,12,7,22,8", "오늘은 든든하게 우유 한 잔만 줘.", "달콤한 초코우유 한 잔만 줄래?", "오늘은 우유 넣은 커피에도 초코를 섞어 마시고 싶어. 위에 휘핑도 얹어줘.", "아이스티에 샷 추가도 괜찮아?", "진한 커피에 달콤한 휘핑만 얹어 줄래?" },
             new[] { "53_Hodu", "호두", "53", "3,4,10,17,19", "산책하다 들렀어! 커피에 물을 섞어서 한 잔 줘!", "오늘은 커피에 우유를 넣어 부드럽게 마실래!", "커피에 톡톡 터지는 탄산수를 넣어 줄래?", "한참 걸었더니 목이 말라. 시원한 아이스티 한 잔 줘!", "레몬에 탄산수를 섞어 줘! 상큼하게 기분 전환하고 싶어!" },
@@ -256,17 +257,61 @@ namespace SudalCafeQA
             CollectionAssert.AreEquivalent(Enumerable.Range(0, Guests.Length).Select(Guest).ToArray(), entries);
         }
 
+        // 기존 손님·음료 조합의 TC 번호는 유지한다. 신규 조합(0)은 번호를 임의 배정하지 않는다.
+        static readonly int[][] OrderTcIds =
+        {
+            new[] { 255, 256, 257, 0, 259, 261 }, // 나루
+            new[] { 263, 264, 265, 267, 0 }, // 토리
+            new[] { 271, 272, 273, 274, 0, 276 }, // 마루
+            new[] { 280, 281, 282, 0, 0, 284 }, // 달이
+            new[] { 287, 289, 290, 291, 0, 292 }, // 방울
+            new[] { 295, 297, 299, 300, 0, 301, 302 }, // 녹두
+            new[] { 304, 305, 306, 307, 308, 309, 0 }, // 포도
+            new[] { 311, 313, 314, 315, 318, 0 }, // 한울
+            new[] { 320, 321, 323, 0, 324, 325 }, // 빛솔
+            new[] { 328, 329, 330, 331, 332, 334, 0 }, // 도담
+            new[] { 336, 0, 339, 0, 0, 0, 0 }, // 미르
+            new[] { 343, 344, 345, 346, 347 }, // 소담
+            new[] { 348, 349, 350, 351, 352 }, // 보리
+            new[] { 353, 354, 355, 356, 357 }, // 호두
+            new[] { 358, 359, 360, 361, 362 }, // 구름
+            new[] { 363, 364, 365, 366, 367 }, // 늘봄
+            new[] { 368, 369, 370, 371, 372 }, // 몽글
+            new[] { 373, 374, 375, 376, 377 }, // 노을
+            new[] { 378, 379, 380, 381, 382 }, // 밤톨
+        };
+
+        public static IEnumerable 손님별주문목록()
+        {
+            for (int i = 0; i < Guests.Length; i++)
+                yield return new TestCaseData(i).SetName("주문목록_" + Guests[i][1] + "_누락과_중복");
+        }
+
+        [TestCaseSource(nameof(손님별주문목록))]
+        public void 손님별_주문구성(int i)
+        {
+            var row = Guests[i];
+            var expected = row[3].Split(',').Select(n => Drink(int.Parse(n))).ToArray();
+            var orders = ((IEnumerable)Prop(Guest(i), "Orders")).Cast<object>().ToArray();
+            Assert.AreEqual(expected.Length, OrderTcIds[i].Length, row[1] + " 검사 번호 수");
+            Assert.IsFalse(orders.Any(o => o == null), row[1] + " 빈 주문");
+            var actual = orders.Select(o => (UObj)Prop(o, "CustomerOrder")).ToArray();
+            CollectionAssert.AllItemsAreUnique(actual, row[1] + " 중복 주문");
+            CollectionAssert.AreEquivalent(expected, actual, row[1] + " 주문 음료 구성");
+        }
+
         public static IEnumerable 주문목록()
         {
-            int tc = 255;
             for (int i = 0; i < Guests.Length; i++)
             {
                 string[] ids = Guests[i][3].Split(',');
                 for (int j = 0; j < ids.Length; j++)
                 {
                     int id = int.Parse(ids[j]);
+                    int tc = OrderTcIds[i][j];
+                    string prefix = tc == 0 ? "신규주문" : "TC_" + tc;
                     yield return new TestCaseData(i, j, id)
-                        .SetName("TC_" + tc++ + "_" + Guests[i][1] + "_" + Drinks[id][1] + "_주문");
+                        .SetName(prefix + "_" + Guests[i][1] + "_" + Drinks[id][1] + "_주문");
                 }
             }
         }
@@ -280,7 +325,6 @@ namespace SudalCafeQA
             Assert.AreEqual(int.Parse(row[2]), Prop(guest, "CustomerID"));
             Assert.AreEqual(row.Length > 4, Prop(guest, "IsSpecialCustomer"));
             object[] orders = ((IEnumerable)Prop(guest, "Orders")).Cast<object>().ToArray();
-            Assert.AreEqual(row[3].Split(',').Length, orders.Length);
             var matches = orders.Where(o => o != null && (UObj)Prop(o, "CustomerOrder") == Drink(id)).ToArray();
             Assert.AreEqual(1, matches.Length, "정답 음료 누락 또는 중복");
             string text = row.Length == 4 ? Drinks[id][1] + " 한 잔 주세요." : row[4 + j];
@@ -306,7 +350,8 @@ namespace SudalCafeQA
         [TestCase(0, "60,120,220", "4,5,6", TestName = "TC_243_보관대_강화")]
         [TestCase(1, "80,150,250", "4,5,6", TestName = "TC_244_손님_강화")]
         [TestCase(2, "80,140,240", "2,3,5", TestName = "TC_246_피버_강화")]
-        [TestCase(3, "40,90,180", "2,4,10", TestName = "TC_245_안내선_강화")]
+        [TestCase(3, "40,90,180", "2,3,4", TestName = "TC_245_안내선_강화")]
+        [TestCase(5, "80,150,250", "1,2,3", TestName = "가게_광고_강화")]
         [TestCase(4, "120,240,400", "10,20,30", TestName = "TC_158_186_214_판매가_강화")]
         public void 강화설정(int kind, string costs, string values)
         {
@@ -323,7 +368,7 @@ namespace SudalCafeQA
                 {
                     var fever = Run(def, "FeverAtLevel", i + 1);
                     Assert.AreEqual(new float[] { 15, 20, 30 }[i], Prop(fever, "Duration"));
-                    Assert.AreEqual(new float[] { 2.5f, 2f, 1.5f }[i], Prop(fever, "OrderInterval"));
+                    Assert.AreEqual(new float[] { .5f, 1f, 1.5f }[i], Prop(fever, "IntervalReduction"));
                     Assert.AreEqual(new int[] { 15, 25, 50 }[i], Prop(fever, "CupSpeedBonusPercent"));
                 }
             }
@@ -347,6 +392,74 @@ namespace SudalCafeQA
             var property = type.GetProperty(name, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
             if (property != null) property.SetValue(target, value);
             else Member(type, name).SetValue(target, value);
+        }
+
+        [Category(Extra), Test]
+        public void 디버그_12일차_진입과_저장차단()
+        {
+            WithCafe(gm =>
+            {
+                Set(gm, "CurrentDay", 0);
+                Set(gm, "_canSave", true);
+                Assert.IsTrue((bool)Run(gm, "TrySkipTutorialForDebug"));
+                Assert.AreEqual(12, Prop(gm, "CurrentDay"));
+                Assert.AreEqual(12, Prop(gm, "AcknowledgedUnlockDay"));
+                Assert.IsTrue((bool)Prop(gm, "IsDebugDayTwelveMode"));
+                Assert.IsFalse((bool)Member(gm.GetType(), "_canSave").GetValue(gm));
+                Assert.IsFalse((bool)Run(gm, "TrySkipTutorialForDebug"));
+            });
+        }
+
+        [Category(Extra)]
+        [TestCase("51_Sodam", "piano")]
+        [TestCase("54_Gureum", "bass-guitar")]
+        [TestCase("55_Neulbom", "saxophone")]
+        [TestCase("57_Noeul", "violin")]
+        public void 단골_연주_모델과_애니메이터(string guest, string instrument)
+        {
+            var data = new SerializedObject(Asset(Root + "CustomerSO/" + guest + ".asset"));
+            Assert.AreEqual(instrument, Field(data, "_preferredFurnitureId").stringValue);
+            var actor = Field(data, "_performancePrefab").objectReferenceValue;
+            Assert.IsTrue(actor != null, guest);
+            var animator = Field(new SerializedObject(actor), "_animator").objectReferenceValue as Animator;
+            Assert.IsTrue(animator != null && animator.runtimeAnimatorController != null, guest);
+        }
+
+        [Category(Extra), Test]
+        public void 일반과_피버_컵_동작_연결()
+        {
+            var routine = new SerializedObject(ComponentOf(SceneRoots(), "CCupRoutine"));
+            var normal = Field(routine, "_normal").objectReferenceValue;
+            var fever = Field(routine, "_fever").objectReferenceValue;
+            Assert.IsTrue(normal != null && fever != null && normal != fever);
+            foreach (var set in new[] { normal, fever })
+            {
+                Assert.Greater(((Array)Prop(set, "Shots")).Length, 0);
+                Assert.Greater(((Array)Prop(set, "Serves")).Length, 0);
+            }
+        }
+
+        [Category(Extra), Test]
+        public void 피버_영상_표시와_발사기_연결()
+        {
+            var intro = new SerializedObject(ComponentOf(SceneRoots(), "CFeverIntro"));
+            foreach (var key in new[] { "_video", "_overlay", "_picture", "_shooting" })
+                Assert.IsTrue(Field(intro, key).objectReferenceValue != null, key);
+        }
+
+        [Category(Extra), Test]
+        public void 묘기카페_벽_접촉과_가까운_충돌_우선()
+        {
+            var solver = Runtime("TrickCafePathSolver");
+            var rect = new Rect(0, 0, 10, 6);
+            var origin = new Vector2(2, 3);
+            var far = Run(solver, "GetWallContact", rect, origin, Vector2.right);
+            var near = Run(solver, "GetWallContact", rect, origin, Vector2.left);
+            var dist = Member(near.GetType(), "Distance");
+            Assert.AreEqual(8f, (float)dist.GetValue(far), .001f);
+            Assert.AreEqual(2f, (float)dist.GetValue(near), .001f);
+            Assert.AreEqual(near, Run(solver, "SelectNearest", far, near));
+            Assert.AreEqual(near, Run(solver, "SelectNearest", near, far));
         }
 
         static object State(string state) => Enum.Parse(Runtime("EBusinessState"), state);
@@ -423,6 +536,7 @@ namespace SudalCafeQA
         [TestCase("Customers", 80, 150, 250, TestName = "TC_244_손님_구매경계")]
         [TestCase("PathGuide", 40, 90, 180, TestName = "TC_245_안내선_구매경계")]
         [TestCase("Fever", 80, 140, 240, TestName = "TC_246_피버_구매경계")]
+        [TestCase("Advertising", 80, 150, 250, TestName = "가게_광고_구매경계")]
         [TestCase("DrinkPrice", 120, 240, 400, TestName = "TC_242_판매가_구매경계")]
         public void 강화비용과_상한(string kind, int first, int second, int third)
         {

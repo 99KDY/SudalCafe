@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 216f341a929d7d24bb22d66f3118ae3d, type: 3}
+  m_Name: Stage04_Portal
+  m_EditorClassIdentifier: 
+  _stageId: portal_04
+  _nameKey: ui.trickcafe.stage.portal.name
+  _descriptionKey: ui.trickcafe.stage.portal.description
+  _gimmickDescription: "\uD3EC\uD0C8\uC5D0 \uB4E4\uC5B4\uAC04 \uCEF5\uC774 \uC5F0\uACB0\uB41C
+    \uCD9C\uAD6C\uB85C \uC774\uB3D9 \uBC0F \uCD5C\uB300 3\uD68C \uC0AC\uC6A9 \uAC00\uB2A5\uD574\uC694."
+  _allowedDrinks: []
+  _excludeSpecialGuests: 0
+  _fallbackName: "\uD3EC\uD0C8"
+  _fallbackDescription: "\uD55C\uCABD \uD3EC\uD0C8\uC5D0 \uB4E4\uC5B4\uAC04 \uCEF5\uC774
+    \uB2E4\uB978 \uCABD\uC5D0\uC11C \uB098\uC640\uC694."
+  _icon: {fileID: 21300000, guid: 6dd3602260f04104816b97bfe4b8df8b, type: 3}
+  _preview: {fileID: 21300000, guid: 84bb51c5fe864408b59be5d02de4308a, type: 3}
+  _requiredServings: 10
+  _requiredStageIds:
+  - reflection_block_01
+  _placements:
+  - _placementId: gimmick_1
+    _prefab: {fileID: 6644156774788740617, guid: 8dbd0dba0c286654399e02ae527ddbd2, type: 3}
+    _localXZ: {x: 0, y: 0}
+    _rotationY: 0
+    _exitLocalXZ: {x: 1, y: -1.05}
+    _curtainSlotId: 
+    _durability: 3
+    _infiniteDurability: 0
+  _isReady: 1
