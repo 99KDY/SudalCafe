@@ -525,8 +525,17 @@ public partial class MobileAutoTest
                 Probe(269,()=>{
                     double start=(double)Get(gm,"FeverStartedAt");
                     double Delta(double a,double b)=>(double)Call(gm,"GetOrderPatienceDelta",a,b);
-                    return on && Delta(start-4,start)==4 && Delta(start,start+4)==2
-                        && Delta(end-2,end+2)==3 && Delta(start-2,end+2)==4+seconds*.5;
+                    // 절대 시각의 덧셈·뺄셈으로 생기는 1µs 이하의 반올림 오차만 허용한다.
+                    double before=Delta(start-4,start),during=Delta(start,start+4);
+                    double boundary=Delta(end-2,end+2),whole=Delta(start-2,end+2);
+                    double expected=4+seconds*.5;
+                    bool Close(double actual,double target)=>Math.Abs(actual-target)<=1e-6;
+                    string detail=$"{label}활성 {on} / 시작 {start:G17} 종료 {end:G17} / 인내심 실제·기대(초) "+
+                        $"시작 전 {before:G17}/4, 진행 {during:G17}/2, 종료 경계 {boundary:G17}/3, 전체 {whole:G17}/{expected}";
+                    logs.Add("M-269 "+detail);
+                    if(!on || !Close(before,4) || !Close(during,2) || !Close(boundary,3) || !Close(whole,expected))
+                        throw new InvalidOperationException(detail);
+                    return true;
                 },label+"피버와 겹친 구간만 인내심 소모 절반");
                 Probe(285,()=>{
                     int unit=(int)Call(gm,"GetEffectiveSellPrice",9);

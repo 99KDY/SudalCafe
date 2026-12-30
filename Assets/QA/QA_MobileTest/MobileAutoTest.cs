@@ -74,7 +74,7 @@ public partial class MobileAutoTest
         }
 #else
         foreach(int id in Enumerable.Range(1,LastId).Where(n=>n<351 || n>356))
-            if(id!=77 && id!=78 && id!=81 && id!=104 && id!=173) selected.Add(id);
+            if(id!=65 && id!=77 && id!=78 && id!=81 && id!=104 && id!=173) selected.Add(id);
         yield break;
 #endif
     }
@@ -1461,7 +1461,7 @@ public partial class MobileAutoTest
 
     // 해상도 변경 직후 게임의 화면 관리자가 AutoRotation을 다시 지정할 수 있다.
     // 요청한 값만 믿지 않고 실제 화면과 안전영역이 연속으로 안정된 뒤 판정한다.
-    IEnumerator WaitLandscape(int id,ScreenOrientation? target,Action<bool> complete)
+    IEnumerator WaitLandscape(int id,ScreenOrientation? target,Action<bool> complete,Action<int> rotationGuide=null)
     {
         double begin=Now,stableSince=begin;
         int frames=0,requests=0;
@@ -1470,13 +1470,18 @@ public partial class MobileAutoTest
         var lastDirection=Screen.orientation;
         string label=$"M-{id:000} " + (target?.ToString() ?? "가로");
         logs.Add(label+" 전환 전 "+DisplayState());
-        while(Now-begin<8)
+        int timeout=rotationGuide==null ? 8 : 15;
+        while(Now-begin<timeout)
         {
             var size=new Vector2Int(Screen.width,Screen.height);
             var area=Screen.safeArea;
             var direction=Screen.orientation;
             bool correct=size.x>size.y && size.y>0 && (!target.HasValue || direction==target.Value);
-            if(!correct && requests<2 && Now-begin>=requests*2)
+            if(rotationGuide!=null)
+            {
+                if(!correct && Now-begin>=2) rotationGuide((int)Math.Ceiling(timeout-(Now-begin)));
+            }
+            else if(!correct && requests<2 && Now-begin>=requests*2)
             {
                 changedOrientation=true;
                 requests++;
@@ -2447,6 +2452,55 @@ public partial class MobileAutoTest
         if(selected.Contains(86)) yield return Guard(86,"마감 정리",Closing());
     }
 
+    // 일부 기기는 고정 방향 요청을 무시한다. 허용 방향을 하나만 남긴 자동 회전으로
+    // 다시 시도하고, 실제 화면이 바뀌지 않으면 반대 방향을 확인한 것으로 처리하지 않는다.
+    IEnumerator RetryLandscape(ScreenOrientation target,Action<bool> complete)
+    {
+        bool left=Screen.autorotateToLandscapeLeft,right=Screen.autorotateToLandscapeRight;
+        bool up=Screen.autorotateToPortrait,down=Screen.autorotateToPortraitUpsideDown;
+        var guide=new GameObject("QA Rotation Guide",typeof(RectTransform),typeof(Canvas));
+        try
+        {
+            var canvas=guide.GetComponent<Canvas>();
+            canvas.renderMode=RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder=32767;
+            var label=new GameObject("안내",typeof(RectTransform),typeof(TextMeshProUGUI)).GetComponent<TextMeshProUGUI>();
+            label.transform.SetParent(guide.transform,false);
+            label.font=((TMP_Text)Get(ui,"_balanceText")).font;
+            label.alignment=TextAlignmentOptions.Center;
+            label.enableAutoSizing=true;
+            label.fontSizeMin=12;
+            label.fontSizeMax=46;
+            label.raycastTarget=false;
+            label.rectTransform.anchorMin=new Vector2(.05f,.36f);
+            label.rectTransform.anchorMax=new Vector2(.95f,.64f);
+            label.rectTransform.sizeDelta=Vector2.zero;
+            bool wantLeft=target==ScreenOrientation.LandscapeLeft;
+            if(wantLeft) Screen.autorotateToLandscapeLeft=true;
+            else Screen.autorotateToLandscapeRight=true;
+            Screen.autorotateToPortrait=false;
+            Screen.autorotateToPortraitUpsideDown=false;
+            if(wantLeft) Screen.autorotateToLandscapeRight=false;
+            else Screen.autorotateToLandscapeLeft=false;
+            Screen.orientation=ScreenOrientation.AutoRotation;
+            logs.Add($"M-065 {target} 자동 회전 재시도 / "+DisplayState());
+            yield return WaitLandscape(65,target,complete,seconds=>
+                label.text=$"M-065  |  기기를 반대 가로 방향으로 돌려 주세요\n{seconds}초 남음");
+        }
+        finally
+        {
+            guide.SetActive(false);
+            Obj.Destroy(guide);
+            // 기존 허용 방향부터 켜서 복원 도중 모든 방향이 꺼지지 않게 한다.
+            if(left) Screen.autorotateToLandscapeLeft=true;
+            if(right) Screen.autorotateToLandscapeRight=true;
+            Screen.autorotateToPortrait=up;
+            Screen.autorotateToPortraitUpsideDown=down;
+            Screen.autorotateToLandscapeLeft=left;
+            Screen.autorotateToLandscapeRight=right;
+        }
+    }
+
     IEnumerator OrientationCheck()
     {
         if(Application.platform==RuntimePlatform.Android)
@@ -2463,6 +2517,11 @@ public partial class MobileAutoTest
                 {
                     bool stable=false;
                     yield return WaitLandscape(65,orientation,ok=>stable=ok);
+                    if(!stable)
+                    {
+                        yield return RetryLandscape(orientation,ok=>stable=ok);
+                        details.Add($"{orientation} 자동 회전 재시도 {(stable?"성공":"시간 초과")}");
+                    }
                     var button=(Button)Get(ui,"_startButton");
                     bool active=button && button.isActiveAndEnabled;
                     var bounds=active ? BoundsOf((RectTransform)button.transform) : Rect.zero;
