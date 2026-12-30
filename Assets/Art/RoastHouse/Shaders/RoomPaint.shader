@@ -111,7 +111,7 @@ Shader "SudalCafe/RoastHouse/Room Paint"
 
             float4 frag(v2f i, float facing : VFACE) : SV_Target
             {
-            #if defined(ROOM_HEIGHT_CUT) && !defined(ROOM_CLIP_DISTANCE)
+            #if defined(ROOM_HEIGHT_CUT) && !defined(ROOM_CLIP_DISTANCE) && !defined(_FLOOR_LIGHT)
                 ClipAboveRoomCut(i.world.y);
             #endif
 
@@ -128,8 +128,12 @@ Shader "SudalCafe/RoastHouse/Room Paint"
                 UNITY_BRANCH
                 if (nl > .015 && sunlight > 0)
                 {
-                    shadow = RoomSunShadow(i.world, n, SHADOW_ATTENUATION(i));
+                    shadow = RoomSunShadow(i.world, n, SHADOW_ATTENUATION(i), i.pos.xy);
                 }
+
+            #if defined(_FLOOR_LIGHT) && defined(ROOM_HEIGHT_CUT)
+                if (_FloorCapture > 0) return shadow;
+            #endif
 
                 float lit = smoothstep(.015, .11, nl) * smoothstep(.28, .72, shadow);
                 float form = lerp(.72, 1, smoothstep(.06, .62, nl));

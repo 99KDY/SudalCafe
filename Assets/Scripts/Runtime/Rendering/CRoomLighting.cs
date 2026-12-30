@@ -13,7 +13,7 @@ public class CRoomLighting : MonoBehaviour
     private const int _MAX_WINDOWS = 8;
     private const int _MAX_SUN_POOLS = 8;
     private const int _MAX_LAMPS = 14;
-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+
     private struct SWorkShadow
     {
         public MeshFilter Filter;
@@ -21,6 +21,7 @@ public class CRoomLighting : MonoBehaviour
         public Matrix4x4 Matrix;
     }
 
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
     private const int _SUN_DEPTH_SIZE = 1536;
 #else
     private const int _SUN_DEPTH_SIZE = 2048;
@@ -152,10 +153,10 @@ public class CRoomLighting : MonoBehaviour
     private Vector4 _restoreBounds;
     private CommandBuffer _sunCommands;
     private Vector3 _sunForward;
-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
     private readonly Dictionary<Renderer, SWorkShadow> _workShadows = new Dictionary<Renderer, SWorkShadow>();
     private CCafeOtter _otter;
-#endif
+    private CMachineSlot[] _machineSlots;
+    private CMachine[] _installedMachines;
     private readonly List<Renderer> _movers = new List<Renderer>();
     private RenderTexture _moverDepth;
     private CommandBuffer _moverCommands;
@@ -173,9 +174,9 @@ public class CRoomLighting : MonoBehaviour
     private Renderer[] _renderers;
     private bool _lightingDirty;
 
-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
     internal bool IsWorking => _otter != null && _otter.IsWorking;
-#endif
+    internal int ShadowVersion { get; private set; }
+    internal Vector4 MovingShadowBounds { get; private set; }
     internal float Evening { get; private set; }
 
     public Bounds Interior => _interior;
@@ -210,9 +211,14 @@ public class CRoomLighting : MonoBehaviour
         _hasEvening = playing && TryGetComponent(out CCafeEvening _);
         CCustomerFloor floor = playing ? FindAnyObjectByType<CCustomerFloor>() : null;
         _customerRoot = floor != null ? floor.transform : null;
-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
         _otter = playing ? FindAnyObjectByType<CCafeOtter>() : null;
-#endif
+
+        if (playing)
+        {
+            _machineSlots = FindObjectsByType<CMachineSlot>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            _installedMachines = new CMachine[_machineSlots.Length];
+        }
+
         _lightingDirty = true;
         PushGlobals();
         RenderSunDepth();
@@ -252,9 +258,8 @@ public class CRoomLighting : MonoBehaviour
         Shader.SetGlobalFloat(_ACTIVE_ID, 0f);
         Shader.SetGlobalFloat(_MOVER_READY_ID, 0f);
         _sunCaptureReady = false;
-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
         _workShadows.Clear();
-#endif
+        ShadowVersion++;
         _renderers = null;
 
         if (_moverCommands != null)
@@ -517,9 +522,8 @@ public class CRoomLighting : MonoBehaviour
         _sunCapture = capture;
         _sunBounds = bounds;
         _sunCaptureReady = true;
-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
         _workShadows.Clear();
-#endif
+        ShadowVersion++;
         _nextMoverRefresh = 0f;
     }
 
@@ -538,19 +542,22 @@ public class CRoomLighting : MonoBehaviour
         _moverCommands ??= new CommandBuffer { name = "Room Mover Depth" };
         _moverCommands.Clear();
 
-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
         bool resetShadows = _workShadows.Count > 0 && WorkShadowsChanged();
 
         if (resetShadows)
         {
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
             Graphics.ExecuteCommandBuffer(_sunCommands);
+#endif
             _workShadows.Clear();
+            ShadowVersion++;
             _nextMoverRefresh = 0f;
         }
-#endif
 
         int childCount = _customerRoot != null ? _customerRoot.childCount : 0;
-        bool refresh = childCount != _customerChildCount || Time.realtimeSinceStartup >= _nextMoverRefresh;
+        bool machinesChanged = IsWorking && RefreshInstalledMachines();
+        bool refresh = machinesChanged || childCount != _customerChildCount
+            || Time.realtimeSinceStartup >= _nextMoverRefresh;
 
         if (refresh)
         {
@@ -558,11 +565,10 @@ public class CRoomLighting : MonoBehaviour
             CollectMovers();
             _nextMoverRefresh = Time.realtimeSinceStartup + _MOVER_REFRESH_SECONDS;
 
-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
             if (IsWorking && !resetShadows) CacheWorkShadows(material);
-#endif
         }
 
+        MovingShadowBounds = GetMovingShadowBounds();
         int size = GetMoverDepthSize(refresh);
         float scale = (float)_SUN_DEPTH_SIZE / size;
         _moverDepth = EnsureDepthTarget(_moverDepth, "Room Mover Depth", size);
@@ -602,7 +608,23 @@ public class CRoomLighting : MonoBehaviour
         }
     }
 
-#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+    private bool RefreshInstalledMachines()
+    {
+        bool changed = false;
+
+        for (int i = 0; i < _machineSlots.Length; i++)
+        {
+            CMachine machine = _machineSlots[i] != null ? _machineSlots[i].InstalledMachine : null;
+
+            if (ReferenceEquals(machine, _installedMachines[i])) continue;
+
+            _installedMachines[i] = machine;
+            changed = true;
+        }
+
+        return changed;
+    }
+
     private bool WorkShadowsChanged()
     {
         if (!IsWorking) return true;
@@ -624,7 +646,7 @@ public class CRoomLighting : MonoBehaviour
 
     private void CacheWorkShadows(Material material)
     {
-        bool drawing = false;
+        bool added = false;
 
         for (int i = _movers.Count - 1; i >= 0; i--)
         {
@@ -632,8 +654,9 @@ public class CRoomLighting : MonoBehaviour
 
             if (_workShadows.ContainsKey(target))
             {
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
                 _movers.RemoveAt(i);
-
+#endif
                 continue;
             }
 
@@ -642,12 +665,15 @@ public class CRoomLighting : MonoBehaviour
                 || target.GetComponentInParent<Animator>() != null
                 || !target.TryGetComponent(out MeshFilter filter) || filter.sharedMesh == null) continue;
 
-            if (!drawing)
+            if (!added)
             {
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
                 _moverCommands.SetRenderTarget(_sunDepth);
                 _moverCommands.SetGlobalMatrix(_SUN_CAPTURE_ID, _sunCapture);
                 _moverCommands.SetGlobalFloat(_CAPTURE_SCALE_ID, 1f);
-                drawing = true;
+#endif
+                ShadowVersion++;
+                added = true;
             }
 
             _workShadows.Add(target, new SWorkShadow
@@ -656,23 +682,34 @@ public class CRoomLighting : MonoBehaviour
                 Mesh = filter.sharedMesh,
                 Matrix = target.localToWorldMatrix
             });
+
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
             _movers.RemoveAt(i);
             DrawMover(target, material);
+#endif
         }
     }
-#endif
+
+    private Vector4 GetMovingShadowBounds()
+    {
+        Vector4 rect = new Vector4(1f, 1f, 0f, 0f);
+
+        if (!Application.isMobilePlatform && !IsWorking) return rect;
+
+        foreach (Renderer mover in _movers)
+        {
+            if (mover == null || !CastsSunShadow(mover) || _workShadows.ContainsKey(mover)) continue;
+
+            IncludeShadow(ref rect, mover.bounds);
+        }
+
+        return rect;
+    }
 
     private int GetMoverDepthSize(bool refresh)
     {
 #if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
-        Vector4 rect = new Vector4(1f, 1f, 0f, 0f);
-
-        foreach (Renderer mover in _movers)
-        {
-            if (mover == null || !CastsSunShadow(mover)) continue;
-
-            IncludeShadow(ref rect, mover.bounds);
-        }
+        Vector4 rect = MovingShadowBounds;
 
         Shader.SetGlobalVector(_MOVER_BOUNDS_ID, rect);
 

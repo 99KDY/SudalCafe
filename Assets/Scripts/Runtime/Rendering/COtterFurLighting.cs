@@ -149,19 +149,30 @@ public class COtterFurLighting : MonoBehaviour
         Shader.SetGlobalFloat(_VIEW_READY_ID, 1f);
     }
 
-    private void AttachViewDepth(Camera target)
+    private bool CanSkipViewDepth(Camera target)
     {
 #if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
-        if (CScreenFinish.HasMenuBackground(target.gameObject))
+        if (CScreenFinish.HasMenuBackground(target.gameObject)) return true;
+#endif
+        if (!target.orthographic || _casters.Count == 0 || _casters[0] == null) return false;
+
+        return target.TryGetComponent(out CScreenFinish finish) && finish.TryShareOtterDepth(_casters[0].transform);
+    }
+
+    private void AttachViewDepth(Camera target)
+    {
+        if (_viewCommands == null) return;
+
+        if (target.cameraType != CameraType.Game && target.cameraType != CameraType.SceneView) return;
+
+        if (CanSkipViewDepth(target))
         {
             if (_viewCameras.Remove(target)) target.RemoveCommandBuffer(CameraEvent.BeforeForwardOpaque, _viewCommands);
 
             return;
         }
-#endif
-        if (_viewCommands == null || _viewCameras.Contains(target)) return;
 
-        if (target.cameraType != CameraType.Game && target.cameraType != CameraType.SceneView) return;
+        if (_viewCameras.Contains(target)) return;
 
         target.AddCommandBuffer(CameraEvent.BeforeForwardOpaque, _viewCommands);
         _viewCameras.Add(target);
