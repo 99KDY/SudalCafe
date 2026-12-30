@@ -123,7 +123,7 @@ public sealed partial class CCafeTheme
         if (body == null)
             return;
 
-        bool opening = CGameManager.Instance != null && CGameManager.Instance.IsOpeningNight;
+        bool opening = CGameManager.Instance != null && CGameManager.Instance.TutorialCheck(0, isDay: false);
         body.maxVisibleCharacters = opening ? 0 : int.MaxValue;
 
         if (opening)

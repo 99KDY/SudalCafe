@@ -152,7 +152,7 @@ public sealed class CCafeOpeningTutorialUI
             var manager = CGameManager.Instance;
             bool furnitureWasLocked = !manager.AreFurnitureUnlocked;
             manager.AcknowledgeUnlock(_visibleUnlockDay);
-            if (_visibleUnlockDay == CGameManager.FurnitureUnlockNight
+            if (CGameManager.UnlockFor(_visibleUnlockDay) == ECafeUnlock.Furniture
                 && furnitureWasLocked && manager.AreFurnitureUnlocked)
                 _onFurnitureUnlocked?.Invoke();
             _unlockOverlay.gameObject.SetActive(false);
@@ -164,58 +164,59 @@ public sealed class CCafeOpeningTutorialUI
     private void SetUnlockContent(int day)
     {
         _visibleUnlockDay = day;
-        _unlockCategory.text = day == CGameManager.FurnitureUnlockNight
+        var unlock = CGameManager.UnlockFor(day);
+        _unlockCategory.text = unlock == ECafeUnlock.Furniture
             ? CLocale.Get("ui.openingtutorial.new_feature_unlocked", "새 기능 해금")
             : CLocale.Get("ui.openingtutorial.new_machine_unlocked", "새 기계 해금");
         string icon;
-        switch (day)
+        switch (unlock)
         {
-            case 1:
+            case ECafeUnlock.Water:
                 _unlockTitle.text = CLocale.Get("ui.openingtutorial.water_dispenser", "정수기");
                 _unlockDescription.text = CLocale.Get("ui.openingtutorial.you_can_now_install_a_water_dispenser", "이제 가게에 정수기를 설치할 수 있어요.");
                 icon = "Icon/WaterDispenser";
                 break;
-            case 2:
+            case ECafeUnlock.Milk:
                 _unlockTitle.text = CLocale.Get("ui.openingtutorial.milk_dispenser", "우유 기계");
                 _unlockDescription.text = CLocale.Get("ui.openingtutorial.you_can_now_install_a_milk_dispenser", "이제 가게에 우유 기계를 설치할 수 있어요.");
                 icon = "Icon/MilkMachine";
                 break;
-            case CGameManager.FurnitureUnlockNight:
+            case ECafeUnlock.Furniture:
                 _unlockTitle.text = CLocale.Get("ui.openingtutorial.cafe_decoration", "카페 꾸미기");
                 _unlockDescription.text = CLocale.Get("ui.openingtutorial.cafe_decoration_description", "가구 상점에서 가구를 구매하고\n가구 배치에서 카페를 꾸며 보세요.");
                 icon = "Furniture/Thumbnails/Bookshelf";
                 break;
-            case CGameManager.WhippedCreamUnlockNight:
+            case ECafeUnlock.WhippedCream:
                 _unlockTitle.text = CLocale.Get("ui.openingtutorial.whipped_cream", "휘핑 크림");
                 _unlockDescription.text = CLocale.Get("ui.openingtutorial.drag_whipped_cream_onto_espresso_to_make_con_panna", "완성된 에스프레소에 휘핑을 끌어다 얹어 콘파냐를 만들 수 있어요.");
                 icon = "Icon/WhippedCreamMachine";
                 break;
-            case CGameManager.ShopUnlockNight:
+            case ECafeUnlock.Shop:
                 _unlockTitle.text = CLocale.Get("ui.openingtutorial.caf_upgrades", "가게 업그레이드");
                 _unlockDescription.text = CLocale.Get("ui.openingtutorial.you_can_now_upgrade_your_caf_or_buy_additional_machines", "이제 가게를 업그레이드하거나 기계를 추가로 구매할 수 있어요.");
                 icon = "Icon/MachineUpgrade";
                 break;
-            case CGameManager.ChocolateUnlockNight:
+            case ECafeUnlock.Chocolate:
                 _unlockTitle.text = CLocale.Get("ui.openingtutorial.chocolate_dispenser", "초콜릿 투입기");
                 _unlockDescription.text = CLocale.Get("ui.openingtutorial.make_chocolate_milk_with_the_chocolate_dispenser_or_top_coffee_w", "초콜릿 투입기로 초코라떼를 만들고, 우유와 초코를 넣은 커피에 휘핑을 얹어 카페 모카를 완성해요.");
                 icon = "Icon/ChocolateMachine";
                 break;
-            case CGameManager.MatchaAndSteamUnlockNight:
+            case ECafeUnlock.MatchaAndSteam:
                 _unlockTitle.text = CLocale.Get("ui.openingtutorial.matcha_dispenser_and_steamed_milk", "말차 투입기와 스팀밀크");
                 _unlockDescription.text = CLocale.Get("ui.openingtutorial.you_can_now_install_a_matcha_dispenser_upgrade_the_milk_dispense", "말차 투입기를 설치할 수 있어요. 우유 기계를 업그레이드하면 스팀밀크를 만들 수 있어요.");
                 icon = "Icon/MatchaMachine";
                 break;
-            case CGameManager.SparklingModeUnlockNight:
+            case ECafeUnlock.SparklingAndTea:
                 _unlockTitle.text = CLocale.Get("ui.openingtutorial.black_tea_and_sparkling_water_modes", "홍차와 탄산수 모드");
                 _unlockDescription.text = CLocale.Get("ui.openingtutorial.upgrade_the_matcha_and_water_dispensers_to_switch_to_black_tea_a", "말차 투입기와 정수기를 업그레이드하면 홍차 투입기와 탄산수 제조기 모드를 쓸 수 있어요. 기계를 짧게 눌러 모드를 바꿔요.");
                 icon = "Icon/SparklingWater";
                 break;
-            case CGameManager.IcedTeaUnlockNight:
+            case ECafeUnlock.IcedTea:
                 _unlockTitle.text = CLocale.Get("ui.openingtutorial.iced_tea_machine", "아이스티 기계");
                 _unlockDescription.text = CLocale.Get("ui.openingtutorial.you_can_now_install_an_iced_tea_machine_add_espresso_to_make_esp", "아이스티 기계를 설치할 수 있어요. 에스프레소를 더하면 아샷추도 만들 수 있어요.");
                 icon = "Icon/IcedTeaMachine";
                 break;
-            case CGameManager.FruitJuicerUnlockNight:
+            case ECafeUnlock.FruitJuicer:
                 _unlockTitle.text = CLocale.Get("ui.openingtutorial.fruit_juicer", "과일 착즙기");
                 _unlockDescription.text = CLocale.Get("ui.openingtutorial.you_can_now_install_a_fruit_juicer_tap_to_switch_between_lemon_s", "과일 착즙기를 설치할 수 있어요. 짧게 누르면 레몬, 딸기, 바나나 모드로 바뀌어요.");
                 icon = "Icon/FruitJuicer";
@@ -296,20 +297,19 @@ public sealed class CCafeOpeningTutorialUI
             step = hasMilkTarget ? PlaceMilk : PlaceMilkFree;
         else if (preparingWater)
             step = PlaceWater;
-        else if (!modalOpen && manager.IsPreparingFifthDay)
+        else if (!modalOpen && manager.IsUnlockNight(ECafeUnlock.WhippedCream))
             step = fifthDayReady ? WhipReady : CheckWhipCoffee;
-        else if (!modalOpen && manager.IsPreparingThirdDay)
+        else if (!modalOpen && manager.IsUnlockNight(ECafeUnlock.Milk))
             step = manager.NeedsOpeningMilkSetup ? MilkUnlocked : thirdDayReady ? MilkReady : CheckLatteMachines;
-        else if (!modalOpen && manager.IsPreparingSecondDay)
+        else if (!modalOpen && manager.IsUnlockNight(ECafeUnlock.Water))
             step = manager.NeedsOpeningWaterSetup ? WaterUnlocked : americanoReady ? WaterReady : CheckMachines;
-        else if (!modalOpen && manager.IsOpeningNight)
+        else if (!modalOpen && manager.TutorialCheck(0, isDay: false))
             step = 0;
         else if (!modalOpen && firstPoolGuide)
             step = FirstPool;
-        else if (!modalOpen && manufacturing && manager.IsOpeningDay && manager.BusinessState == EBusinessState.Preparing)
+        else if (!modalOpen && manufacturing && manager.TutorialCheck(1, isDay: true) && manager.BusinessState == EBusinessState.Preparing)
             step = PrepareEspresso;
-        else if (!modalOpen && manufacturing && manager.UsesStoryProgression && manager.CurrentDay == 4
-            && manager.BusinessState != EBusinessState.Closed)
+        else if (!modalOpen && manufacturing && manager.TutorialCheck(4, isDay: true))
         {
             if (_moveCupHintUntil < 0f) _moveCupHintUntil = Time.unscaledTime + MoveCupHintDuration;
             if (Time.unscaledTime < _moveCupHintUntil) step = MoveCupStart;
@@ -363,7 +363,7 @@ public sealed class CCafeOpeningTutorialUI
             case CheckMachines: _body.text = _lines.checkMachines; break;
             case WaterReady: _body.text = _lines.waterReady; break;
             case CGameManager.OpeningLatteId: _body.text = _lines.latteWaterBounce; break;
-            case CGameManager.OpeningAmericanoId: _body.text = manager.IsThirdDay
+            case CGameManager.OpeningAmericanoId: _body.text = manager.TutorialCheck(3, isDay: true)
                 ? _lines.americanoMilkBounce : _lines.firstAmericano; break;
             case FirstPool: _body.text = _lines.firstPool; break;
             case PrepareEspresso: _body.text = _lines.prepareEspresso; break;

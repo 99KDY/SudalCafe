@@ -262,7 +262,7 @@ public sealed class CCafeTutorialPointerUI
         }
 
         bool americano = drink == CGameManager.OpeningAmericanoId;
-        bool thirdDay = manager.IsThirdDay;
+        bool thirdDay = manager.TutorialCheck(3, isDay: true);
         bool conPanna = drink == CGameManager.OpeningConPannaId;
         Vector2 order = default;
         bool hasOrder = _orders != null && _orders.TryGetTutorialOrderPoint(drink, out Vector2 orderPoint)

@@ -782,7 +782,7 @@ internal sealed class CCafeFurniturePlacement
         _lastDirectValid = valid;
         _lastDirectCell = cell;
         _lastDirectRotation = _position.rotation;
-        Preview();
+        ShowPreview(valid);
     }
 
     private void Rotate()
@@ -823,8 +823,11 @@ internal sealed class CCafeFurniturePlacement
 
     private void Preview()
     {
-        if (_ghost == null) return;
-        bool valid = IsValid();
+        if (_ghost != null) ShowPreview(IsValid());
+    }
+
+    private void ShowPreview(bool valid)
+    {
         if (_directPlacementSession && _ghostMaterial != null)
         {
             Color tint = valid ? new Color(.45f, 1f, .58f, .55f) : new Color(1f, .34f, .28f, .55f);
