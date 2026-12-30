@@ -17,7 +17,7 @@ using UnityEngine.Profiling;
 using Debug = UnityEngine.Debug;
 using Obj = UnityEngine.Object;
 
-// QA 전용 PlayMode 어셈블리. 모바일 자동화 M-001 ~ M-356.
+// QA 전용 PlayMode 어셈블리. 모바일 자동화 M-001 ~ M-366.
 // 휴대폰에서 검사 범위와 연속 영업 시간을 선택한다.
 [UnityPlatform(RuntimePlatform.Android)]
 public partial class MobileAutoTest
@@ -27,7 +27,7 @@ public partial class MobileAutoTest
     bool started, planFinished;
     const string Target = "Assets/Scenes/MainBuildScene.unity";
     bool RunHour => selected.Contains(78);
-    const int LastId=356;
+    const int LastId=366;
     const int ExpectedOrderCount=69+40; // 11 regular guests and 8 special guests
     bool RangeSelected(int first,int last) => selected.Any(id=>id>=first && id<=last);
     readonly HashSet<int> selected=new HashSet<int>();
@@ -51,7 +51,7 @@ public partial class MobileAutoTest
     bool NeedsServe => AnyOf(329,330) || NeedsClose || AnyOf(6,7,9,28,29,42,102,114,156,157) || selected.Contains(177);
     bool NeedsCup => NeedsServe || AnyOf(4,5,32,33,40);
     bool NeedsOrder => NeedsCup || AnyOf(41,101);
-    bool NeedsOpen => RangeSelected(346,348) || RangeSelected(350,356) || NeedsOrder || AnyOf(275,289) || AnyOf(3,26,83,84,89,90,92,93,94,95,109,165,166,167,168,174,175) || RangeSelected(191,193) || RangeSelected(200,217) || RangeSelected(256,260) || AnyOf(263,265);
+    bool NeedsOpen => AnyOf(365,366) || RangeSelected(346,348) || RangeSelected(350,356) || NeedsOrder || AnyOf(275,289) || AnyOf(3,26,83,84,89,90,92,93,94,95,109,165,166,167,168,174,175) || RangeSelected(191,193) || RangeSelected(200,217) || RangeSelected(256,260) || AnyOf(263,265);
 
     IEnumerator SelectCases()
     {
@@ -73,7 +73,7 @@ public partial class MobileAutoTest
                 if(int.TryParse(token,out int id) && id>0 && id<=LastId) selected.Add(id);
         }
 #else
-        foreach(int id in Enumerable.Range(1,350))
+        foreach(int id in Enumerable.Range(1,LastId).Where(n=>n<351 || n>356))
             if(id!=77 && id!=78 && id!=81 && id!=104 && id!=173) selected.Add(id);
         yield break;
 #endif
@@ -305,6 +305,7 @@ public partial class MobileAutoTest
     {
         if(frames==Time.frameCount) return;
         frames=Time.frameCount;
+        if(Time.frameCount<=ignoreGraphicsThrough) return;
         if(sampleMemory) peakBytes=Math.Max(peakBytes,Profiler.GetTotalAllocatedMemoryLong());
         // 코루틴 재개 시각의 오차를 제외하고 Unity의 실제 프레임 간격을 사용한다.
         double duration=Time.unscaledDeltaTime;
@@ -337,6 +338,7 @@ public partial class MobileAutoTest
         Lines("results.csv",new[]{header}.Concat(ids.Select(CsvRow)));
         Lines("failed.csv",new[]{header}.Concat(ids.Where(i=>GetResult(i).Status==Outcome.Fail).Select(CsvRow)));
         Lines("daily.csv",new[]{"일차,서빙수,매출,잔액"}.Concat(daily));
+        if(graphicsLog.Count>0) Lines("graphics.txt",graphicsLog);
         Lines("log.txt",logs);
         int Count(Outcome status) => ids.Count(i=>GetResult(i).Status==status);
         string summary=$"Pass {Count(Outcome.Pass)} / Fail {Count(Outcome.Fail)} / Skip {Count(Outcome.Skip)} / {Now-began:F1}s";
@@ -723,6 +725,16 @@ public partial class MobileAutoTest
     [Test, Timeout(ScenarioTimeoutMs)] public void M_354_폴더블_터치() => CheckResult(354);
     [Test, Timeout(ScenarioTimeoutMs)] public void M_355_폴더블_영업유지() => CheckResult(355);
     [Test, Timeout(ScenarioTimeoutMs)] public void M_356_폴더블_카메라와안전영역() => CheckResult(356);
+    [Test, Timeout(ScenarioTimeoutMs)] public void M_357_GPU와_그래픽API() => CheckResult(357);
+    [Test, Timeout(ScenarioTimeoutMs)] public void M_358_카페_배경셰이더() => CheckResult(358);
+    [Test, Timeout(ScenarioTimeoutMs)] public void M_359_카페_배경재질() => CheckResult(359);
+    [Test, Timeout(ScenarioTimeoutMs)] public void M_360_렌더텍스처_호환성() => CheckResult(360);
+    [Test, Timeout(ScenarioTimeoutMs)] public void M_361_타이틀_배경캡처() => CheckResult(361);
+    [Test, Timeout(ScenarioTimeoutMs)] public void M_362_타이틀_배경이상() => CheckResult(362);
+    [Test, Timeout(ScenarioTimeoutMs)] public void M_363_홀_배경캡처() => CheckResult(363);
+    [Test, Timeout(ScenarioTimeoutMs)] public void M_364_홀_배경이상() => CheckResult(364);
+    [Test, Timeout(ScenarioTimeoutMs)] public void M_365_제조대_배경캡처() => CheckResult(365);
+    [Test, Timeout(ScenarioTimeoutMs)] public void M_366_제조대_배경이상() => CheckResult(366);
 
     // 타임아웃도 해당 단계의 끝까지 해제한다. 실패한 Wait 다음 줄을 실행하면
     // 아직 준비되지 않은 게임 상태를 정상으로 간주하게 된다.
@@ -1531,7 +1543,12 @@ public partial class MobileAutoTest
         if(AnyOf(246,247)) yield return Guard(246,"슬롯 설정",ActionStep(SlotPreferenceChecks),246,247);
         if(RangeSelected(266,281) || RangeSelected(286,295) || RangeSelected(297,305)) NewFeatureChecks();
         Probe(345,GuestShaders,"등록된 손님 모델의 재질과 셰이더 지원 검사");
-        if(!NeedsOpen && !AnyOf(1,2,25,38,307)) yield break;
+        if(RangeSelected(357,366))
+        {
+            BackgroundSetup();
+            if(AnyOf(361,362)) yield return BackgroundFrame(361,"title","타이틀");
+        }
+        if(!NeedsOpen && !AnyOf(1,2,25,38,307,363,364)) yield break;
         Begin(2,"슬롯 선택 및 QA 파일로 시작");
         var title=Get(hero,"_titleSaveSlots");
         Click(entry);
@@ -1545,7 +1562,7 @@ public partial class MobileAutoTest
         Check(StartPath(save) && (string)Get(gm,"_savePath")==save,"QA 저장 경로 초기화 실패");
         Verify(2,Int(title,"SelectedSlot")==2 && File.Exists(save) && Int(gm,"CurrentDay")==0,"2번 선택 후 별도 QA 파일 진입");
         Put(hero,"_titleSaveSlots",null);
-        if(!NeedsOpen && !AnyOf(1,25,307)) yield break;
+        if(!NeedsOpen && !AnyOf(1,25,307,363,364)) yield break;
         Begin(1,"시작 버튼과 중복 호출");
         Click(start);
         if(selected.Contains(25)) for(int i=0;i<5;i++) Call(hero,"StartFromTitle");
@@ -1553,6 +1570,7 @@ public partial class MobileAutoTest
         Verify(1,Mode=="Hall","시작 후 홀");
         Verify(25,Int(gm,"CurrentDay")==0 && Obj.FindObjectsOfType(Game("CCafeOtter")).Length==1,"시작 연타 후 여울 1명, 0일차 유지");
         yield return null;
+        if(AnyOf(363,364)) yield return BackgroundFrame(363,"hall","홀");
         Probe(307,()=>{
             var rewards=Get(gm,"_friendContents");
             var reward=Kind("EFriendUnlockContent","TrickCafe");
@@ -1593,6 +1611,7 @@ public partial class MobileAutoTest
             while(Evening()>.01f && Now<limit) yield return null;
             Verify(346,Evening()<=.01f,"영업 시작 시 낮 조명 전환");
         }
+        if(AnyOf(365,366)) yield return BackgroundFrame(365,"work","제조대");
         if(AnyOf(275,289)) OrderSetupChecks();
         if(selected.Contains(217))
         {
