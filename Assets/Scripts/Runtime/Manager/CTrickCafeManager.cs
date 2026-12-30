@@ -55,7 +55,10 @@ public sealed class CTrickCafeManager : MonoBehaviour, ITrickCafeIntegration
     private readonly List<CTrickCafeField> _areas = new();
     private readonly List<CTrickCafeField> _jars = new();
     public bool HasAreas => _areas.Count > 0;
-    public bool HasBomb { get; private set; }
+    // 한 스테이지의 폭탄 출현 원본과 재사용 인스턴스
+    private TrickCafePlacement _bombPlacement;
+    private readonly List<CTrickCafeField> _bombSpawns = new();
+    public bool HasBomb => _bombSpawns.Count > 0;
     // [24일 추가] 장막 존재 여부
     public bool HasCurtains => _curtains.Count != 0;
 
@@ -112,7 +115,7 @@ public sealed class CTrickCafeManager : MonoBehaviour, ITrickCafeIntegration
                 string name = CLocale.Get(stage.NameKey, stage.FallbackName);
 
                 string description = CLocale.Get(stage.DescriptionKey, stage.FallbackDescription);
-                string gimmickDescription = CLocale.Translate(stage.GimmickDescription);
+                string gimmickDescription = CLocale.Get(stage.GimmickDescriptionKey, string.Empty);
                 var drinkNames = new List<string>();
                 foreach (CDrinkSO drink in stage.AllowedDrinks)
                     if (drink != null) drinkNames.Add(drink.DisplayName);
@@ -245,10 +248,14 @@ public sealed class CTrickCafeManager : MonoBehaviour, ITrickCafeIntegration
     // [25일 추가] 일반 영업에서는 기믹 검색을 하지 않습니다.
     private void Update()
     {
-        if (!_isDayActive || _jars.Count == 0 || _registeredOwner == null
+        if (!_isDayActive || _registeredOwner == null
             || _registeredOwner.BusinessState != EBusinessState.Open) return;
         foreach (CTrickCafeField jar in _jars)
             if (jar != null && jar.IsActive) jar.Grow(Time.deltaTime);
+
+        // 발사 경로가 이미 확정된 동안에는 새 기믹을 넣지 않습니다.
+        if (HasBomb && !_shootingManager.InFlight && !_shootingManager.IsAiming)
+            UpdateBombSpawns(Time.timeAsDouble);
     }
     // 4. 스테이지 원본 데이터 검사
     private bool ValidateCatalog()
@@ -293,7 +300,7 @@ public sealed class CTrickCafeManager : MonoBehaviour, ITrickCafeIntegration
 
             var placementIds = new HashSet<string>(StringComparer.Ordinal);
 
-            // [25일 추가] 한 번에 추적하는 폭탄은 하나입니다.
+            // 폭탄 배치는 출현 영역 하나를 뜻합니다. 실제 개수는 배치 설정에서 관리합니다.
             bool foundBomb = false;
             foreach (TrickCafePlacement placement in stage.Placements)
             {
@@ -306,7 +313,7 @@ public sealed class CTrickCafeManager : MonoBehaviour, ITrickCafeIntegration
                 // [25일 추가]
                 if (placement.Prefab is CTrickCafeField f && f.Kind == CTrickCafeField.Mode.Bomb)
                 {
-                    if (foundBomb) return CatalogError($"스테이지당 폭탄은 1개입니다. {id}");
+                    if (foundBomb) return CatalogError($"스테이지당 폭탄 출현 영역은 1개입니다. {id}");
                     foundBomb = true;
                 }
                 // 장막일 경우 연결할 기계 슬롯이 존재하는지 검사
@@ -445,9 +452,18 @@ public sealed class CTrickCafeManager : MonoBehaviour, ITrickCafeIntegration
 
         try
         {
+            // 고정 기믹의 안전 범위를 먼저 확보한 후 폭탄을 무작위 배치합니다.
             foreach (TrickCafePlacement placement in _currentStage.Placements)
             {
-                SpawnGimmick(placement);
+                if (placement.Prefab is CTrickCafeField field && field.IsBomb)
+                    _bombPlacement = placement;
+                else
+                    SpawnGimmick(placement);
+            }
+            if (_bombPlacement != null)
+            {
+                CreateBombSpawns(_bombPlacement);
+                UpdateBombSpawns(Time.timeAsDouble);
             }
 
             _isDayActive = true;
@@ -505,7 +521,6 @@ public sealed class CTrickCafeManager : MonoBehaviour, ITrickCafeIntegration
             if (field.HasBoundary) _areas.Add(field);
             if (field.Solid) _blocks.Add(field);
             if (field.Kind == CTrickCafeField.Mode.FogJar) _jars.Add(field);
-            if (field.Kind == CTrickCafeField.Mode.Bomb) HasBomb = true;
             return;
         }
         ReserveArea(bounds, placement.PlacementId);
@@ -517,35 +532,111 @@ public sealed class CTrickCafeManager : MonoBehaviour, ITrickCafeIntegration
         _blocks.Add(gimmick);
     }
 
-    // [24일 추가] 등장 순서에 관계없이 입구, 출구, 벽, 거울의 안전 범위를 검사합니다.
+    // 폭탄은 같은 인스턴스를 재사용하며, 타이머가 끝난 뒤 출현 영역에서 새 위치를 찾습니다.
+    private void CreateBombSpawns(TrickCafePlacement placement)
+    {
+        for (int i = 0; i < placement.BombCount; i++)
+        {
+            var field = (CTrickCafeField)Instantiate(placement.Prefab, _poolRoot, false);
+            field.name = placement.PlacementId + "_" + (i + 1);
+            field.transform.localRotation = Quaternion.Euler(0f, placement.RotationY, 0f);
+            field.Cleanup();
+            _activeGimmicks.Add(field);
+            _areas.Add(field);
+            _bombSpawns.Add(field);
+        }
+    }
+
+    private void UpdateBombSpawns(double now)
+    {
+        foreach (CTrickCafeField field in _bombSpawns)
+        {
+            if (field == null || !field.CanRespawn(now)) continue;
+            if (TryPlaceBomb(field))
+            {
+                field.Initialize(_bombPlacement);
+                GimmickRevision++;
+            }
+            else
+            {
+                // 안전한 위치가 없으면 다음 프레임마다 무한 검색하지 않습니다.
+                field.DeferRespawn(now + 1.0);
+            }
+        }
+    }
+
+    private bool TryPlaceBomb(CTrickCafeField field)
+    {
+        Rect region = _bombPlacement.BombSpawnArea;
+        Vector2 half = Vector2.one * (Mathf.Min(field.SizeXZ.x, field.SizeXZ.y) * 0.5f);
+        Vector2 min = region.min + half, max = region.max - half;
+        if (min.x > max.x || min.y > max.y) return false;
+
+        // 제한된 횟수만 시도합니다. 기믹, 기계, 컵, 발사 레일의 안전 범위를 공유합니다.
+        for (int i = 0; i < 32; i++)
+        {
+            Vector2 pos = new Vector2(UnityEngine.Random.Range(min.x, max.x), UnityEngine.Random.Range(min.y, max.y));
+            field.transform.localPosition = new Vector3(pos.x, 0f, pos.y);
+            if (!TrickCafePathSolver.TryGetWorldBounds(field, out Rect bounds)
+                || !_shootingManager.TryGetTrickArea(bounds, out Rect area)) continue;
+            if (OverlapsReservedArea(area)) continue;
+            float margin = bounds.xMin - area.xMin;
+            if (!OverlapsActiveBomb(field, area, margin)) return true;
+        }
+        return false;
+    }
+
+    // 이미 설치된 기믹 및 현재 물 위에 보이는 폭탄의 안전 범위를 검사합니다.
+    private bool OverlapsReservedArea(Rect area)
+    {
+        foreach (Rect reserved in _reservedAreas)
+            if (area.Overlaps(reserved)) return true;
+        return false;
+    }
+
+    private bool OverlapsActiveBomb(CTrickCafeField field, Rect area, float margin)
+    {
+        foreach (CTrickCafeField other in _bombSpawns)
+        {
+            if (other == field || other == null || !other.IsActive
+                || !TrickCafePathSolver.TryGetWorldBounds(other, out Rect bounds)) continue;
+            Rect expanded = Rect.MinMaxRect(bounds.xMin - margin, bounds.yMin - margin,
+                bounds.xMax + margin, bounds.yMax + margin);
+            if (area.Overlaps(expanded)) return true;
+        }
+        return false;
+    }
+
+    // 등장 순서에 관계없이 고정 기믹의 안전 범위를 검사합니다.
     private void ReserveArea(Rect bounds, string id)
     {
         if (!_shootingManager.TryGetTrickArea(bounds, out Rect area))
             throw new InvalidOperationException($"풀 경계, 기계, 레일 또는 컵과 겹침: {id}");
-        foreach (Rect other in _reservedAreas)
-            if (area.Overlaps(other))
-                throw new InvalidOperationException($"기믹 또는 출구와 겹침: {id}");
+        if (OverlapsReservedArea(area))
+            throw new InvalidOperationException($"기믹 또는 출구와 겹침: {id}");
         _reservedAreas.Add(area);
     }
 
     // [24일 수정] 조준마다 실제 잔여량으로 다시 시작합니다.
     // [25일 수정] 포탈과 구간의 진입·이탈을 위해 추가로 필요한 칸 수입니다.
-    public int BeginPreview()
+    public int BeginPreview(int maxStraightSegments)
     {
         _previewDurability.Clear();
         _portalChain.Clear();
         if (!_isDayActive) return 0;
-        int jumps = 0;
+        int extraPoints = 0;
         foreach (CTrickCafeGimmick g in _activeGimmicks)
         {
             if (g == null || !g.IsActive) continue;
             _previewDurability[g] = g.RemainingDurability;
-            if (g is CTrickCafeObstacle o && o.IsPortal) jumps += g.RemainingDurability;
+            // 같은 직선에서는 포탈마다 한 번만 통과하므로 무한 내구도도 경로 길이는 유한합니다.
+            if (g is CTrickCafeObstacle o && o.IsPortal)
+                extraPoints += Mathf.Min(g.RemainingDurability, maxStraightSegments);
+            // 영역 한 번 통과할 때 진입점과 이탈점 두 칸을 사용합니다.
+            else if (g is CTrickCafeField field && field.HasBoundary)
+                extraPoints += 2 * field.RemainingDurability;
         }
-        // [25일 추가] 한 번 통과할 때 입구와 출구가 각각 경로 한 칸입니다.
-        foreach (CTrickCafeField f in _areas)
-            if (f != null && f.IsActive) jumps += 2 * f.RemainingDurability;
-        return jumps;
+        return extraPoints;
     }
 
     public TrickCafeContact FindFirstContact(Rect centerBounds, Vector2 origin,
@@ -573,7 +664,7 @@ public sealed class CTrickCafeManager : MonoBehaviour, ITrickCafeIntegration
 
     // [25일 추가] 배치 검사에서 서로 겹치는 영역은 거부하므로 동시에 한 곳만 통과합니다.
     public bool TryBoundary(Vector2 start, Vector2 dir, float radius, float limit,
-        CTrickCafeField inside, CTrickCafeField justLeft,
+        CTrickCafeField inside, CTrickCafeField justLeft, bool bombAlreadyHit,
         out CTrickCafeField field, out float distance)
     {
         field = null;
@@ -590,6 +681,7 @@ public sealed class CTrickCafeManager : MonoBehaviour, ITrickCafeIntegration
         foreach (CTrickCafeField f in _areas)
         {
             if (f == null || !f.IsActive || f == justLeft
+                || (bombAlreadyHit && f.Kind == CTrickCafeField.Mode.Bomb)
                 || !_previewDurability.TryGetValue(f, out int left) || left <= 0) continue;
             if (!f.Cut(start, dir, radius, out float enter, out _) || enter >= distance - 0.00001f)
                 continue;
@@ -690,7 +782,8 @@ public sealed class CTrickCafeManager : MonoBehaviour, ITrickCafeIntegration
         // [25일 추가] 반복 마감 호출에도 안전합니다.
         _areas.Clear();
         _jars.Clear();
-        HasBomb = false;
+        _bombSpawns.Clear();
+        _bombPlacement = null;
         _previewDurability.Clear();
 
         _currentStage = null;

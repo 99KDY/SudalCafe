@@ -69,6 +69,19 @@ internal static class TrickCafeAreaMath
         }
     }
 
+    // 원형 폭탄은 컵의 반지름을 더한 원과 직선이 겹치는 구간입니다.
+    public static bool CutDisk(Vector2 p, Vector2 d, float radius, out float enter, out float leave)
+    {
+        enter = leave = 0f;
+        if (radius <= 0f || d.sqrMagnitude < 0.000001f) return false;
+        var slice = new Slice();
+        slice.Disk(p, d, radius);
+        if (!slice.Found || slice.Hi <= 0.00002) return false;
+        enter = (float)Math.Max(0, slice.Lo);
+        leave = (float)slice.Hi;
+        return leave - enter > 0.00001f;
+    }
+
     public static bool Cut(Vector2 p, Vector2 d, Vector2 half, float r, float fanRadius,
         out float enter, out float leave)
     {

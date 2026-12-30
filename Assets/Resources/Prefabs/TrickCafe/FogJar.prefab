@@ -314,7 +314,8 @@ MonoBehaviour:
   _kind: 3
   _sizeXZ: {x: 0.3, y: 0.3}
   _counter: {fileID: 7507244160977575849}
-  _bombBody: {fileID: 0}
+  _fogLimit: 0.72
+  _fogSeconds: 12
 --- !u!1 &8732958850383264953
 GameObject:
   m_ObjectHideFlags: 0

@@ -36,33 +36,6 @@ public class CDrinkMaker : MonoBehaviour
         IngredientsChanged?.Invoke();
     }
 
-    // [25일 추가] 비행 중인 컵의 목록만 수정합니다.
-    internal void RemoveFirstTrickIngredient()
-    {
-        if (_ingredients.Count == 0) return;
-
-        _ingredients.RemoveAt(0);
-
-        if (_ingredients.Count == 0)
-        {
-            ClearIngredients();
-            return;
-        }
-
-        _ingredientDebugText = "Cup: " + _ingredients[0].Name;
-
-        for (int i = 1; i < _ingredients.Count; i++)
-            _ingredientDebugText += " > " + _ingredients[i].Name;
-
-        CurrentDrink = CDrinkSO.FindMatch(_ingredients);
-        DebugText = _ingredientDebugText;
-
-        if (CurrentDrink != null)
-            DebugText += "\nDrink: " + CurrentDrink.DisplayName;
-
-        IngredientsChanged?.Invoke();
-    }
-
     public void ClearIngredients()
     {
         _ingredients.Clear();

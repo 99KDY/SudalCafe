@@ -15,7 +15,7 @@ MonoBehaviour:
   _stageId: cream_day_02
   _nameKey: ui.trickcafe.stage.cream.name
   _descriptionKey: ui.trickcafe.stage.cream.description
-  _gimmickDescription: 
+  _gimmickDescriptionKey: ui.trickcafe.stage.cream.gimmicks
   _allowedDrinks:
   - {fileID: 11400000, guid: 2e012efef173fb946953d3d1fd5a91ac, type: 2}
   - {fileID: 11400000, guid: 51ce73b5c152716499679a14dd1d14ef, type: 2}

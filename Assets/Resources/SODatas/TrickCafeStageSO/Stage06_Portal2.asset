@@ -1,0 +1,56 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 216f341a929d7d24bb22d66f3118ae3d, type: 3}
+  m_Name: Stage06_Portal2
+  m_EditorClassIdentifier: 
+  _stageId: portal_06
+  _nameKey: ui.trickcafe.stage.portal2.name
+  _descriptionKey: ui.trickcafe.stage.portal2.description
+  _gimmickDescriptionKey: ui.trickcafe.stage.portal.gimmicks
+  _allowedDrinks: []
+  _excludeSpecialGuests: 0
+  _fallbackName: "\uB354 \uB9CE\uC740 \uD3EC\uD0C8"
+  _fallbackDescription: "\uC774\uBC88\uC5D4 \uC77C\uBC29\uD1B5\uD589\uC774\uC5D0\uC694.
+    \uC774\uB7EC\uB2E4 \uC5D0\uC2A4\uD504\uB808\uC18C\uB9CC \uC81C\uB300\uB85C \uB098\uC624\uACA0\uB294\uAC78\uC694?"
+  _icon: {fileID: 21300000, guid: 6dd3602260f04104816b97bfe4b8df8b, type: 3}
+  _preview: {fileID: 21300000, guid: 84bb51c5fe864408b59be5d02de4308a, type: 3}
+  _requiredServings: 10
+  _requiredStageIds:
+  - portal_04
+  _placements:
+  - _placementId: gimmick_1
+    _prefab: {fileID: 6644156774788740617, guid: 8dbd0dba0c286654399e02ae527ddbd2, type: 3}
+    _localXZ: {x: -0.5, y: -0.375}
+    _rotationY: 0
+    _durability: 0
+    _infiniteDurability: 0
+    _exitLocalXZ: {x: 0.75, y: 0.75}
+    _bidirectionalPortal: 0
+    _curtainSlotId: 
+    _bombSpawnSizeXZ: {x: 1.6, y: 1.6}
+    _bombRespawnSeconds: 5
+    _bombFuseSeconds: 3
+    _bombCount: 1
+  - _placementId: gimmick_2
+    _prefab: {fileID: 6644156774788740617, guid: 8dbd0dba0c286654399e02ae527ddbd2, type: 3}
+    _localXZ: {x: -0.5, y: 0.375}
+    _rotationY: 0
+    _durability: 3
+    _infiniteDurability: 0
+    _exitLocalXZ: {x: 0.75, y: -0.75}
+    _bidirectionalPortal: 0
+    _curtainSlotId: 
+    _bombSpawnSizeXZ: {x: 1.6, y: 1.6}
+    _bombRespawnSeconds: 5
+    _bombFuseSeconds: 3
+    _bombCount: 1
+  _isReady: 1

@@ -15,7 +15,7 @@ MonoBehaviour:
   _stageId: reflection_block_01
   _nameKey: ui.trickcafe.stage.wood.name
   _descriptionKey: ui.trickcafe.stage.wood.description
-  _gimmickDescription: "\uBC18\uC0AC\uBCBD - \uBCBD\uCC98\uB7FC \uCEF5\uC744 \uBC18\uC0AC\uD574\uC694."
+  _gimmickDescriptionKey: ui.trickcafe.stage.wood.gimmicks
   _allowedDrinks: []
   _excludeSpecialGuests: 0
   _fallbackName: "\uB098\uBB34\uD1A0\uB9C9\uACFC \uD568\uAED8"
@@ -31,8 +31,13 @@ MonoBehaviour:
     _prefab: {fileID: 6457565281923729748, guid: e701f4693db3024479322f4eceb6da72, type: 3}
     _localXZ: {x: 0, y: 0}
     _rotationY: 0
-    _exitLocalXZ: {x: 0, y: 0}
-    _curtainSlotId: 
     _durability: 3
     _infiniteDurability: 1
+    _exitLocalXZ: {x: 0, y: 0}
+    _bidirectionalPortal: 0
+    _curtainSlotId: 
+    _bombSpawnSizeXZ: {x: 1.6, y: 1.6}
+    _bombRespawnSeconds: 5
+    _bombFuseSeconds: 3
+    _bombCount: 1
   _isReady: 1

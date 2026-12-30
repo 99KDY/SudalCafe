@@ -133,6 +133,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   _kind: 2
+  _rubberSpeedMultiplier: 1.2
   _sizeXZ: {x: 0.18, y: 0.8}
   _durabilityLabel: {fileID: 2123859833370168322}
   _exitMarker: {fileID: 0}

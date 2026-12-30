@@ -30,6 +30,9 @@ public struct TrickCafeContact
     // 접촉 면의 법선입니다.
     public Vector2 Normal;
 
+    // 포탈 진입 방향에 해당하는 순간이동 벡터입니다.
+    public Vector2 PortalOffset;
+
     // 기존 풀 벽 접촉 정보입니다.
     public CPoolReflection.Wall Wall;
 

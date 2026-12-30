@@ -7,27 +7,44 @@ using UnityEngine;
 [Serializable]
 public sealed class TrickCafePlacement
 {
-    [SerializeField] private string _placementId;               // 스테이지 내부에서 기믹을 구문(고유 ID)
-    [SerializeField] private CTrickCafeGimmick _prefab;         // 영업 시작 시 생성할 기믹(프리펩)
+    // 공통 배치 정보 (풀 중심 기준 XZ 좌표)
+    [SerializeField] private string _placementId;
+    [SerializeField] private CTrickCafeGimmick _prefab;
+    [SerializeField] private Vector2 _localXZ;
+    [SerializeField] private float _rotationY;
 
-    [SerializeField] private Vector2 _localXZ;                  // 풀 중심 기준으로 하는 로컬 X,Z 좌표(놓을 위치)
-    [SerializeField] private float _rotationY;                  // Y축 기준으로 회전 각도
+    // 내구도 (포탈은 0이면 무한, 벽은 체크박스로 설정)
+    [SerializeField, Min(0)] private int _durability = 1;
+    [SerializeField] private bool _infiniteDurability;
 
-    [SerializeField] private Vector2 _exitLocalXZ;              // [추가] 포탈 출구 위치X는 가로 위치, Y 입력칸은 실제 Z 위치입니다.
+    // 포탈 / 장막 설정
+    [SerializeField] private Vector2 _exitLocalXZ;
+    [SerializeField] private bool _bidirectionalPortal;
+    [SerializeField] private string _curtainSlotId;
 
-    [SerializeField] private string _curtainSlotId;             // [추가] 장막으로 차단할 기계 슬롯 ID
+    // 폭탄 설정 (_localXZ는 출현 영역의 중심)
+    public const int MaxBombCount = 8;
+    public const float MinBombFuseSeconds = 0.1f;
+    [SerializeField] private Vector2 _bombSpawnSizeXZ = new Vector2(1.6f, 1.6f);
+    [SerializeField, Min(0f)] private float _bombRespawnSeconds = 5f;
+    [SerializeField, Min(MinBombFuseSeconds)] private float _bombFuseSeconds = 3f;
+    [SerializeField, Range(1, MaxBombCount)] private int _bombCount = 1;
 
-    [SerializeField, Min(1)] private int _durability = 1;       // 기믹(거울) → 첫 생성 내구도 [일반(1), 강화(3)]
+    public Rect BombSpawnArea => new Rect(_localXZ - _bombSpawnSizeXZ * 0.5f, _bombSpawnSizeXZ);
+    public float BombRespawnSeconds => _bombRespawnSeconds;
+    public float BombFuseSeconds => _bombFuseSeconds;
+    public int BombCount => _bombCount;
 
     public string PlacementId => _placementId;
     public CTrickCafeGimmick Prefab => _prefab;
     public Vector2 LocalXZ => _localXZ;
     public float RotationY => _rotationY;
-    public Vector2 ExitLocalXZ => _exitLocalXZ;                 // [추가] 다른 스크립트가 출구 좌표를 읽도록 허용
-    public string CurtainSlotId => _curtainSlotId;              // [추가] 장막 대상 기계 ID
-    [SerializeField] private bool _infiniteDurability;
+    public bool BidirectionalPortal => _bidirectionalPortal;
+    public Vector2 ExitLocalXZ => _exitLocalXZ;
+    public string CurtainSlotId => _curtainSlotId;
     public int Durability => _durability;
-    public bool InfiniteDurability => _infiniteDurability;
+    public bool InfiniteDurability => _prefab is CTrickCafeObstacle portal && portal.IsPortal
+        ? _durability == 0 : _infiniteDurability;
 
     /// <summary>
     /// Inspector에서 설정한 값이 유효한지 검사
@@ -38,7 +55,7 @@ public sealed class TrickCafePlacement
             || _placementId != _placementId.Trim()
             || _prefab == null
             || !_prefab.HasValidSize
-            || _durability < 1
+            || _durability < 0
             || !IsFinite(_localXZ.x)
             || !IsFinite(_localXZ.y)
             || !IsFinite(_rotationY))
@@ -46,14 +63,27 @@ public sealed class TrickCafePlacement
             return false;
         }
 
-        // [기존 유지] 반사거울은 기존 설정을 사용합니다.
-        // Unlimited durability is a solid-wall option only.
+        if (_prefab is CTrickCafeObstacle portal && portal.IsPortal)
+            return portal.HasExitMarker && IsFinite(_exitLocalXZ.x)
+                && IsFinite(_exitLocalXZ.y) && _exitLocalXZ != _localXZ;
+
+        // 포탈을 제외한 기믹은 양수 내구도를 사용합니다.
+        if (_durability == 0) return false;
         if (_infiniteDurability)
             return _prefab is CTrickCafeObstacle solid && solid.Kind == CTrickCafeObstacle.Mode.Solid;
         if (_prefab is CTrickCafeMirror) return true;
 
         // [25일 추가] 새 프리팹은 자체 규칙으로 검사합니다.
-        if (_prefab is CTrickCafeField field) return field.Valid(_durability);
+        if (_prefab is CTrickCafeField field)
+        {
+            if (!field.Valid(_durability)) return false;
+            if (field.Kind != CTrickCafeField.Mode.Bomb) return true;
+            return _bombCount >= 1 && _bombCount <= MaxBombCount
+                && IsFinite(_bombRespawnSeconds) && _bombRespawnSeconds >= 0f
+                && IsFinite(_bombFuseSeconds) && _bombFuseSeconds >= MinBombFuseSeconds
+                && IsFinite(_bombSpawnSizeXZ.x) && IsFinite(_bombSpawnSizeXZ.y)
+                && _bombSpawnSizeXZ.x >= field.SizeXZ.x && _bombSpawnSizeXZ.y >= field.SizeXZ.y;
+        }
 
         // [추가] 지원하지 않는 기믹을 차단합니다.
         if (!(_prefab is CTrickCafeObstacle obstacle)) return false;
@@ -61,14 +91,6 @@ public sealed class TrickCafePlacement
         // [추가] 장애물 종류별 설정 검사
         switch (obstacle.Kind)
         {
-            // 포탈 검사
-            case CTrickCafeObstacle.Mode.Portal:
-                return _durability == 3
-                    && obstacle.HasExitMarker
-                    && IsFinite(_exitLocalXZ.x)
-                    && IsFinite(_exitLocalXZ.y)
-                    && _exitLocalXZ != _localXZ;
-
             // 장막 검사
             case CTrickCafeObstacle.Mode.Curtain:
                 return _durability == 3

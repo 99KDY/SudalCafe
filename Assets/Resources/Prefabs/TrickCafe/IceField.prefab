@@ -135,7 +135,8 @@ MonoBehaviour:
   _kind: 1
   _sizeXZ: {x: 0.72, y: 0.72}
   _counter: {fileID: 1489021745957109583}
-  _bombBody: {fileID: 0}
+  _glide: 1.1
+  _iceReflectionRetention: 0.995
 --- !u!1 &3808522858986592161
 GameObject:
   m_ObjectHideFlags: 0

@@ -9,41 +9,50 @@ public sealed class CTrickCafeField : CTrickCafeGimmick
     [SerializeField] private Mode _kind;
     [SerializeField] private Vector2 _sizeXZ = new Vector2(0.20f, 0.20f);
     [SerializeField] private TextMesh _counter;
-    [Tooltip("폭탄에서만 사용합니다. 루트의 자식인 표시용 Cube를 연결하세요.")]
-    [SerializeField] private Transform _bombBody;
+    // 기믹별 밸런스 설정 (프리팹에서 조정)
+    [Header("동상")]
+    [SerializeField, Range(0.01f, 1f)] private float _slow = 0.55f;
+    [SerializeField, Min(0.01f)] private float _reach = 0.80f;
+    [Header("빙판")]
+    [SerializeField, Min(1f)] private float _glide = 1.10f;
+    [SerializeField, Range(0.01f, 1f)] private float _iceReflectionRetention = 0.995f;
+    [Header("안개 항아리")]
+    [SerializeField, Min(0.14f)] private float _fogLimit = 0.72f;
+    [SerializeField, Min(0.1f)] private float _fogSeconds = 12f;
 
-    // 첫 밸런스 검사용 수치입니다. 초 단위는 게임 시간을 따릅니다.
-    public const float Slow = 0.55f;
-    public const float Glide = 1.10f;
-    public const double FuseSeconds = 3.0;
-    public const float Reach = 0.80f;
-    public const float FogLimit = 0.72f;
-    private const float FogSeconds = 12f;
+    public float Slow => _slow;
+    public float Reach => _reach;
+    public float Glide => _glide;
+    public float IceReflectionRetention => _iceReflectionRetention;
+    public float FogLimit => _fogLimit;
+
+    // 폭탄의 당일 상태 (출현 규칙은 배치 SO에서 가져옴)
+    public float FuseSeconds { get; private set; }
+    private float _respawnSeconds;
+    public double Deadline { get; private set; }
+    public double NextSpawnTime { get; private set; }
     public Mode Kind => _kind;
     public override Vector2 SizeXZ => _sizeXZ;
+    public bool IsBomb => _kind == Mode.Bomb;
     public bool HasBoundary => _kind != Mode.FogJar;
     public bool Solid => _kind == Mode.Statue || _kind == Mode.FogJar;
 
     private Vector2 _origin, _right, _front;
     private float _age;
     private int _shown = -1;
-    private CIngredientSO _shownIngredient;
     private Transform _surface;
     private Mesh _mesh;
     private Material _material;
-    public double Deadline { get; private set; }
-    public float FogRadius => Mathf.Lerp(0.14f, FogLimit, Mathf.Clamp01(_age / FogSeconds));
+    public float FogRadius => Mathf.Lerp(0.14f, FogLimit, Mathf.Clamp01(_age / _fogSeconds));
 
     public bool Valid(int life)
     {
-        if (_counter == null || !HasValidSize) return false;
+        if (!HasValidSize || (_kind != Mode.Bomb && _counter == null)) return false;
         switch (_kind)
         {
             case Mode.Statue: return life == 3;
             case Mode.Ice: return life >= 1 && life <= 3;
-            case Mode.Bomb:
-                return life == 1 && _bombBody != null && _bombBody.parent == transform
-                && _counter.transform != _bombBody && _counter.transform.parent == transform;
+            case Mode.Bomb: return life == 1;
             case Mode.FogJar: return life == 1;
             default: return false;
         }
@@ -54,8 +63,13 @@ public sealed class CTrickCafeField : CTrickCafeGimmick
         _age = 0;
         _shown = -1;
         Deadline = 0;
-        _shownIngredient = null;
+        NextSpawnTime = 0;
         base.Initialize(p);
+        if (IsBomb)
+        {
+            FuseSeconds = p.BombFuseSeconds;
+            _respawnSeconds = p.BombRespawnSeconds;
+        }
         Vector3 x = transform.TransformVector(Vector3.right);
         Vector3 z = transform.TransformVector(Vector3.forward);
         if (Mathf.Abs(x.y) + Mathf.Abs(z.y) > 0.0001f ||
@@ -65,9 +79,7 @@ public sealed class CTrickCafeField : CTrickCafeGimmick
         _origin = new Vector2(transform.position.x, transform.position.z);
         _right = new Vector2(x.x, x.z);
         _front = new Vector2(z.x, z.z);
-        if (_kind != Mode.Bomb) MakeSurface();
-        else _bombBody.gameObject.SetActive(true);
-        RefreshVisual();
+        if (!IsBomb) MakeSurface();
     }
 
     // 표시 영역 전체를 예약합니다. 출구, 발사선, 다른 기믹과의 겹침도 방지합니다.
@@ -78,7 +90,7 @@ public sealed class CTrickCafeField : CTrickCafeGimmick
             return Rect.MinMaxRect(Mathf.Min(body.xMin, _origin.x - FogLimit), Mathf.Min(body.yMin, _origin.y - FogLimit),
                Mathf.Max(body.xMax, _origin.x + FogLimit), Mathf.Max(body.yMax, _origin.y + FogLimit));
         }
-           
+
         if (_kind != Mode.Statue) return body;
         Vector2 c = _origin + _front * (_sizeXZ.y * 0.5f + Reach * 0.5f);
         float hx = Mathf.Abs(_right.x) * Reach * 0.707107f + Mathf.Abs(_front.x) * Reach * 0.5f;
@@ -91,6 +103,8 @@ public sealed class CTrickCafeField : CTrickCafeGimmick
     public bool Cut(Vector2 start, Vector2 dir, float r, out float enter, out float leave)
     {
         Vector2 p = start - _origin;
+        if (IsBomb)
+            return TrickCafeAreaMath.CutDisk(p, dir, Mathf.Min(SizeXZ.x, SizeXZ.y) * 0.5f + r, out enter, out leave);
         return TrickCafeAreaMath.Cut(new Vector2(Vector2.Dot(p, _right), Vector2.Dot(p, _front)),
             new Vector2(Vector2.Dot(dir, _right), Vector2.Dot(dir, _front)), _sizeXZ * 0.5f,
             r, _kind == Mode.Statue ? Reach : 0f, out enter, out leave);
@@ -99,8 +113,8 @@ public sealed class CTrickCafeField : CTrickCafeGimmick
     // 영업 중인 매니저만 호출합니다. 항아리를 깬 뒤에는 더 자라지 않습니다.
     public void Grow(float seconds)
     {
-        if (_kind != Mode.FogJar || !IsActive || seconds <= 0 || _age >= FogSeconds) return;
-        _age = Mathf.Min(FogSeconds, _age + seconds);
+        if (_kind != Mode.FogJar || !IsActive || seconds <= 0 || _age >= _fogSeconds) return;
+        _age = Mathf.Min(_fogSeconds, _age + seconds);
 
         if (_surface != null) _surface.localScale = new Vector3(FogRadius, 1, FogRadius);
         RefreshVisual();
@@ -108,10 +122,10 @@ public sealed class CTrickCafeField : CTrickCafeGimmick
 
     protected override void RefreshVisual()
     {
-        if (_counter == null) return;
+        if (_counter == null || IsBomb) return;
         if (_kind == Mode.FogJar)
         {
-            int sec = Mathf.CeilToInt(FogSeconds - _age);
+            int sec = Mathf.CeilToInt(_fogSeconds - _age);
             if (_shown == sec) return;
             _shown = sec;
             _counter.text = sec > 0 ? "1 / " + sec + "s" : "1 / MAX";
@@ -119,36 +133,23 @@ public sealed class CTrickCafeField : CTrickCafeGimmick
         else _counter.text = RemainingDurability.ToString();
     }
 
-    // 폭탄은 한 번만 진입합니다. 소모된 몸체 대신 같은 프리팹의 숫자만 남깁니다.
-    public void Arm(double contactTime, CIngredientSO first)
+    // 폭탄의 제한시간만 기록합니다. 게이지는 폭탄이 붙은 컵에서 표시합니다.
+    public void Arm(double contactTime)
     {
-        if (_kind != Mode.Bomb || IsActive) return;
-        _bombBody.gameObject.SetActive(false);
-        gameObject.SetActive(true);
+        if (!IsBomb || IsActive || Deadline > 0) return;
         Deadline = contactTime + FuseSeconds;
-        ShowFuse(contactTime, first);
-    }
-
-    public void ShowFuse(double now, CIngredientSO first)
-    {
-        int ticks = Mathf.CeilToInt((float)Math.Max(0, (Deadline - now) * 10.0));
-        if (_shown == ticks && _shownIngredient == first) return;
-        _shown = ticks;
-        _shownIngredient = first;
-        if (_counter != null)
-        {
-            _counter.text = (ticks * 0.1f).ToString("0.0") + "s\n" +
-                (first != null ? first.Name : CLocale.Get("trickcafe.bomb.next", "첫 재료"));
-        }
-            
     }
 
     public void FinishFuse()
     {
+        if (Deadline <= 0) return;
+        NextSpawnTime = Time.timeAsDouble + _respawnSeconds;
         Deadline = 0;
-        _shownIngredient = null;
-        gameObject.SetActive(false);
     }
+
+    public bool CanRespawn(double now) => IsBomb && !IsActive && Deadline <= 0 && now >= NextSpawnTime;
+
+    public void DeferRespawn(double nextAttempt) => NextSpawnTime = nextAttempt;
 
     // 단순 색상 표시용 메시입니다. 충돌 판정에는 Collider를 사용하지 않습니다.
     private void MakeSurface()
@@ -198,7 +199,7 @@ public sealed class CTrickCafeField : CTrickCafeGimmick
     {
         _age = 0;
         Deadline = 0;
-        _shownIngredient = null;
+        NextSpawnTime = 0;
         base.Cleanup();
     }
 
