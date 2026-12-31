@@ -40,7 +40,7 @@ MonoBehaviour:
   _preferredFurnitureId: gramophone
   _firstAfterHoursDialogue: 
   _repeatAfterHoursDialogue: 
-  _regularCustomerReward: 0
+  _regularCustomerReward: 2
   _unlockContent: 3
   _lingeringDialogue: []
   _lingeringDialogueOptions:
@@ -72,6 +72,7 @@ MonoBehaviour:
   - "\uC774\uC81C \uC5EC\uAE30\uC11C \uCE74\uD398\uC5D0 \uD2C0 \uC74C\uC545\uC744
     \uACE8\uB77C \uBD10! \uC5EC\uC6B8\uC774\uAC00 \uC5B4\uB5A4 \uACE1\uC744 \uC88B\uC544\uD560\uC9C0
     \uC815\uB9D0 \uAD81\uAE08\uD574."
+  - "\uC5EC\uC6B8\uC774 \uD798\uB4E4\uC5B4\uD558\uB294\uAC70 \uBCF4\uC774\uB2C8\uAE4C, \uC55E\uC73C\uB85C\uB294 \uB0B4\uAC00 \uB300\uC2E0 \uC11C\uBE59\uD574\uC904\uAC8C. \uBB3C\uB860 \uC5B4\uB835\uAC8C \uBD80\uD0C1\uD558\uB294 \uCE5C\uAD6C\uB4E4\uC740 \uC5EC\uC6B8\uC774\uAC00 \uC9C1\uC811 \uD574\uC918\uC57C\uACA0\uC9C0\uB9CC..."
   _firstPerformanceDialogue: []
   _regularRepeatDialogue:
   - _lines:

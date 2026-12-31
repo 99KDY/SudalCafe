@@ -72,7 +72,10 @@ internal sealed class CCafeGuestDialogueUI : MonoBehaviour
             var label = _notice?.GetComponentInChildren<TMP_Text>(true);
             if (label != null)
             {
-                label.text = string.Format(CLocale.Get("ui.guestdialogue.unlocked_0", "{0} 해금!"), UnlockName(content));
+                string reward = UnlockName(content);
+                if (CGameManager.Instance.ServingFriend?.UnlockContent == content)
+                    reward += " + " + CLocale.Get("ui.guestdialogue.auto_serve", "서빙 알바");
+                label.text = string.Format(CLocale.Get("ui.guestdialogue.unlocked_0", "{0} 해금!"), reward);
                 label.enableAutoSizing = true;
             }
             _noticeUntil = Time.unscaledTime + 3f;

@@ -21,6 +21,7 @@ public sealed class CCustomerFloor : MonoBehaviour
     [SerializeField] private float _orderCounterFaceOffset = 0.332f;
     [SerializeField] private Transform _sodamWaitingSpot;
     [SerializeField] private Transform _boriWaitingSpot;
+    [SerializeField] private Transform _serverSpot;
     [SerializeField, Min(0.1f)] private float _walkSpeed = 2.8f;
     [SerializeField, Min(0f)] private float _minimumSeatedDrinkSeconds = 30f;
     [SerializeField, Min(0f)] private float _lingerSeconds = 20f;
@@ -28,7 +29,7 @@ public sealed class CCustomerFloor : MonoBehaviour
     [SerializeField, Range(0f, 1f)] private float _leaveImmediatelyChance = 0.5f;
 
     private const float ScaleTransitionSeconds = 0.4f;
-    private enum VisitState { ToOrder, Ordering, Drinking, Lingering, Staying, Leaving }
+    private enum VisitState { ToOrder, Ordering, Drinking, Lingering, Staying, Leaving, Serving }
     private static readonly float[] DrinkDepthOffsets = { 0f, -0.9f, 0.9f, -1.8f, 1.8f };
     private static readonly float[] DrinkSideOffsets = { 0.55f, 1f, 1.45f };
     private const float DrinkClearance = 0.3f;
@@ -126,7 +127,11 @@ public sealed class CCustomerFloor : MonoBehaviour
             visit.DrinkPose = home;
         else if (!TryFindDrinkPose(visit, out visit.DrinkPose)
             && !TryFindFallbackDrinkPose(visit, out visit.DrinkPose))
-            return false;
+        {
+            // 홀에 빈자리가 없어도 근무할 친구는 마감 후 돌아올 위치만 정한다.
+            if (_serverSpot == null || CGameManager.Instance?.ServingFriend != customer.CustomerData) return false;
+            visit.DrinkPose = new Pose(_aisle.position, _firstOrderSpot.rotation);
+        }
 
         visit.HasDrinkPose = true;
         visit.Actor = Instantiate(prefab, visit.DrinkPose.position, visit.DrinkPose.rotation, transform);
@@ -134,6 +139,22 @@ public sealed class CCustomerFloor : MonoBehaviour
         visit.ScaleTo = visit.Actor.transform.localScale;
         _visits.Add(customer, visit);
         customer.BeginResidentVisit();
+        return true;
+    }
+
+    // 낮에 해금해도 홀에 있는 단골을 그대로 알바 자리로 옮긴다.
+    internal bool TryStartServing(CCustomer customer)
+    {
+        if (_serverSpot == null || customer.IsTalking || customer.CurrentOrder != null) return false;
+        if (!TryStartResidentVisit(customer)) return false;
+
+        Visit visit = _visits[customer];
+        if (visit.State != VisitState.Staying && visit.State != VisitState.Lingering) return false;
+        visit.State = VisitState.Serving;
+        visit.Route.Clear();
+        visit.Actor.SetWalking(false);
+        visit.Actor.transform.SetPositionAndRotation(_serverSpot.position, _serverSpot.rotation);
+        visit.Actor.transform.localScale = Vector3.Scale(visit.Prefab.transform.localScale, _serverSpot.localScale);
         return true;
     }
 
@@ -644,6 +665,8 @@ public sealed class CCustomerFloor : MonoBehaviour
             return actor;
         }
 
+        if (visit.State == VisitState.Serving)
+            visit.Actor.transform.SetPositionAndRotation(visit.DrinkPose.position, visit.DrinkPose.rotation);
         visit.Actor.transform.SetParent(null, true);
         visit.Actor.transform.localScale = visit.Prefab.transform.localScale;
         visit.Actor.SetWalking(false);

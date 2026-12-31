@@ -8,8 +8,8 @@ public class CCustomerOrderManager : MonoBehaviour
     internal const int MaxOrders = 6;
     private const int NormalOrdersPerCycle = 3;
     private const int FriendWeightMultiplier = 3;
-    // Bori, Monggeul, Hodu, Bamtol: unlock progression priority.
-    private static readonly int[] PriorityFriendIds = { 52, 56, 53, 58 };
+    // 특별 손님 우선순위: 보리, 몽글, 호두, 밤톨, 소담, 노을, 구름, 늘봄
+    private static readonly int[] PriorityFriendIds = { 52, 56, 53, 58, 51, 57, 54, 55 };
     private const float CardGap = 12f;
     private const float FaceSize = 82f;
     private const float FaceGap = 8f;
@@ -43,6 +43,7 @@ public class CCustomerOrderManager : MonoBehaviour
         new List<(CCustomer Customer, int MenuStart, int MenuCount, int Weight)>();
     private readonly List<int> _eligibleMenuIndices = new List<int>();
     private Color _normalColor;
+    private CCustomer _server;
     private int _highlightedIndex = -1;
     private float _orderTimer;
     private int _ordersIssuedInCycle;
@@ -276,6 +277,7 @@ public class CCustomerOrderManager : MonoBehaviour
         _customerFloor = FindObjectOfType<CCustomerFloor>();
         if (_customerFloor != null && _customerFloor.gameObject.scene != gameObject.scene) _customerFloor = null;
         _customerFloor?.Clear();
+        _server = null;
         foreach (CCustomer customer in _customers) customer.BeginBusinessDay();
     }
 
@@ -308,6 +310,18 @@ public class CCustomerOrderManager : MonoBehaviour
         }
 
         CGameManager manager = CGameManager.Instance;
+        // 영업 준비 중이거나 낮에 단골 첫 대화를 마친 경우
+        if (_server == null && _customerFloor != null && manager != null && manager.CanMakeDrinks
+            && manager.ServingFriend != null && manager.AllowsSpecialGuests)
+        {
+            foreach (CCustomer friend in _customers)
+            {
+                if (friend.CustomerData != manager.ServingFriend) continue;
+                if (_customerFloor.TryStartServing(friend)) _server = friend;
+                break;
+            }
+        }
+
         if (manager == null || manager.CanServeOrders) UpdatePatience();
         if (manager != null && !manager.IsTakingOrders)
         {
@@ -508,7 +522,7 @@ public class CCustomerOrderManager : MonoBehaviour
         int totalWeight = 0;
         foreach (CCustomer candidate in _customers)
         {
-            if (candidate.CustomerData.IsSpecialCustomer != special
+            if (candidate == _server || candidate.CustomerData.IsSpecialCustomer != special
                 || (!special && candidate.CustomerData.RequiredRegularCount > regularLimit)) continue;
 
             // 카드에 올라간 손님은 주문 상태와 카드가 함께 정리될 때까지 기다림.
@@ -639,15 +653,35 @@ public class CCustomerOrderManager : MonoBehaviour
         return index >= 0 && _orderCards[index].isActiveAndEnabled ? index : -1;
     }
 
-    public bool TryServeOrder(CDrinkSO drink, int bounceCount = -1)
+    // 대기시간은 Update에서 피버와 만료를 반영했다. 같은 메뉴 중 가장 오래 기다린 일반 주문을 고른다.
+    internal bool TryAutoServe(CDrinkSO drink, int bounceCount)
     {
         CGameManager manager = CGameManager.Instance;
-        if (_highlightedIndex < 0 || (manager != null && !manager.CanServeOrders))
-        {
-            return false;
-        }
+        if (_server == null || !isActiveAndEnabled || manager == null || !manager.CanServeOrders
+            || !manager.AllowsSpecialGuests || manager.ServingFriend != _server.CustomerData
+            || manager.IsWaitingForTutorialServe || !manager.IsDrinkOnDailyMenu(drink)
+            || _whippedCreamExperiment?.IsDragging == true) return false;
 
-        int servedIndex = _highlightedIndex;
+        int target = -1;
+        for (int i = 0; i < MaxOrders; i++)
+        {
+            CCustomer customer = _orders[i];
+            if (customer == null || customer.CustomerData.IsSpecialCustomer || _tutorialOrders[i]
+                || customer.CurrentOrder?.CustomerOrder != drink || _orderPatienceUpdatedAt[i] < 0d
+                || !_orderCards[i].isActiveAndEnabled) continue;
+            if (target < 0 || _orderPatienceElapsed[i] > _orderPatienceElapsed[target]) target = i;
+        }
+        return TryServeAt(target, drink, bounceCount);
+    }
+
+    public bool TryServeOrder(CDrinkSO drink, int bounceCount = -1)
+        => TryServeAt(_highlightedIndex, drink, bounceCount);
+
+    private bool TryServeAt(int servedIndex, CDrinkSO drink, int bounceCount)
+    {
+        CGameManager manager = CGameManager.Instance;
+        if (servedIndex < 0 || (manager != null && !manager.CanServeOrders)) return false;
+
         CCustomer customer = _orders[servedIndex];
         if (customer == null || customer.CurrentOrder == null || drink == null
             || _orderPatienceUpdatedAt[servedIndex] < 0d) return false;
@@ -664,7 +698,7 @@ public class CCustomerOrderManager : MonoBehaviour
             return false;
         }
 
-        ClearHighlight();
+        if (_highlightedIndex == servedIndex) ClearHighlight();
         ClearOrderSlot(servedIndex);
         CSoundManager.Instance?.PlaySE(EEffectSound.ServeSuccess);
         manager?.RecordServedOrder(drink.SellPrice, drink.Id, drink.IsMinimumBounce(bounceCount), rewardPercent);

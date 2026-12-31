@@ -850,7 +850,7 @@ public class CCafeOtter : MonoBehaviour
         }
 
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-        if (manager.NeedsDebugMenuSelection && !_businessUI.Menu.IsDebugSelectionOpen
+        if (manager.IsDebugDayTwelveMode && !_businessUI.Menu.IsDebugSelectionOpen
             && !manager.TryGetStageMenuLimit(stageId, out _))
         {
             _businessUI.Menu.BeginDebugSelection(_workUI.GetComponentInChildren<CCustomerOrderManager>(true));

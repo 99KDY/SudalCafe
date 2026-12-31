@@ -86,6 +86,7 @@ public class CGameManager : MonoBehaviour
     // 단골에 따른 콘텐츠 해금
     private CCustomerSO[] _friendContentSources;
     private readonly HashSet<EFriendUnlockContent> _friendContents = new HashSet<EFriendUnlockContent>();
+    internal CCustomerSO ServingFriend { get; private set; }
     public bool IsFriendNotebookUnlocked => IsFriendContentUnlocked(EFriendUnlockContent.FriendNotebook);
     public bool IsAchievementBoardUnlocked => IsFriendContentUnlocked(EFriendUnlockContent.AchievementBoard);
     public bool IsBgmChangeUnlocked => IsFriendContentUnlocked(EFriendUnlockContent.ChangeBgm);
@@ -101,10 +102,16 @@ public class CGameManager : MonoBehaviour
             _friendContentSources = Resources.LoadAll<CCustomerSO>("SODatas/CustomerSO");
 
         _friendContents.Clear();
+        ServingFriend = null;
         foreach (CCustomerSO friend in _friendContentSources)
-            if (friend.IsSpecialCustomer && friend.CustomerID > 0 && friend.UnlockContent != EFriendUnlockContent.None
-                && CCustomerProgressStore.HasSeenRegularFirstDialogue(friend.CustomerID))
-                _friendContents.Add(friend.UnlockContent);
+        {
+            if (!friend.IsSpecialCustomer || friend.CustomerID <= 0 || friend.UnlockContent == EFriendUnlockContent.None
+                || !CCustomerProgressStore.HasSeenRegularFirstDialogue(friend.CustomerID)) continue;
+
+            _friendContents.Add(friend.UnlockContent);
+            if (friend.RegularCustomerReward == ERegularCustomerReward.ServeRegularOrders)
+                ServingFriend = friend;
+        }
 
         CSoundManager.Instance?.RefreshFriendInstrumentUnlocks(resetInstruments);
     }
@@ -775,9 +782,6 @@ public class CGameManager : MonoBehaviour
     // 디버그용 12일차 건너뛰기
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
     internal bool IsDebugDayTwelveMode => _debugUnlockAllMachines;
-    // 12일차 건너뛰기 직후 첫 영업만 메뉴를 선택한다.
-    internal bool NeedsDebugMenuSelection => IsDebugDayTwelveMode && CurrentDay == DebugDayTwelveNight;
-
     internal bool CanSkipTutorialForDebug =>
         UsesStoryProgression && BusinessState == EBusinessState.Closed && CurrentDay < DebugDayTwelveNight;
 
