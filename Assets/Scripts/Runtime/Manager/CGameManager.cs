@@ -59,7 +59,7 @@ public class CGameManager : MonoBehaviour
     public const int ExtraMachinePrice = 100; // 기계 구매비용
     public const int MachineUpgradePrice = 50; // 기계 강화비용
     public const int MachinePurchaseLimit = 2; // 기계 갯수제한
-    public const int StartingBalance = 10000; // 테스트용 시작 자금
+    public const int StartingBalance = 100; // 시작 자금
 
     // 씬별 초기 설정
     [SerializeField] private EMachineAvailable _availableMachine = EMachineAvailable.None;
@@ -165,6 +165,7 @@ public class CGameManager : MonoBehaviour
     {
         if (integration == null || (TrickCafe != null && !ReferenceEquals(TrickCafe, integration))) return false;
         TrickCafe = integration;
+        GrantChallengeTrophy();
         return true;
     }
 
@@ -215,7 +216,9 @@ public class CGameManager : MonoBehaviour
     {
         _trickCafeProgress ??= new TrickCafeProgressData();
 
-        return _trickCafeProgress.TryMarkCleared(stageId);
+        if (!_trickCafeProgress.TryMarkCleared(stageId)) return false;
+        GrantChallengeTrophy();
+        return true;
     }
 
     private void EndTrickCafeDay()
@@ -567,6 +570,7 @@ public class CGameManager : MonoBehaviour
         RestoreGramophoneCollection(data);
         Achievements.Restore(data.achievements, CurrentDay, _furniture.Exists(item => item.placed));
         GrantAchievementRewards();
+        GrantChallengeTrophy();
         FurnitureRevision++;
     }
 
@@ -652,7 +656,19 @@ public class CGameManager : MonoBehaviour
         if (Achievements.ManufactureComplete) GrantAchievementFurniture(CCafeFurnitureRules.GoldenCupId);
         if (Achievements.BusinessComplete) GrantAchievementFurniture(CCafeFurnitureRules.HonorSignId);
         if (Achievements.MemoriesComplete) GrantAchievementFurniture(CCafeFurnitureRules.FriendPhotoId);
-        // 도전 업적 탭 구현 시 트로피 보상을 추가할 예정.
+    }
+
+    // 기존 스테이지 클리어 기록으로 도전 도장과 보상을 판정한다.
+    private void GrantChallengeTrophy()
+    {
+        int count = CAchievementStore.StampsPerCategory;
+        if ((_trickCafeProgress?.clearedStageIds?.Count ?? 0) < count
+            || FindFurniture(CCafeFurnitureRules.ChallengeTrophyId) != null) return;
+        var stages = TrickCafe?.Stages;
+        if (stages == null || stages.Count < count) return;
+        for (int i = 0; i < count; i++)
+            if (!IsTrickStageCleared(stages[i].Id)) return;
+        GrantAchievementFurniture(CCafeFurnitureRules.ChallengeTrophyId);
     }
 
     internal bool GrantAchievementFurniture(string id)

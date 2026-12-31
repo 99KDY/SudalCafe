@@ -126,6 +126,9 @@ public class CScreenFinish : MonoBehaviour
     [Tooltip("탑뷰에서 표시할 최대 높이(월드 Y)")]
     [SerializeField] private float _cutHeight = 2.135f;
 
+    [Tooltip("제조 탑뷰에서만 숨길 천장 전등 렌더러")]
+    [SerializeField] private Renderer[] _topViewHidden = new Renderer[0];
+
     [Header("외곽선")]
     [Tooltip("외곽선 설정이 같은 정적 서브메시 병합")]
     [SerializeField] private bool _combineStaticOutlines;
@@ -270,6 +273,8 @@ public class CScreenFinish : MonoBehaviour
         _renderers = null;
     }
 
+    private bool IsTopView => _camera.orthographic && Mathf.Abs(_camera.worldToCameraMatrix.m21) > _TOP_VIEW_THRESHOLD;
+
     private bool IsWorkView => _cutAboveHeight && _camera.orthographic && _room != null && _room.IsWorking;
 
 #if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
@@ -357,7 +362,9 @@ public class CScreenFinish : MonoBehaviour
             if (ceiling != null && ceiling.bounds.min.y > _cutHeight) HideRenderer(ceiling);
         }
 
-        if (!_camera.orthographic || Mathf.Abs(_camera.worldToCameraMatrix.m21) <= _TOP_VIEW_THRESHOLD) return;
+        if (!IsTopView) return;
+
+        foreach (Renderer target in _topViewHidden) HideRenderer(target);
 
         foreach (Renderer contour in _contours) HideRenderer(contour);
     }
@@ -812,6 +819,7 @@ public class CScreenFinish : MonoBehaviour
         _inkCommands.SetViewProjectionMatrices(_camera.worldToCameraMatrix, _camera.projectionMatrix);
 
         int cullingMask = _camera.cullingMask;
+        bool hideTopViewRenderers = _cutAboveHeight && IsTopView;
         GeometryUtility.CalculateFrustumPlanes(_camera, _frustum);
         Renderer previous = null;
         bool visible = false;
@@ -836,6 +844,7 @@ public class CScreenFinish : MonoBehaviour
                 previous = target;
                 visible = target.isVisible && target.enabled && !target.forceRenderingOff
                     && target.gameObject.activeInHierarchy
+                    && (!hideTopViewRenderers || System.Array.IndexOf(_topViewHidden, target) < 0)
                     && (cullingMask & (1 << target.gameObject.layer)) != 0;
 
                 if (visible)

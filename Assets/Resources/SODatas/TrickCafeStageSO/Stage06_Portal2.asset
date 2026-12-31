@@ -44,7 +44,7 @@ MonoBehaviour:
     _prefab: {fileID: 6644156774788740617, guid: 8dbd0dba0c286654399e02ae527ddbd2, type: 3}
     _localXZ: {x: -0.5, y: 0.375}
     _rotationY: 0
-    _durability: 3
+    _durability: 0
     _infiniteDurability: 0
     _exitLocalXZ: {x: 0.75, y: -0.75}
     _bidirectionalPortal: 0
