@@ -41,6 +41,16 @@ public partial class MobileAutoTest
             page.Append("</div>");
         }
         else page.Append("<p>측정된 일반속도 플레이 구간이 없어요.</p>");
+        if(graphicsLog.Count>0)
+        {
+            page.Append("<h2>카페 배경 진단</h2><p>").Append(Html(SystemInfo.graphicsDeviceName))
+                .Append(" · ").Append(Html(SystemInfo.graphicsDeviceType.ToString())).Append("</p>");
+            foreach(int id in new[]{361,363,365})
+                if(selected.Contains(id) || selected.Contains(id+1))
+                    page.Append("<p>").Append(Html(id==361?"타이틀":id==363?"홀":"제조대")).Append(" · ")
+                        .Append(Html(selected.Contains(id+1)?GetResult(id+1).Detail:GetResult(id).Detail)).Append("</p>");
+            page.Append("<p>결과 ZIP에서 graphics.txt와 촬영한 PNG를 확인하세요. 화면 분석은 이상 징후를 찾는 보조 검사입니다.</p>");
+        }
         page.Append("</div><footer>실행 기록 &nbsp;").Append(Html(run)).Append("</footer></section>");
         page.Append("<section class='cases'>");
         if(Count(Outcome.Pass)==0) page.Append("<p class='noPass'>통과한 항목이 없어요.</p>");

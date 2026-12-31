@@ -13,6 +13,7 @@ public sealed class MobileReportBuild : IPreprocessBuildWithReport, IPostGenerat
     const string EnabledKey="SudalCafe.QA.Report.Include";
     const string Source="Assets/QA/QA_MobileTest/ReportActivity.java.txt";
     const string Activity="cafe.qa.ReportActivity";
+    const string CategoryMarker="SudalCafe QA added game category";
     public int callbackOrder => 20;
 
     public void OnPreprocessBuild(BuildReport report)
@@ -29,13 +30,16 @@ public sealed class MobileReportBuild : IPreprocessBuildWithReport, IPostGenerat
         var xml=XDocument.Load(manifest);
         var app=xml.Root.Element("application");
         XNamespace a="http://schemas.android.com/apk/res/android";
+        // 대화면에서도 게임의 방향 요청을 허용하도록 테스트 APK만 게임으로 선언한다.
+        // 증분 빌드에서 원래 프로젝트가 지정한 카테고리는 변경하지 않는다.
+        bool categoryChanged=ConfigureGameCategory(app,a,enabled);
         var previous=app.Elements().Where(e=>(string)e.Attribute(a+"name")==Activity ||
             (string)e.Attribute(a+"name")==Activity+"$Export").ToArray();
         foreach(var e in previous) e.Remove();
         if(!enabled)
         {
             if(File.Exists(java)) File.Delete(java);
-            if(previous.Length>0) xml.Save(manifest);
+            if(previous.Length>0 || categoryChanged) xml.Save(manifest);
             return;
         }
         Directory.CreateDirectory(Path.GetDirectoryName(java));
@@ -50,6 +54,25 @@ public sealed class MobileReportBuild : IPreprocessBuildWithReport, IPostGenerat
         provider.SetAttributeValue(a+"grantUriPermissions","true");
         app.Add(activity,provider);
         xml.Save(manifest);
+    }
+
+    static bool ConfigureGameCategory(XElement app,XNamespace android,bool enabled)
+    {
+        var marker=app.Nodes().OfType<XComment>().FirstOrDefault(c=>c.Value==CategoryMarker);
+        var category=app.Attribute(android+"appCategory");
+        if(enabled && category==null)
+        {
+            app.SetAttributeValue(android+"appCategory","game");
+            if(marker==null) app.AddFirst(new XComment(CategoryMarker));
+            return true;
+        }
+        if(!enabled && marker!=null)
+        {
+            if(category?.Value=="game") category.Remove();
+            marker.Remove();
+            return true;
+        }
+        return false;
     }
 }
 #endif

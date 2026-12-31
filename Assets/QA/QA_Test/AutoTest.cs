@@ -331,7 +331,7 @@ namespace SudalCafeQA
             Assert.AreEqual(text, Run(guest, "GetOrderSpeech", matches[0]), "주문 대사");
         }
 
-        [TestCase("Stage04_Portal", "portal_04", "Portal", 3)]
+        [TestCase("Stage04_Portal", "portal_04", "Portal", 0)]
         [TestCase("Stage05_RecipeBomb", "recipe_bomb_05", "Bomb", 1)]
         public void 묘기카페_추가_스테이지_설정(string file, string id, string kind, int uses)
         {
@@ -340,12 +340,14 @@ namespace SudalCafeQA
             Assert.AreEqual(true, Prop(stage, "IsReady"));
             Assert.AreEqual(10, Prop(stage, "RequiredServings"));
             Assert.IsNotEmpty((string)Prop(stage, "FallbackName"));
-            Assert.IsNotEmpty((string)Prop(stage, "GimmickDescription"));
+            Assert.IsNotEmpty((string)Prop(stage, "GimmickDescriptionKey"));
             var required = ((IEnumerable)Prop(stage, "RequiredStageIds")).Cast<string>().ToArray();
-            CollectionAssert.AreEqual(kind == "Portal" ? new[] { "reflection_block_01" } : new string[0], required);
+            CollectionAssert.AreEqual(new[] { "reflection_block_01" }, required);
             var placement = ((IEnumerable)Prop(stage, "Placements")).Cast<object>().Single();
             Assert.AreEqual(uses, Prop(placement, "Durability"));
-            Assert.AreEqual(false, Prop(placement, "InfiniteDurability"));
+            Assert.AreEqual(uses == 0, Prop(placement, "InfiniteDurability"));
+            Assert.AreEqual(true, Run(placement, "IsValid"));
+            Assert.AreEqual(kind == "Portal", Prop(placement, "BidirectionalPortal"));
             var prefab = (Component)Prop(placement, "Prefab");
             Assert.IsTrue(prefab != null);
             Assert.AreEqual(kind, Prop(prefab, "Kind").ToString());
@@ -355,6 +357,175 @@ namespace SudalCafeQA
                 Assert.AreEqual(true, Prop(prefab, "HasExitMarker"));
                 Assert.AreNotEqual(Prop(placement, "LocalXZ"), Prop(placement, "ExitLocalXZ"));
             }
+        }
+
+        [Test]
+        public void 묘기카페_메인씬_스테이지_순서와_연결()
+        {
+            var manager = ComponentOf(SceneRoots(), "CTrickCafeManager");
+            var stages = (IEnumerable)Member(manager.GetType(), "_stages").GetValue(manager);
+            string[] expected = { "cafe_core_01", "cream_day_02", "reflection_block_01", "portal_04", "recipe_bomb_05", "portal_06" };
+            CollectionAssert.AreEqual(expected, stages.Cast<object>().Select(x => (string)Prop(x, "StageId")).ToArray());
+            foreach (var stage in stages)
+            {
+                Assert.IsTrue((Sprite)Prop(stage, "Icon") != null);
+                Assert.IsTrue((Sprite)Prop(stage, "Preview") != null);
+                foreach (var p in (IEnumerable)Prop(stage, "Placements"))
+                    Assert.AreEqual(true, Run(p, "IsValid"), Prop(stage, "StageId").ToString());
+            }
+        }
+
+        [Test]
+        public void 묘기카페_6단계_단방향_포털_두쌍()
+        {
+            var stage = Asset(Root + "TrickCafeStageSO/Stage06_Portal2.asset");
+            CollectionAssert.AreEqual(new[] { "portal_04" }, (IEnumerable)Prop(stage, "RequiredStageIds"));
+            var pair = ((IEnumerable)Prop(stage, "Placements")).Cast<object>().OrderBy(p => (string)Prop(p, "PlacementId")).ToArray();
+            Assert.AreEqual(2, pair.Length);
+            var points = new HashSet<Vector2>();
+            for (int i = 0; i < 2; i++)
+            {
+                var p = pair[i];
+                Assert.AreEqual("gimmick_" + (i + 1), Prop(p, "PlacementId"));
+                Assert.AreEqual(true, Prop(Prop(p, "Prefab"), "IsPortal"));
+                Assert.AreEqual(false, Prop(p, "BidirectionalPortal"));
+                Assert.AreEqual(i == 0 ? 0 : 3, Prop(p, "Durability"));
+                Assert.AreEqual(i == 0, Prop(p, "InfiniteDurability"));
+                Assert.IsTrue(points.Add((Vector2)Prop(p, "LocalXZ")));
+                Assert.IsTrue(points.Add((Vector2)Prop(p, "ExitLocalXZ")));
+            }
+        }
+
+        [TestCase(2, 5f, 5f, 2f, true)]
+        [TestCase(1, .1f, 0f, 2f, true)]
+        [TestCase(8, 5f, 5f, 2f, true)]
+        [TestCase(0, 5f, 5f, 2f, false)]
+        [TestCase(9, 5f, 5f, 2f, false)]
+        [TestCase(2, .09f, 5f, 2f, false)]
+        [TestCase(2, 5f, -1f, 2f, false)]
+        [TestCase(2, 5f, 5f, 0f, false)]
+        public void 폭탄_생성조건_경계값(int count, float fuse, float respawn, float size, bool valid)
+        {
+            var stage = Asset(Root + "TrickCafeStageSO/Stage05_RecipeBomb.asset");
+            var source = ((IEnumerable)Prop(stage, "Placements")).Cast<object>().Single();
+            var p = Activator.CreateInstance(source.GetType());
+            Set(p, "_placementId", "qa");
+            Set(p, "_prefab", Prop(source, "Prefab"));
+            Set(p, "_durability", 1);
+            Set(p, "_bombCount", count);
+            Set(p, "_bombFuseSeconds", fuse);
+            Set(p, "_bombRespawnSeconds", respawn);
+            Set(p, "_bombSpawnSizeXZ", Vector2.one * size);
+            Assert.AreEqual(valid, Run(p, "IsValid"));
+        }
+
+        [TestCase(-2f, 1f, 1f, 1f, 3f)]
+        [TestCase(0f, 1f, 1f, 0f, 1f)]
+        [TestCase(2f, 1f, 1f, -1f, -1f)]
+        [TestCase(-2f, 0f, 1f, -1f, -1f)]
+        [TestCase(-2f, 1f, 0f, -1f, -1f)]
+        public void 묘기카페_원형_충돌_거리(float x, float dx, float radius, float enter, float leave)
+        {
+            object[] args = { new Vector2(x, 0), new Vector2(dx, 0), radius, 0f, 0f };
+            Assert.AreEqual(enter >= 0, Run(Runtime("TrickCafeAreaMath"), "CutDisk", args));
+            if (enter < 0) return;
+            Assert.AreEqual(enter, (float)args[3], .0001f);
+            Assert.AreEqual(leave, (float)args[4], .0001f);
+        }
+
+        [TestCase(2, .89f)]
+        [TestCase(3, .93f)]
+        [TestCase(4, .95f)]
+        [TestCase(8, .95f)]
+        public void 음료_재료수별_수위와_상한(int count, float expected)
+        {
+            Assert.AreEqual(expected, (float)Run(Runtime("CCupLiquidFinish"), "GetRecipeFill", count), .0001f);
+        }
+
+        [TestCase(-2f, 0f, 1f, 3f, true)]
+        [TestCase(2f, 0f, -1f, 3f, true)]
+        [TestCase(-2f, 0f, 1f, 1f, true)]
+        [TestCase(-2f, 0f, 1f, .9f, false)]
+        [TestCase(-2f, 1f, 1f, 3f, false)]
+        [TestCase(-2f, 1.1f, 1f, 3f, false)]
+        [TestCase(-2f, 0f, -1f, 3f, false)]
+        [TestCase(0f, 0f, 1f, 3f, false)]
+        public void 포털_진입방향과_접선판정(float x, float y, float dx, float limit, bool expected)
+        {
+            object[] args = { new Vector2(x, y), new Vector2(dx, 0), limit, 1f, Vector2.zero,
+                new Vector2(2, 3), null, null };
+            Assert.AreEqual(expected, Run(Runtime("TrickCafePathSolver"), "TryGetPortalContact", args));
+            if (!expected) return;
+            var hit = args[7];
+            Assert.AreEqual(new Vector2(2, 3), Member(hit.GetType(), "PortalOffset").GetValue(hit));
+            Assert.AreEqual(1f, (float)Member(hit.GetType(), "Distance").GetValue(hit), .0001f);
+        }
+
+        [TestCase("ok", 0, 1f, true)]
+        [TestCase("ok", 3, 1f, true)]
+        [TestCase("ok", -1, 1f, false)]
+        [TestCase("ok", 1, 0f, false)]
+        [TestCase("ok", 1, float.NaN, false)]
+        [TestCase("ok", 1, float.PositiveInfinity, false)]
+        [TestCase("", 1, 1f, false)]
+        [TestCase(" id", 1, 1f, false)]
+        public void 포털_출구와_식별자_검증(string id, int uses, float exitX, bool valid)
+        {
+            var stage = Asset(Root + "TrickCafeStageSO/Stage04_Portal.asset");
+            var source = ((IEnumerable)Prop(stage, "Placements")).Cast<object>().Single();
+            var p = Activator.CreateInstance(source.GetType());
+            Set(p, "_prefab", Prop(source, "Prefab"));
+            Set(p, "_placementId", id);
+            Set(p, "_durability", uses);
+            Set(p, "_localXZ", Vector2.zero);
+            Set(p, "_exitLocalXZ", new Vector2(exitX, 0));
+            Assert.AreEqual(valid, Run(p, "IsValid"));
+            if (valid) Assert.AreEqual(uses == 0, Prop(p, "InfiniteDurability"));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void 묘기카페_클리어목록_정리와_재로드(bool empty)
+        {
+            var progress = Activator.CreateInstance(Runtime("TrickCafeProgressData"));
+            Set(progress, "clearedStageIds", empty ? null :
+                new List<string> { "portal_04", " ", null, "portal_04", "cafe_core_01", " portal_06" });
+            var expected = empty ? new string[0] : new[] { "cafe_core_01", "portal_04" };
+            for (int i = 0; i < 2; i++)
+            {
+                Run(progress, "Normalize");
+                CollectionAssert.AreEqual(expected, (IEnumerable)Member(progress.GetType(), "clearedStageIds").GetValue(progress));
+            }
+        }
+
+        [Test]
+        public void 묘기카페_선행단계_누락과_순환검사()
+        {
+            var stages = AssetDatabase.FindAssets("t:CTrickCafeStageSO", new[] { Root + "TrickCafeStageSO" })
+                .Select(g => Asset(AssetDatabase.GUIDToAssetPath(g))).ToDictionary(x => (string)Prop(x, "StageId"));
+            var done = new HashSet<string>();
+            while (done.Count < stages.Count)
+            {
+                var ready = stages.Where(x => !done.Contains(x.Key) &&
+                    ((IEnumerable)Prop(x.Value, "RequiredStageIds")).Cast<string>().All(done.Contains))
+                    .Select(x => x.Key).ToArray();
+                Assert.IsNotEmpty(ready, "선행 조건 확인 " + string.Join(", ", stages.Keys.Except(done)));
+                done.UnionWith(ready);
+            }
+            Assert.IsTrue(done.Contains("portal_06"));
+        }
+
+        [Test]
+        public void 폭탄_실제영역과_시간설정()
+        {
+            var stage = Asset(Root + "TrickCafeStageSO/Stage05_RecipeBomb.asset");
+            var p = ((IEnumerable)Prop(stage, "Placements")).Cast<object>().Single();
+            var area = (Rect)Prop(p, "BombSpawnArea");
+            Assert.AreEqual(2, Prop(p, "BombCount"));
+            Assert.AreEqual(5f, Prop(p, "BombRespawnSeconds"));
+            Assert.AreEqual(5f, Prop(p, "BombFuseSeconds"));
+            Assert.AreEqual(Vector2.one * 2, area.size);
+            Assert.IsTrue(area.center == (Vector2)Prop(p, "LocalXZ"));
         }
 
         [TestCase(5, "3", "true", 3.5f)]
@@ -460,6 +631,9 @@ namespace SudalCafeQA
                 Assert.IsTrue((bool)Prop(gm, "IsDebugDayTwelveMode"));
                 Assert.IsFalse((bool)Member(gm.GetType(), "_canSave").GetValue(gm));
                 Assert.IsFalse((bool)Run(gm, "TrySkipTutorialForDebug"));
+                Assert.AreEqual(true, Prop(gm, "NeedsDebugMenuSelection"));
+                Set(gm, "CurrentDay", 13);
+                Assert.AreEqual(false, Prop(gm, "NeedsDebugMenuSelection"));
             });
         }
 
@@ -859,13 +1033,14 @@ namespace SudalCafeQA
                     }
                 }
                 var unlock = Prop(guest, "UnlockContent");
-                Assert.IsFalse((bool)Run(gm, "IsFriendContentUnlocked", unlock));
+                if (id == 58)
+                    Assert.AreEqual(Enum.Parse(Runtime("EFriendUnlockContent"), "TrickCafe"), unlock, "밤톨의 단골 보상");
+                Assert.IsFalse((bool)Run(gm, "IsFriendContentUnlocked", unlock), "첫 대화 전 잠금 " + unlock);
                 Run(store, "CompleteDialogue", id, Enum.Parse(Runtime("EGuestDialogueCompletion"), "RegularFirst"));
-                bool hasContent = index != 18;
-                Assert.AreEqual(hasContent, Run(gm, "IsFriendContentUnlocked", unlock));
+                Assert.IsTrue((bool)Run(gm, "IsFriendContentUnlocked", unlock), "첫 대화 완료 후 해금 " + unlock);
                 Set(Run(gm, "FindFurniture", furniture), "placed", false);
                 Run(gm, "RefreshFriendContentUnlocks", false);
-                Assert.AreEqual(hasContent, Run(gm, "IsFriendContentUnlocked", unlock), "회수 후 해금 상태");
+                Assert.IsTrue((bool)Run(gm, "IsFriendContentUnlocked", unlock), "가구 회수 후 해금 유지 " + unlock);
             });
         }
 

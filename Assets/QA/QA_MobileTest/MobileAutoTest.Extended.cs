@@ -332,7 +332,7 @@ public partial class MobileAutoTest
 
         Obj[] stages=null;
         Obj[] Stages()=>stages??(stages=Resources.LoadAll("SODatas/TrickCafeStageSO",Game("CTrickCafeStageSO")));
-        string[] keys={"cafe_core_01","cream_day_02","reflection_block_01","portal_04","recipe_bomb_05"};
+        string[] keys={"cafe_core_01","cream_day_02","reflection_block_01","portal_04","recipe_bomb_05","portal_06"};
         Obj Stage(int i)=>Stages().Single(x=>(string)Get(x,"StageId")==keys[i]);
         Probe(277,()=>Enumerable.Range(0,3).All(i=>Yes(Stage(i),"IsReady") && Int(Stage(i),"RequiredServings")==10
             && (Sprite)Get(Stage(i),"Icon") && (Sprite)Get(Stage(i),"Preview")),"묘기카페 3종 ID·준비·목표 10잔·이미지");
@@ -354,10 +354,10 @@ public partial class MobileAutoTest
                 && Try(progress,"IsCleared",keys[0]) && !Try(progress,"IsCleared",keys[1])
                 && Items(progress,"clearedStageIds").Count()==1;
         },"독립 진행 데이터에서 공백·중복 클리어 거부");
-        // 신규 스테이지 SO만 검증한다. 메인 씬에서의 선택·플레이는 별도 검사 대상이다.
+        // 스테이지 데이터와 메인 씬 등록을 구분해서 검사한다.
         bool StageData(int i,params string[] required)=>Yes(Stage(i),"IsReady") && Int(Stage(i),"RequiredServings")==10
             && !string.IsNullOrWhiteSpace((string)Get(Stage(i),"FallbackName"))
-            && !string.IsNullOrWhiteSpace((string)Get(Stage(i),"GimmickDescription"))
+            && !string.IsNullOrWhiteSpace((string)Get(Stage(i),"GimmickDescriptionKey"))
             && Items(Stage(i),"RequiredStageIds").Cast<string>().SequenceEqual(required);
         Probe(291,()=>StageData(3,keys[2]) && (Sprite)Get(Stage(3),"Icon") && (Sprite)Get(Stage(3),"Preview"),
             "포털 데이터 10잔·반사 블록 선행·이미지 연결");
@@ -366,15 +366,84 @@ public partial class MobileAutoTest
             var portal=(Component)Get(p,"Prefab");
             return portal && Yes(portal,"IsPortal") && Yes(portal,"HasExitMarker")
                 && (Vector2)Get(p,"LocalXZ")!=(Vector2)Get(p,"ExitLocalXZ")
-                && Int(p,"Durability")==3 && !Yes(p,"InfiniteDurability");
-        },"포털 입구와 출구 분리·출구 연결·3회 제한");
-        Probe(293,()=>StageData(4),"레시피 폭탄 데이터 10잔·선행 제한 없음·설명");
+                && Try(p,"IsValid") && Yes(p,"BidirectionalPortal") && Int(p,"Durability")==0 && Yes(p,"InfiniteDurability");
+        },"4단계 양방향 포털·출구 연결·무제한");
+        Probe(293,()=>StageData(4,keys[2]) && (Sprite)Get(Stage(4),"Icon") && (Sprite)Get(Stage(4),"Preview"),"폭탄 10잔·반사 블록 선행·이미지");
         Probe(294,()=>{
             var p=Items(Stage(4),"Placements").Single();
             var bomb=(Component)Get(p,"Prefab");
             return bomb && Get(bomb,"Kind").ToString()=="Bomb" && Try(bomb,"Valid",Int(p,"Durability"))
                 && Int(p,"Durability")==1 && !Yes(p,"InfiniteDurability");
         },"레시피 폭탄 본체 연결·1회 제한");
+        Probe(297,()=>Items(Find("CTrickCafeManager"),"_stages").SequenceEqual(keys.Select((_,i)=>(object)Stage(i))),
+            "메인 씬 등록 6개와 리소스 참조·순서 일치");
+        Probe(298,()=>{
+            Call(Locale,"Get","ui.trickcafe.stage.bomb.name","");
+            var ko=(IDictionary)Get(Locale,"_ko");
+            var en=(IDictionary)Get(Locale,"_en");
+            for(int i=0;i<keys.Length;i++)
+            foreach(string field in new[]{"NameKey","DescriptionKey","GimmickDescriptionKey"})
+            {
+                string key=(string)Get(Stage(i),field);
+                Check(!string.IsNullOrWhiteSpace(key),keys[i]+" / "+field+" 키 미지정");
+                Check(ko.Contains(key) && en.Contains(key),key+" / "+(!ko.Contains(key)?"ko":"en")+" 키 누락");
+                bool noKo=string.IsNullOrWhiteSpace((string)ko[key]);
+                bool noEn=string.IsNullOrWhiteSpace((string)en[key]);
+                // 크림 단계는 별도 기믹이 없어 양쪽 설명란을 함께 숨긴다.
+                if(keys[i]=="cream_day_02" && field=="GimmickDescriptionKey" && noKo && noEn
+                    && !Items(Stage(i),"Placements").Any()) continue;
+                Check(!noKo && !noEn,key+" / "+(noKo?"ko ":"")+(noEn?"en ":"")+"문구 비어 있음");
+            }
+            return true;
+        },"6개 스테이지의 이름·설명·기믹 문구 한영 등록");
+        Probe(299,()=>StageData(5,keys[3]) && (Sprite)Get(Stage(5),"Icon") && (Sprite)Get(Stage(5),"Preview"),
+            "6단계 10잔·4단계 선행·아이콘과 미리보기");
+        Probe(300,()=>{
+            var pair=Items(Stage(5),"Placements").OrderBy(p=>(string)Get(p,"PlacementId")).ToArray();
+            var points=new HashSet<Vector2>();
+            return pair.Length==2 && pair.Select((p,i)=>Try(p,"IsValid") && Yes(Get(p,"Prefab"),"IsPortal")
+                && (string)Get(p,"PlacementId")=="gimmick_"+(i+1) && !Yes(p,"BidirectionalPortal")
+                && Int(p,"Durability")== (i==0?0:3) && Yes(p,"InfiniteDurability")== (i==0)
+                && points.Add((Vector2)Get(p,"LocalXZ")) && points.Add((Vector2)Get(p,"ExitLocalXZ"))).All(x=>x);
+        },"단방향 포털 두 쌍·입출구 분리·무제한과 3회 제한");
+        object BombPlacement()=>Items(Stage(4),"Placements").Single();
+        Probe(301,()=>{
+            var p=BombPlacement();
+            var area=(Rect)Get(p,"BombSpawnArea");
+            return Try(p,"IsValid") && Int(p,"BombCount")==2 && area.size==new Vector2(2,2)
+                && area.center==(Vector2)Get(p,"LocalXZ") && (float)Get(p,"BombFuseSeconds")==5f
+                && (float)Get(p,"BombRespawnSeconds")==5f;
+        },"폭탄 2개·2×2 영역·폭발과 재생성 각 5초");
+        bool BombCycle(bool respawn)
+        {
+            var p=BombPlacement();
+            var bomb=Obj.Instantiate((Component)Get(p,"Prefab"));
+            try
+            {
+                Call(bomb,"Initialize",p);
+                if(!Try(bomb,"ApplyActualHit") || Yes(bomb,"IsActive")) return false;
+                Call(bomb,"Arm",10d);
+                Call(bomb,"Arm",12d);
+                if((double)Get(bomb,"Deadline")!=15d || Try(bomb,"CanRespawn",16d)) return false;
+                if(!respawn) return true;
+                double now=Time.timeAsDouble;
+                Call(bomb,"FinishFuse");
+                return (double)Get(bomb,"Deadline")==0 && !Try(bomb,"CanRespawn",now+4.99d)
+                    && Try(bomb,"CanRespawn",now+5d);
+            }
+            finally { Obj.Destroy(bomb.gameObject); }
+        }
+        Probe(302,()=>BombCycle(false),"복제 폭탄 첫 충돌 5초 뒤 만료·재점화로 연장 불가");
+        Probe(303,()=>BombCycle(true),"복제 폭탄 해제 후 5초 전 재생성 차단·5초에 허용");
+        Probe(304,()=>{
+            object[] args={new Vector2(-2,0),Vector2.right,1f,0f,0f};
+            if(!Try(Game("TrickCafeAreaMath"),"CutDisk",args) || (float)args[3]!=1f || (float)args[4]!=3f) return false;
+            args[1]=Vector2.left;
+            return !Try(Game("TrickCafeAreaMath"),"CutDisk",args);
+        },"원형 충돌 진입 1·이탈 3·반대 방향 무시");
+        Probe(305,()=>new[]{.89f,.93f,.95f,.95f}.Select((fill,i)=>
+            Mathf.Approximately((float)Call(Game("CCupLiquidFinish"),"GetRecipeFill",i+2),fill)).All(x=>x),
+            "재료 2~5개 수위 89·93·95·95%");
         Probe(295,()=>{
             string path=System.IO.Path.Combine(Application.temporaryCachePath,"qa-v5-"+Guid.NewGuid().ToString("N")+".json");
             try
@@ -456,8 +525,17 @@ public partial class MobileAutoTest
                 Probe(269,()=>{
                     double start=(double)Get(gm,"FeverStartedAt");
                     double Delta(double a,double b)=>(double)Call(gm,"GetOrderPatienceDelta",a,b);
-                    return on && Delta(start-4,start)==4 && Delta(start,start+4)==2
-                        && Delta(end-2,end+2)==3 && Delta(start-2,end+2)==4+seconds*.5;
+                    // 절대 시각의 덧셈·뺄셈으로 생기는 1µs 이하의 반올림 오차만 허용한다.
+                    double before=Delta(start-4,start),during=Delta(start,start+4);
+                    double boundary=Delta(end-2,end+2),whole=Delta(start-2,end+2);
+                    double expected=4+seconds*.5;
+                    bool Close(double actual,double target)=>Math.Abs(actual-target)<=1e-6;
+                    string detail=$"{label}활성 {on} / 시작 {start:G17} 종료 {end:G17} / 인내심 실제·기대(초) "+
+                        $"시작 전 {before:G17}/4, 진행 {during:G17}/2, 종료 경계 {boundary:G17}/3, 전체 {whole:G17}/{expected}";
+                    logs.Add("M-269 "+detail);
+                    if(!on || !Close(before,4) || !Close(during,2) || !Close(boundary,3) || !Close(whole,expected))
+                        throw new InvalidOperationException(detail);
+                    return true;
                 },label+"피버와 겹친 구간만 인내심 소모 절반");
                 Probe(285,()=>{
                     int unit=(int)Call(gm,"GetEffectiveSellPrice",9);
