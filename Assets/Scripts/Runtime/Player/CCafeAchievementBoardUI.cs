@@ -10,10 +10,11 @@ internal sealed class CCafeAchievementBoardUI
     private static readonly Color Muted = new Color32(138, 106, 79, 255);
     private static readonly Color Rust = new Color32(173, 88, 59, 255);
     private static readonly Color Locked = new Color32(187, 168, 143, 255);
-    private static readonly string[] Tabs = { "제조", "영업", "추억" };
+    private static readonly string[] Tabs = { "제조", "영업", "추억", "도전" };
     private static readonly string[] RewardIds =
     {
-        CCafeFurnitureRules.GoldenCupId, CCafeFurnitureRules.HonorSignId, CCafeFurnitureRules.FriendPhotoId
+        CCafeFurnitureRules.GoldenCupId, CCafeFurnitureRules.HonorSignId, CCafeFurnitureRules.FriendPhotoId,
+        CCafeFurnitureRules.ChallengeTrophyId
     };
     private static readonly string[,] Titles =
     {
@@ -41,9 +42,9 @@ internal sealed class CCafeAchievementBoardUI
     private readonly RectTransform _overlay, _panel;
     private readonly Sprite _card, _button;
     private readonly Texture2D _atlas;
-    private readonly Image[] _tabImages = new Image[3];
-    private readonly Button[] _tabButtons = new Button[3];
-    private readonly Stamp[] _stamps = new Stamp[6];
+    private readonly Image[] _tabImages = new Image[Tabs.Length];
+    private readonly Button[] _tabButtons = new Button[Tabs.Length];
+    private readonly Stamp[] _stamps = new Stamp[CAchievementStore.StampsPerCategory];
     private readonly TMP_Text _count, _rewardTitle, _rewardStatus;
     private readonly RawImage _rewardImage;
     private int _selected, _revision = -1;
@@ -71,7 +72,7 @@ internal sealed class CCafeAchievementBoardUI
         for (int i = 0; i < Tabs.Length; i++)
         {
             int index = i;
-            _tabButtons[i] = MakeButton(_panel, "Achievement Tab " + i, 190 + i * 148, 108, 137, 43,
+            _tabButtons[i] = MakeButton(_panel, "Achievement Tab " + i, 61 + i * 148, 108, 137, 43,
                 CLocale.Translate(Tabs[i]), () => SelectTab(index), 26, out _tabImages[i]);
         }
         _count = Label(_panel, "", 654, 110, 197, 39, 24, Muted);
@@ -160,23 +161,44 @@ internal sealed class CCafeAchievementBoardUI
             _tabImages[i].color = i == _selected ? new Color32(248, 208, 143, 255) : Color.white;
             _tabButtons[i].interactable = i != _selected;
         }
-        _count.text = string.Format(CLocale.Get("ui.achievementboard.stamps_0_6", "모은 도장 {0} / 6"), store.CompletedCount(_selected));
+        bool challenge = _selected == Tabs.Length - 1;
+        var stages = challenge ? manager.TrickCafe?.Stages : null;
+        int completed = 0;
         for (int i = 0; i < _stamps.Length; i++)
         {
             Stamp stamp = _stamps[i];
-            bool done = store.IsComplete(_selected, i);
-            int target = CAchievementStore.GetTarget(_selected, i);
-            long count = Math.Min(target, store.Progress(_selected, i));
-            stamp.Title.text = CLocale.Translate(Titles[_selected, i]);
-            stamp.Condition.text = CLocale.Translate(Conditions[_selected, i]);
+            CTrickCafeStageView stage = stages != null && i < stages.Count ? stages[i] : null;
+            bool done = challenge ? stage?.IsCleared == true : store.IsComplete(_selected, i);
+            if (done) completed++;
+            int target = challenge ? 1 : CAchievementStore.GetTarget(_selected, i);
+            long count = challenge ? (done ? 1 : 0) : Math.Min(target, store.Progress(_selected, i));
+            stamp.Title.text = challenge ? stage?.Name ?? "" : CLocale.Translate(Titles[_selected, i]);
+            stamp.Condition.text = challenge ? CLocale.Get("ui.achievementboard.stage_clear", "스테이지 클리어") : CLocale.Translate(Conditions[_selected, i]);
             bool english = CLocale.Language == "en";
             stamp.Title.fontSizeMin = english ? 11f : 25f * .65f;
             stamp.Title.fontSizeMax = english ? 21f : 25f;
             stamp.Condition.fontSizeMin = english ? 10f : 18f * .65f;
             stamp.Condition.fontSizeMax = english ? 15f : 18f;
-            stamp.Icon.uvRect = new Rect(i / 6f, (2 - _selected) / 3f, 1f / 6f, 1f / 3f);
-            stamp.Icon.color = done ? Rust : Locked;
-            stamp.Icon.enabled = _atlas != null;
+            if (challenge)
+            {
+                Sprite icon = stage?.Icon;
+                stamp.Icon.texture = icon != null ? icon.texture : null;
+                if (icon != null)
+                {
+                    Rect rect = icon.rect;
+                    Texture2D texture = icon.texture;
+                    stamp.Icon.uvRect = new Rect(rect.x / texture.width, rect.y / texture.height,
+                        rect.width / texture.width, rect.height / texture.height);
+                }
+                stamp.Icon.color = done ? Color.white : new Color(0.6f, 0.53f, 0.46f, 0.45f);
+            }
+            else
+            {
+                stamp.Icon.texture = _atlas;
+                stamp.Icon.uvRect = new Rect(i / 6f, (2 - _selected) / 3f, 1f / 6f, 1f / 3f);
+                stamp.Icon.color = done ? Rust : Locked;
+            }
+            stamp.Icon.enabled = stamp.Icon.texture != null;
             stamp.Icon.rectTransform.localEulerAngles = new Vector3(0, 0, done ? (i % 2 == 0 ? -5 : 4) : 0);
             stamp.Surface.color = done ? new Color32(255, 239, 214, 255) : Color.white;
             stamp.Track.gameObject.SetActive(!done);
@@ -187,6 +209,7 @@ internal sealed class CCafeAchievementBoardUI
             label.anchoredPosition = done ? new Vector2(0, -131) : new Vector2(139, -131);
             label.sizeDelta = new Vector2(done ? 260 : 111, 23);
         }
+        _count.text = string.Format(CLocale.Get("ui.achievementboard.stamps_0_6", "모은 도장 {0} / 6"), completed);
         CCafeFurnitureItem reward = CCafeFurnitureRules.Find(RewardIds[_selected]);
         _rewardTitle.text = CLocale.Get("ui.achievementboard.completion_reward", "완료 보상  ·  ") + reward.DisplayName;
         _rewardImage.texture = Resources.Load<Texture2D>("Furniture/Thumbnails/" + reward.Asset);

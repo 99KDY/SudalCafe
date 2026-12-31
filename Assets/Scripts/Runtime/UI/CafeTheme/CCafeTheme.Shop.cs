@@ -7,7 +7,6 @@ public sealed partial class CCafeTheme
     private static readonly string[] _TABS =
     {
         "Shop",
-        "Snacks",
         "Drinks",
         "Machines"
     };
@@ -223,7 +222,8 @@ public sealed partial class CCafeTheme
             if (active)
                 tab = i;
 
-            LayoutButton(panel, key, "Upgrade" + i + (active ? "Lit" : "Base"), -238.5f + 159 * i, -116.5f, 148, 42);
+            int artIndex = i == 0 ? 0 : i + 1;
+            LayoutButton(panel, key, "Upgrade" + artIndex + (active ? "Lit" : "Base"), (i - 1) * 159f, -116.5f, 148, 42);
         }
 
         var tip = LayoutChild(panel, "Upgrade Tooltip", 0, 139, 663, 92);
@@ -233,9 +233,8 @@ public sealed partial class CCafeTheme
         var help = LayoutLabel(panel, "Upgrade Help", 0, 148.5f, 650, 32, 16, _HINT);
         bool showHelp = tab == 0 && !tip.gameObject.activeSelf && !UnityEngine.Device.Application.isMobilePlatform;
         help.text = showHelp ? CLocale.Get("ui.theme.upgrade_help", "항목에 마우스를 올리면 다음 단계의 효과를 볼 수 있어요.") : "";
-        LayoutDecoration(panel, "Empty", tab == 1 ? "EmptySnack" : null, 0, 38, 356, 164);
 
-        if (tab == 3)
+        if (tab == 2)
         {
             var stock = LayoutChild(panel, "Machine Shop", 0, 0, 707, 425);
             LayoutLabel(stock, "Machine Shop Hint", 0, 163.5f, 590, 32, 16, _HINT);
@@ -286,8 +285,8 @@ public sealed partial class CCafeTheme
                 continue;
 
             bool price = upgrade == ECafeUpgrade.DrinkPrice;
-            SetRect(item, CCafeUpgradeUI.CardColumn(upgrade) * (CCafeUpgradeUI.IsDrinkUpgrade(upgrade) ? 242 : 159), 12.5f, price ? 228 : 152, 170);
-            SetBackground(item, price ? "CostBase" : "LevelBase");
+            SetRect(item, CCafeUpgradeUI.CardColumn(upgrade) * 159, 12.5f, 152, 170);
+            SetBackground(item, "LevelBase");
             var icon = LayoutChild(item, "Icon", 0, -43, 70, 61);
 
             if (price)
@@ -296,7 +295,7 @@ public sealed partial class CCafeTheme
                 LayoutDecoration(item, "Medal", "Medal", 0, -43, 68, 68);
             }
 
-            var title = LayoutLabel(item, "Name", 0, 1, price ? 204 : 134, 27, 17.6f, _INK);
+            var title = LayoutLabel(item, "Name", 0, 1, 134, 27, 17.6f, _INK);
             title.text = manager.GetUpgradeDefinition(upgrade)?.DisplayName;
             LayoutLabel(item, "Level", 39, 24, 33, 19, 13.5f, _COFFEE);
             int tier = manager.GetUpgradeLevel(upgrade);

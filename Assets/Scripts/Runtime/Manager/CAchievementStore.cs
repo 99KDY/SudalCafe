@@ -39,6 +39,7 @@ public sealed class CAchievementSaveData
 
 internal sealed class CAchievementStore
 {
+    internal const int StampsPerCategory = 6;
     private CAchievementSaveData _data = new CAchievementSaveData();
     private readonly HashSet<int> _drinks = new HashSet<int>();
     private CCustomerSO[] _friends;
@@ -185,7 +186,7 @@ internal sealed class CAchievementStore
     public int CompletedCount(int category)
     {
         int count = 0;
-        for (int i = 0; i < 6; i++) if (IsComplete(category, i)) count++;
+        for (int i = 0; i < StampsPerCategory; i++) if (IsComplete(category, i)) count++;
         return count;
     }
 

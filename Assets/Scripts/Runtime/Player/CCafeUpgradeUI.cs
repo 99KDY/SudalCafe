@@ -28,9 +28,9 @@ public sealed class CCafeUpgradeUI
         }
     }
 
-    private enum Tab { Shop, Snacks, Drinks, Machines }
+    private enum Tab { Shop, Drinks, Machines }
 
-    private static readonly string[] TabNames = { "가게", "간식", "음료", "기계" };
+    private static readonly string[] TabNames = { "가게", "음료", "기계" };
     private static readonly Vector2 PanelSize = new Vector2(560f, 352f);
     private static readonly Color Unavailable = new Color32(121, 93, 77, 255);
 
@@ -76,7 +76,7 @@ public sealed class CCafeUpgradeUI
         {
             Tab tab = (Tab)index;
             _tabButtons[index] = MakeButton("Tab " + tab, _panel, font, CLocale.Translate(TabNames[index]),
-                new Vector2((index - 1.5f) * 122f, 91f), new Vector2(110f, 38f),
+                new Vector2((index - 1f) * 122f, 91f), new Vector2(110f, 38f),
                 () =>
                 {
                     CSoundManager.Instance?.PlaySE(EEffectSound.UIClick);
