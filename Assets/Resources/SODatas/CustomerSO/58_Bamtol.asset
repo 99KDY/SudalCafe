@@ -39,7 +39,7 @@ MonoBehaviour:
       \uD718\uD551\uB3C4 \uC5B9\uC5B4 \uC918. \uC774\uBC88\uC5D4 \uC131\uACF5\uD560
       \uB54C\uAE4C\uC9C0 \uC751\uC6D0\uD560\uAC8C!"
     _customerOrder: {fileID: 11400000, guid: 3774656e507a48149cd0359086309463, type: 2}
-  _requiredAffinity: 30
+  _requiredAffinity: 20
   _preferredFurnitureId: chess-table
   _firstAfterHoursDialogue: 
   _repeatAfterHoursDialogue: 

@@ -14,6 +14,7 @@ public class CFinishedDrinkTray : MonoBehaviour
     private const float TransferPause = 0.10f;
     private const float TransferDuration = 0.42f;
     private const float TransferLift = 0.25f;
+    private const double AutoServeDelay = 1.5d;
     private const float PerfectPopupDuration = 1f;
     private static readonly Vector2 SlotSize = new Vector2(166f, 86f);
     private static readonly Color DiscardColor = new Color32(109, 46, 36, 238);
@@ -25,6 +26,7 @@ public class CFinishedDrinkTray : MonoBehaviour
     [SerializeField] private bool _showStoredDrinkIcons;
 
     private readonly CDrinkSO[] _drinks = new CDrinkSO[MaxSlots];
+    private readonly double[] _autoServeAt = new double[MaxSlots];
     private readonly bool[] _pendingHandFinish = new bool[MaxSlots];
     private readonly int[] _bounceCounts = new int[MaxSlots];
     private readonly bool[] _achievementShotRecorded = new bool[MaxSlots];
@@ -100,11 +102,7 @@ public class CFinishedDrinkTray : MonoBehaviour
 
         // 운반 중이거나 드래그 중이어도 폭탄이 터지면 컵을 즉시 폐기합니다.
         if (_dragIndex == i) CancelDrag();
-        _pendingHandFinish[i] = false;
-        _drinks[i] = null;
-        ClearTrickBomb(i);
-        if (_perfectPopups[i] != null) _perfectPopups[i].enabled = false;
-        RefreshSlot(i);
+        ClearDrink(i);
         CSoundManager.Instance?.PlaySE(EEffectSound.ShotFailed);
     }
 
@@ -192,6 +190,15 @@ public class CFinishedDrinkTray : MonoBehaviour
 
         PositionSlots();
         if (IsTransferring && !_handCarry) AdvanceTransfer(Time.deltaTime);
+        // 수동 입력과 폭탄 만료를 먼저 처리한다.
+        if (_customer != null && !IsDragging && Time.timeScale > 0f)
+        {
+            for (int i = 0; i < Capacity; i++)
+            {
+                if (_autoServeAt[i] <= 0d || Time.timeAsDouble < _autoServeAt[i]) continue;
+                if (_customer.TryAutoServe(_drinks[i], _bounceCounts[i])) ClearDrink(i);
+            }
+        }
         UpdateBombGauges();
         for (int i = 0; i < Capacity; i++)
         {
@@ -215,6 +222,8 @@ public class CFinishedDrinkTray : MonoBehaviour
         if (_drinks[index] == null || _pendingHandFinish[index])
             return;
 
+        // 운반이나 마지막 토핑까지 끝난 시점부터 수동 서빙 시간을 보장한다.
+        _autoServeAt[index] = Time.timeAsDouble + AutoServeDelay;
         CGameManager.Instance?.RecordManufacturedDrink(
             _drinks[index],
             _bounceCounts[index],
@@ -571,20 +580,25 @@ public class CFinishedDrinkTray : MonoBehaviour
 
         if (overDiscard)
         {
-            _drinks[index] = null;
-            _pendingHandFinish[index] = false;
+            ClearDrink(index);
             CSoundManager.Instance?.PlaySE(EEffectSound.DrinkDiscard);
         }
         else if (overOrder && _customer.TryServeOrder(_drinks[index], _bounceCounts[index]))
         {
-            _drinks[index] = null;
+            ClearDrink(index);
         }
 
-        // [25일 추가] 서빙 또는 폐기
-        if (_bombs[index] != null && _drinks[index] == null)
-            ClearTrickBomb(index);
-
         CancelDrag();
+    }
+
+    private void ClearDrink(int index)
+    {
+        _drinks[index] = null;
+        _pendingHandFinish[index] = false;
+        _autoServeAt[index] = 0d;
+        ClearTrickBomb(index);
+        if (_perfectPopups[index] != null) _perfectPopups[index].enabled = false;
+        if (_slots[index] != null) RefreshSlot(index);
     }
 
     private void PositionDiscardMenu(int index)
@@ -614,19 +628,10 @@ public class CFinishedDrinkTray : MonoBehaviour
 
     private void OnDisable()
     {
-        // [25일 추가]
-        ClearTrickBomb();
-
         CancelDrag();
         _transferSlot = -1;
         _handCarry = false;
-        System.Array.Clear(_drinks, 0, _drinks.Length);
-        System.Array.Clear(_pendingHandFinish, 0, _pendingHandFinish.Length);
-        for (int i = 0; i < MaxSlots; i++)
-        {
-            if (_slots[i] != null) RefreshSlot(i);
-            if (_perfectPopups[i] != null) _perfectPopups[i].enabled = false;
-        }
+        for (int i = 0; i < MaxSlots; i++) ClearDrink(i);
     }
 
     private void OnDestroy()

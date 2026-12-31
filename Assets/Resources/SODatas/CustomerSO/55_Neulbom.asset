@@ -36,7 +36,7 @@ MonoBehaviour:
   - _customerDialogue: "\uC544\uC774\uC2A4\uD2F0\uC5D0 \uB808\uBAAC\uC774\uB791 \uD0C4\uC0B0\uC218\uAE4C\uC9C0!
       \uC624\uB298\uC740 \uAE30\uBD84 \uC81C\uB300\uB85C \uB0B4 \uBCF4\uC790\uACE0!"
     _customerOrder: {fileID: 11400000, guid: 0af1020d1e16e044e907aa403919f593, type: 2}
-  _requiredAffinity: 25
+  _requiredAffinity: 20
   _preferredFurnitureId: saxophone
   _firstAfterHoursDialogue: 
   _repeatAfterHoursDialogue: 

@@ -36,7 +36,7 @@ MonoBehaviour:
   - _customerDialogue: "\uB9D0\uCC28\uB77C\uB5BC\uC5D0 \uC5D0\uC2A4\uD504\uB808\uC18C
       \uD55C \uC794 \uB354\uD574 \uC918. \uC309\uC2F8\uB984\uD55C \uB9DB\uC774 \uC88B\uAC70\uB4E0."
     _customerOrder: {fileID: 11400000, guid: 4153d109c98544ac9a9849e4a3a957ba, type: 2}
-  _requiredAffinity: 25
+  _requiredAffinity: 20
   _preferredFurnitureId: bass-guitar
   _firstAfterHoursDialogue: 
   _repeatAfterHoursDialogue: 
