@@ -14,6 +14,7 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Normals"
 
             CGPROGRAM
             #pragma target 3.0
+            #pragma use_dxc vulkan
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile _ ROOM_HEIGHT_CUT
@@ -46,13 +47,13 @@ Shader "Hidden/SudalCafe/RoastHouse/Screen Normals"
                 return o;
             }
 
-            float4 frag(v2f i, float facing : VFACE) : SV_Target
+            float4 frag(v2f i, bool facing : SV_IsFrontFace) : SV_Target
             {
             #if defined(ROOM_HEIGHT_CUT) && !defined(ROOM_CLIP_DISTANCE)
                 clip(i.ceiling);
             #endif
 
-                return EncodeRoomInk(normalize(i.viewNormal) * (facing > 0 ? 1 : -1), _InkClassDraw);
+                return EncodeRoomInk(normalize(i.viewNormal) * (facing ? 1 : -1), _InkClassDraw);
             }
             ENDCG
         }

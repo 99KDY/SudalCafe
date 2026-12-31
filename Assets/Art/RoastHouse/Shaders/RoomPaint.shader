@@ -24,10 +24,14 @@ Shader "SudalCafe/RoastHouse/Room Paint"
 
             CGPROGRAM
             #pragma target 3.5
+            #pragma use_dxc vulkan
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_fwdbase nolightmap nodynlightmap novertexlight
+            #pragma skip_variants LIGHTPROBE_SH
+        #if defined(SHADER_API_MOBILE)
             #pragma multi_compile_fragment _ ROOM_SHADOW_LITE
+        #endif
             #pragma shader_feature_local_fragment _FLOOR_LIGHT
             #pragma multi_compile _ ROOM_HEIGHT_CUT
             #pragma multi_compile_fragment _ ROOM_SHADOW_GATHER
@@ -109,14 +113,14 @@ Shader "SudalCafe/RoastHouse/Room Paint"
                 return light;
             }
 
-            float4 frag(v2f i, float facing : VFACE) : SV_Target
+            float4 frag(v2f i, bool facing : SV_IsFrontFace) : SV_Target
             {
             #if defined(ROOM_HEIGHT_CUT) && !defined(ROOM_CLIP_DISTANCE) && !defined(_FLOOR_LIGHT)
                 ClipAboveRoomCut(i.world.y);
             #endif
 
                 float3 p = ToPaintSpace(i.world);
-                float3 n = normalize(i.normal) * (facing > 0 ? 1 : -1);
+                float3 n = normalize(i.normal) * (facing ? 1 : -1);
                 float3 v = normalize(_WorldSpaceCameraPos - i.world);
                 float3 albedo = _Color.rgb * tex2D(_MainTex, i.uv).rgb;
                 float3 sunDir = _RoomSunDir.xyz;
